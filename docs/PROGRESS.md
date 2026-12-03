@@ -660,3 +660,37 @@ reaching a real vision model (the development endpoint is not declared as image-
 
 Released 0.2.2 on 2026-12-03 (CI green, `update.json` reports 0.2.2). The Linux sandbox install and
 the Windows lab install updated themselves 0.2.1 → 0.2.2 and started (`dad.log`).
+
+### 0.3 Milestone 3 — Agents screen (0.2.3)
+
+What was built: the Agents view (robot button in the sidebar header) with the list (layer label,
+description, default badge), a detail panel (file, model line, sub-agents from
+`GET /api/agents/:id`, highlighted YAML) and the actions Customize, New agent, Edit, Open in
+editor, Reveal folder, Delete, Make default and Default in this folder (`projects/<key>/project.json`).
+New helper sub-commands `open` and `check-agent` (architecture 3.4, 3.5).
+
+Evidence:
+
+- Unit tests: names, both templates, customize targets, folder default (`test/agent-files.test.ts`);
+  allowed-path check and stdin protocol of `open` (Go); `check-agent` against docker-agent (Go,
+  good file and an unknown-field file with its message, no colour codes).
+- Integration (`test/integration/agents.test.ts`, both CI systems): files written with both
+  templates pass `check-agent` and are listed after a restart (team `multi: true`); an invalid
+  file yields `unknown field "descripton"` from docker-agent while the running helper keeps its
+  agents.
+- Linux GUI: Customize the built-in `assistant` for the folder (confirmation names the file and
+  says DAD creates `.dad` only here) → list shows `assistant` with "project"; Edit with a typo
+  (`descripton:`) → docker-agent's message under the buttons, the text stays in the editor, the
+  file and the runtime untouched; Edit of the description → Save → runtime restarted, the list
+  shows "Customized assistant for this project" with the label "project" (screenshot). Open in
+  editor started Kate with the file (on the test display); New agent `crew` (team, this folder) →
+  listed with sub-agents `worker (auto), reviewer (auto)`.
+- Windows lab machine (UI Automation, folder `C:\dadwork\m3\agent proj with spaces`):
+  Customize → file created, label "project"; Edit and Save → file and list show the new
+  description; Open in editor → the registered program for `.yaml` on that machine (VS Code)
+  opened the file (its window was closed again). The Notepad path for a type without a registered
+  program is tested by `TestSystemOpenFallsBackToNotepad` on the lab machine and on CI.
+
+Not verified: Open in editor on a Windows machine where `.yaml` has no registered program, through
+the GUI (only through the Go test of the same function). Delete and Reveal folder were not
+clicked in a GUI check (both go through the same file and `open` code paths that were).
