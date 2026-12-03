@@ -8,3 +8,4 @@ node_modules/
 .tmp/
 .work/
 /resources/bridge.lock.json
+/resources/styles.css

@@ -17,9 +17,9 @@
  * CORS headers, so the webview's fetch() cannot read them.
  */
 import { app, filesystem, os } from '@neutralinojs/lib';
-import { UPDATE_MANIFEST_URL } from './config';
-import { log } from './log';
-import { compareVersions } from './semver';
+import { UPDATE_MANIFEST_URL } from './config.ts';
+import { log } from './log.ts';
+import { compareVersions } from './semver.ts';
 
 export interface UpdateManifest {
   applicationId: string;
