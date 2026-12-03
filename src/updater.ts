@@ -19,6 +19,8 @@
 import { app, filesystem, os } from '@neutralinojs/lib';
 import { UPDATE_MANIFEST_URL } from './config.ts';
 import { log } from './log.ts';
+import { isWindows } from './platform/paths.ts';
+import { quotePath } from './platform/shell.ts';
 import { compareVersions } from './semver.ts';
 
 export interface UpdateManifest {
@@ -68,9 +70,9 @@ export type UpdateStatus =
   | { kind: 'installer-started'; to: string }
   | { kind: 'error'; message: string };
 
-const isWindows = () => window.NL_OS === 'Windows';
 const curl = () => (isWindows() ? 'curl.exe' : 'curl');
-const q = (s: string) => `"${s.replace(/"/g, '\\"')}"`;
+// Paths and the URLs from the manifest are quoted with quotePath (refuses quote characters).
+const q = (s: string) => quotePath(s);
 
 async function exec(command: string): Promise<string> {
   const r = await os.execCommand(command);
