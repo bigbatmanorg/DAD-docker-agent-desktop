@@ -33,7 +33,7 @@ release in this roadmap, up to v0.4.0, on 2026-12-03.
 | 2. Turn and approval state, crash containment | 0.3.2 | released 2026-12-03 |
 | 3. Shared files, small losses, memory | 0.3.3 | released 2026-12-03 |
 | 4. One runtime object per folder (no visible change) | 0.3.4 | released 2026-12-03 |
-| 5. Several folders in one window | 0.4.0 | planned |
+| 5. Several folders in one window | 0.4.0 | released 2026-12-03 |
 
 The testing rules of the 0.3 roadmap still apply:
 - Per milestone: tests for the code that changed, the automated suites, and one GUI pass on each

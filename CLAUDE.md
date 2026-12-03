@@ -1,10 +1,11 @@
 # DAD — Docker Agent Desktop
 
 A Neutralinojs + TypeScript desktop app for Linux x64 and Windows x64 that puts a chat window
-around the official `docker-agent` binary. v0.1.0 (self-updating shell), v0.2.0 and v0.3.0 are released
-(2026-12-03; final report in `docs/PROGRESS.md`). The current roadmap, `docs/ROADMAP.md`, runs
-from 0.3.1 to 0.4.0: first fixes for the defects in `docs/REVIEW-0.3.md`, then several folders in
-one window. Finished plans are in `docs/ROADMAP-0.2.md` and `docs/ROADMAP-0.3.md`.
+around the official `docker-agent` binary. v0.1.0 (self-updating shell), v0.2.0, v0.3.0 and v0.4.0
+are released (2026-12-03; final report in `docs/PROGRESS.md`). v0.4.0 runs several folders in one
+window (architecture section 2). No later roadmap is planned yet; candidates are under "After 0.4"
+in `docs/ROADMAP.md`, plus "stop idle runtimes" (an open problem of 0.4 milestone 5). Finished plans
+are in `docs/ROADMAP-0.2.md`, `docs/ROADMAP-0.3.md` and `docs/ROADMAP.md`.
 
 ## Read before you change anything
 

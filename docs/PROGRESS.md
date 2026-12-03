@@ -1101,3 +1101,62 @@ approval.
   systems. Not verified: window layout on Windows.
 - Release: `update.json` reports 0.3.4; the sandbox-installed copy on Linux and the installed copy
   on the lab machine updated from 0.3.3 to 0.3.4 and reached `agents:`.
+
+### 0.4 Milestone 5 — Several folders in one window (0.4.0), released 2026-12-03 — final report
+
+**What changed**
+- Architecture sections 2, 4, 7, 8 and 10 (first commit of the milestone): one window = a list of
+  folders, one helper and one docker-agent per folder in use.
+- `settings.json` gains `workspace: { folders, collapsed }`; on the first 0.4 start the list is the
+  opened folder (unit tests for migration, add, remove, collapse; seen in the update check below).
+- Sidebar `ProjectTree` replaces the folder menu and chat list: "Add folder…" (dialog or recent
+  folders), a header per folder (name, runtime dot, chevron, "+" with that folder's agent picker,
+  menu with Agents, Reload agents, Reveal folder, Open in new window, Remove from sidebar), chats
+  from the runtime or from `chats.json`, markers for a running turn and a waiting approval, search
+  across folders. Rename and delete need the folder's runtime.
+- A folder's runtime starts for the folder the window opens on, on expanding, on opening one of
+  its chats, on "+" and on the Agents screen's folder picker; collapse keeps it; Remove from
+  sidebar asks while a turn runs there and stops it (`src/runtime/folder-ops.ts`, unit tests).
+  Close, provider save and update stop or restart all runtimes in parallel.
+- The chat header shows the folder; the "runtime stopped" banner belongs to the chat's folder
+  and also shows on its header with Restart; changed files are per folder; the Agents screen has a
+  folder picker and per-folder default agent and own-agents choice.
+
+**Evidence**
+- Unit and component tests: 221 passed (workspace, folder-ops, ProjectTree: chats from the
+  runtime and from `chats.json`, expand/collapse, folder menu, "+" per folder, search across
+  folders, rename/delete rules, markers).
+- Integration test (`test/integration/folders.test.ts`): two `ProjectRuntime`s in one process,
+  `[[slow3]]` turns in both at the same time, each mock model saw only its own folder's
+  `AGENTS.md` marker; stopping A left B running. Passed locally and on both CI systems.
+- Linux GUI (Xvfb, AT-SPI): a 0.3-style `settings.json` became `workspace = [alpha]`; beta and
+  "gamma dir" added from the recent list, each started; a `[[slow]]` turn in alpha ran while a
+  `[[write]]` approval waited in beta (spinner and shield markers in the tree), Alt+Y approved it
+  in its chat, and alpha's chat showed the complete output (tick0…tick199, finished). Gamma
+  collapsed with its runtime kept. Reopen: same order, gamma still collapsed, beta's chat listed
+  from `chats.json` with its runtime stopped; opening it started beta and loaded the history,
+  expanding gamma started gamma. Closing with three runtimes: `shutdown: clean`, no helper or
+  docker-agent 10 s later. Remove from sidebar took the folder off the list and stopped its
+  processes.
+- Windows (lab machine, built copy, UI Automation): three folders including `beta proj`; three
+  docker-agent processes; turns in alpha and beta running at the same time (2 started, 0 ended),
+  both finished; the chat header named `beta proj`; Remove from sidebar: docker-agent 3 → 2;
+  closing through the window: `shutdown: clean`, 0 `dad-bridge` and 0 `docker-agent` after 10 s.
+  Layout not verified on Windows.
+- Memory (Linux, mock model): three folders after turns: app 167 MB, WebKit 307 MB, helpers
+  15 MB each, docker-agent 106/107/88 MB, about 822 MB in total. Five folders at idle: 925 MB.
+  Five used folders exceed 1 GB, so "stop idle runtimes" is listed under "Open problems" in the
+  roadmap.
+- Release: CI green on both systems; `update.json` reports 0.4.0; the sandbox-installed copy on
+  Linux and the installed copy on the lab machine updated from 0.3.4 to 0.4.0 and reached
+  `agents:`; the Linux one wrote `workspace = [its folder]`.
+
+**Not verified**
+- Window layout on Windows (UI Automation only).
+- No real-model run in 0.3.1–0.4.0: none of these milestones changed what is sent to a model
+  (the roadmap asks for one only then); every check used the mock model.
+- "Reload window" from the crash screen in the real webview.
+
+**Summary of 0.3.1–0.4.0**: every defect of `docs/REVIEW-0.3.md` assigned to milestones 1–3 is
+fixed with a test (the accepted ones, B11, S3 and the second half of B8, are recorded); the runtime
+handling is one `ProjectRuntime` per folder; one window holds several folders.
