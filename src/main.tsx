@@ -23,6 +23,8 @@ import { removeFromSidebar, setFolderCollapsed, type FolderOps } from './runtime
 import { openNewWindow } from './platform/app.ts';
 import { openWithSystem } from './runtime/agent-ops.ts';
 import { helperListModels, useEndpointModels } from './runtime/endpoint-models.ts';
+import { helperMemory, useMemory } from './runtime/memory.ts';
+import { memoryDbPath } from './runtime/engine-config.ts';
 import { useStartup } from './stores/startup.ts';
 import { anyTurnRunning, useConversations } from './stores/conversations.ts';
 import { AppErrorBoundary } from './ui/ErrorBoundary.tsx';
@@ -133,6 +135,7 @@ async function provision(focus: string | null): Promise<void> {
     provisioned = { home, bridge, runtime: runtime.path, tag: runtime.tag };
     useAgents.setState({ app: { home, bridge, runtime: runtime.path } });
     useEndpointModels.getState().setRunner(helperListModels(bridge));
+    useMemory.getState().setup(memoryDbPath(home), helperMemory(bridge));
     if (!providersConfigured(useSettings.getState().settings)) {
       ui().set({ phase: 'provider', progress: null, savedKeys: await savedKeyNames(home) });
       await log('provider: setup needed');

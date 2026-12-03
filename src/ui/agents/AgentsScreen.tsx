@@ -19,6 +19,10 @@ import { useToasts } from '../../stores/toasts.ts';
 import { useDefaultAgent } from '../chat/AgentPicker.tsx';
 import { Badge } from '../kit/badge.tsx';
 import { AgentModelMenu } from '../chat/ChatMenus.tsx';
+import { MemoryNavItem, MemoryPanel } from './MemoryPanel.tsx';
+
+/** The Agents screen's selection that shows the shared memory instead of an agent. */
+const MEMORY_VIEW = '\u0000memory';
 import { Button } from '../kit/button.tsx';
 import { confirmAction } from '../kit/confirm.tsx';
 import { Input, Textarea } from '../kit/input.tsx';
@@ -457,10 +461,15 @@ export function AgentsScreen() {
               <span className="line-clamp-2 text-[11px] text-muted-foreground">{a.description}</span>
             </button>
           ))}
+          <div className="mt-1 border-t pt-1">
+            <MemoryNavItem active={selected === MEMORY_VIEW && !creating} onClick={() => { setCreating(false); select(MEMORY_VIEW); }} />
+          </div>
         </nav>
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        {creating ? (
+        {selected === MEMORY_VIEW && !creating ? (
+          <MemoryPanel />
+        ) : creating ? (
           <div className="overflow-y-auto p-4"><NewAgentForm onDone={() => setCreating(false)} /></div>
         ) : agent ? (
           <AgentDetail key={agent.name + agent.path} agent={agent} />

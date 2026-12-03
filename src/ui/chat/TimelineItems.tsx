@@ -4,7 +4,8 @@ import { RowErrorBoundary } from '../ErrorBoundary.tsx';
 import { AlertTriangle, Bot, Brain, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleSlash, CircleX, Copy, GitBranch, HelpCircle, Info, Link2Off, ShieldQuestion, Terminal, User, Wrench } from 'lucide-react';
 import { shownAttachments } from '../../client/attachments.ts';
 import { AttachmentChips } from './AttachmentChips.tsx';
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
+import { MEMORY_TOOLS, memorySummary, useMemory } from '../../runtime/memory.ts';
 import type { TimelineItem } from '../../client/reducer.ts';
 import { copyText } from '../../platform/clipboard.ts';
 import { useToasts } from '../../stores/toasts.ts';
@@ -159,6 +160,7 @@ function asText(v: unknown): string {
 export function ToolArgs({ item }: { item: Pick<ItemOf<'tool'>, 'name' | 'args' | 'argsText' | 'argsValid'> }) {
   if (!item.argsValid) return item.argsText ? <Bounded text={item.argsText} /> : <div className="text-xs text-muted-foreground">No arguments yet.</div>;
   const a = (item.args && typeof item.args === 'object' ? item.args : {}) as Record<string, unknown>;
+  if (MEMORY_TOOLS.has(item.name)) return <MemoryArgs name={item.name} a={a} />;
   if (item.name === 'shell' && typeof a.cmd === 'string') {
     return (
       <div className="flex flex-col gap-1">
@@ -191,6 +193,22 @@ export function ToolArgs({ item }: { item: Pick<ItemOf<'tool'>, 'name' | 'args' 
   return <CodeBlock code={JSON.stringify(item.args, null, 2)} lang="json" />;
 }
 
+/** The arguments of a memory tool as text (the approval card of delete_memory shows the entry). */
+function MemoryArgs({ name, a }: { name: string; a: Record<string, unknown> }) {
+  const entries = useMemory((s) => s.entries);
+  const load = useMemory((s) => s.load);
+  useEffect(() => {
+    if (name === 'delete_memory' && entries === null) void load();
+  }, [name, entries, load]);
+  const summary = memorySummary(name, a, entries);
+  return (
+    <div className="flex flex-col gap-0.5 text-xs">
+      <div className="whitespace-pre-wrap break-words">{summary}</div>
+      {typeof a.id === 'string' ? <div className="font-mono text-[11px] text-muted-foreground">id {a.id}</div> : null}
+    </div>
+  );
+}
+
 export function DiffView({ oldText, newText }: { oldText: string; newText: string }) {
   const o = asText(oldText).split('\n');
   const n = asText(newText).split('\n');
@@ -210,12 +228,18 @@ const ToolItem = memo(function ToolItem({ item }: { item: ItemOf<'tool'> }) {
   const [open, setOpen] = useState(item.status === 'awaiting-approval' || item.status === 'error');
   const s = statusView[item.status];
   const annotations = item.definition?.annotations;
+  // Memory calls are one compact line ("Remembered: …"), so nothing is stored unseen.
+  const memory = item.argsValid ? memorySummary(item.name, item.args) : null;
   return (
     <div className={cn('rounded-lg border', item.status === 'awaiting-approval' && 'border-warning')}>
       <button className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
         {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-        {item.category === 'shell' ? <Terminal className="size-3.5" /> : <Wrench className="size-3.5" />}
-        <span className="truncate font-mono text-xs font-medium">{item.name}</span>
+        {item.category === 'shell' ? <Terminal className="size-3.5" /> : memory ? <Brain className="size-3.5" /> : <Wrench className="size-3.5" />}
+        {memory ? (
+          <span className="min-w-0 truncate text-xs" title={`${item.name}: ${memory}`}>{memory}</span>
+        ) : (
+          <span className="truncate font-mono text-xs font-medium">{item.name}</span>
+        )}
         {item.agent ? <span className="whitespace-nowrap text-[11px] text-muted-foreground">· {item.agent}</span> : null}
         <AttributionBadge item={item} />
         {annotations?.readOnlyHint ? <Badge variant="outline">read-only</Badge> : null}
