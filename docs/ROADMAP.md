@@ -35,7 +35,7 @@ installed copies on Linux and Windows update themselves.
 | Milestone | Version | Status |
 |---|---|---|
 | 1. Models of an endpoint in the model menu | 0.4.1 | released |
-| 2. Several providers at once | 0.4.2 | ready |
+| 2. Several providers at once | 0.4.2 | released |
 | 3. A model for each agent | 0.4.3 | planned |
 | 4. Shared memory for the built-in agents | 0.5.0 | planned |
 

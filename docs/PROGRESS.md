@@ -1266,3 +1266,7 @@ key only on `local-a`'s; an `.env` holding only an empty line does not stop the 
   `endpoint/mock-model` (mock A); neither key in `dad.log` or `runtime.log`; clean shutdown.
 
 **Not verified**: window layout on Windows.
+- Release: CI green on both systems; `update.json` reports 0.4.2; the sandbox-installed copy on
+  Linux and the installed copy on the lab machine updated from 0.4.1 to 0.4.2 and reached
+  `agents:`. The Linux copy's `settings.json` (0.4 `provider`, custom) became
+  `providers: [endpoint]`, `defaultModel: endpoint/mock-model`, old field gone.
