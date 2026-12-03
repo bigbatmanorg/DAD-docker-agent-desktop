@@ -52,8 +52,12 @@ logged on, it ran in session 0. So:
   per-app policy.) Windows PowerShell 5.1 reads scripts without BOM as ANSI: write non-ASCII
   names as `[char]0x2026` etc.
 - Native dialogs: confirm they open by listing the visible windows of `dad.exe` (EnumWindows)
-  and a screenshot, then close them with `WM_CLOSE` (PostMessage). Do not operate them otherwise;
-  the user may be working on that desktop.
+  and a screenshot, then close them with `WM_CLOSE` (PostMessage). Do not use keyboard or mouse
+  on them; the user may be working on that desktop. The file dialog (`#32770`, owned by dad.exe)
+  exposes its controls to UI Automation only as panes without patterns: to choose a file, find
+  the `Edit` with AutomationId `1148` and the `Button` with AutomationId `1` ("Open") in the
+  dialog, send `WM_SETTEXT` with the full path to the edit and post `BM_CLICK` to the button
+  (`.work/m2/wm2.ps1` has the code). This touches only DAD's own dialog.
 - The environment of the scheduled task is the account's stored one, not the SSH session's: set
   `DAD_HOME`, `DAD_NO_UPDATE` etc. inside the script.
 

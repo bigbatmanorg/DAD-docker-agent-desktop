@@ -63,7 +63,7 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
           {title || 'Untitled chat'}
         </h2>
         {agent ? <Badge variant="outline">{agent}</Badge> : null}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <TokenUsageLabel entry={entry} />
           <ModelMenu entry={entry} />
           <PolicyMenu entry={entry} />

@@ -102,10 +102,10 @@ export function Composer({ entry }: { entry: ConversationEntry }) {
           {active ? (
             <>
               <Button variant="outline" onClick={() => submit('steer')} disabled={empty} aria-label="Steer" title="The agent reads this at its next step">
-                <Navigation /> Steer
+                <Navigation /> <span className="max-md:hidden">Steer</span>
               </Button>
               <Button variant="outline" onClick={() => submit('queue')} disabled={empty} aria-label="Queue" title="Runs after the current turn">
-                <ListPlus /> Queue
+                <ListPlus /> <span className="max-md:hidden">Queue</span>
               </Button>
               <Button variant="destructive" onClick={() => void cancel(entry.sessionId)} disabled={status === 'cancelling'} aria-label="Stop">
                 <Square /> Stop

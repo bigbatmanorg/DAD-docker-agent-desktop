@@ -129,6 +129,41 @@ followed by one report per released milestone.
 - Change: a unique temporary name; when the final rename fails but the target already has the
   expected hash, that is success. Verified by the two-window first starts (5 rounds per system).
 
+### 2026-12-03 — 0.3 M2: native file dialogs went to the real desktop in Xvfb checks
+
+- Evidence: in the Linux GUI check, "Attach files" started `kdialog` (Neutralino uses an external
+  dialog program) with `DISPLAY=:55` but `XDG_SESSION_TYPE=wayland`; Qt connected to the user's
+  Wayland session, so the dialog never appeared on the test display. This is also why the folder
+  dialog "never appeared in screenshots" in v0.2 (problem entry "Native folder dialog under
+  Xvfb"). The stray dialog was closed at once.
+- Change: test tooling only. GUI scripts set `QT_QPA_PLATFORM=xcb`; the dialog then opened on
+  the test display, a file was chosen in it and attached. For real users nothing changes (the
+  dialog opens on their session).
+
+### 2026-12-03 — 0.3 M2: images are dropped for custom endpoint models
+
+- Evidence: an `image_url` part sent to the plain `endpoint/mock-model` never reached the mock;
+  with an agent whose model declares `capabilities: { image: true }` it did
+  (`test/integration/composer.test.ts`). docker-agent strips image parts for models it does not
+  know to accept images (`pkg/runtime/strip_modalities.go`).
+- Change: none to the design. The composer says so when an image is attached, the README tells
+  custom-endpoint users how to declare it, and the facts file records it.
+
+### 2026-12-03 — 0.3 M2: "Default" after a model override
+
+- Evidence: docker-agent keeps a run's `model` override on the session; a run without `model`
+  stays on the override (`applyRunModelOverride`). For `model: auto` agents `/models` has no
+  `is_default` entry.
+- Change: choosing "Default" after an override sends, once, the agent's default from `/models`
+  if listed, otherwise the default from the provider settings (`endpoint/<model>` or
+  `<catalog>/<model>`). Unit- and component-tested.
+
+### 2026-12-03 — 0.3 M2: model and permission menus are plain toggle buttons
+
+- Change: like "New chat" in v0.2 (Radix dropdown triggers cannot be opened by UI Automation on
+  Windows), both header menus are buttons with `aria-expanded` and an inline list; the Windows
+  check drives them through UI Automation.
+
 ## Milestone reports
 
 ### Milestone 1 — Fix the shell (0.1.1), released 2026-12-03

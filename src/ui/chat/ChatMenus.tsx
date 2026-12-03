@@ -31,7 +31,7 @@ function usePopover(): [boolean, (v: boolean) => void, React.RefObject<HTMLDivEl
   return [open, setOpen, ref];
 }
 
-const triggerClass = 'flex h-6 items-center gap-1 rounded-md border px-1.5 text-[11px] hover:bg-accent';
+const triggerClass = 'flex h-6 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 text-[11px] hover:bg-accent';
 const itemClass = 'flex w-full items-start gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent focus-visible:bg-accent';
 
 export function ModelMenu({ entry }: { entry: ConversationEntry }) {

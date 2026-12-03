@@ -23,7 +23,7 @@ same commit.
 | Milestone | Version | Status |
 |---|---|---|
 | 1. Fix what the review found | 0.2.1 | released 2026-12-03 |
-| 2. Composer: model, permission mode, steering, attachments | 0.2.2 | not started |
+| 2. Composer: model, permission mode, steering, attachments | 0.2.2 | in progress |
 | 3. Agents screen | 0.2.3 | not started |
 | 4. Chats: search, branch, export, links, folders | 0.2.4 | not started |
 | 5. Staying current: updates and the docker-agent pin | 0.2.5 | not started |
@@ -141,11 +141,11 @@ Steps:
 Done when:
 
 - [ ] The integration tests pass on both CI systems.
-- [ ] GUI check: model menu, policy menu and an attached file are visible in screenshots; the
+- [x] GUI check: model menu, policy menu and an attached file are visible in screenshots; the
       mock's request log shows the chosen model and the attachment.
-- [ ] One real run on the development endpoint with model `evilbrain` chosen in a chat whose
+- [x] One real run on the development endpoint with model `evilbrain` chosen in a chat whose
       default is `brain`: the endpoint's reply names or logs that model.
-- [ ] `docs/DOCKER-AGENT-FACTS.md` has the safety-policy section marked **[run]**.
+- [x] `docs/DOCKER-AGENT-FACTS.md` has the safety-policy section marked **[run]**.
 
 Check on Windows: the same four features through UI Automation against the mock; a file
 attachment from a path with spaces.

@@ -51,11 +51,23 @@ Uninstall: `curl -q -fsSL …/install.sh | sh -s -- --uninstall` / `$env:DAD_UNI
 3. Click **New chat**, pick an agent, and type. Enter sends, Shift+Enter adds a line, Stop (or Esc)
    ends the turn.
 
+While a turn runs the message box stays open: **Queue** (Enter) runs your message after the turn,
+**Steer** hands it to the agent at its next step. Both show as pending until the agent takes them.
+The paperclip attaches text files and images (PNG, JPEG, GIF, WebP; up to 10 MB each, 32 MB per
+message); you can also paste an image. Images reach the model only when docker-agent knows the
+model accepts images (for a custom endpoint: declare `capabilities: { image: true }` on the model
+in an agent file).
+
+The chat header has two menus:
+
+- **Model**: "Default" (the model from the provider settings) or another model for this chat.
+  The list comes from docker-agent after the chat's first message; you can also type a name.
+- **Permission mode** (docker-agent's safety policy for this chat): *Ask for everything*, *Ask
+  before changes* (the default: read-only tools run, everything else asks), *Allow safe commands*,
+  *Safe only, never ask* (refuses anything not safe), *Allow everything*.
+
 When the agent wants to write a file or run a command, an approval panel appears: **Approve once**
 (Alt+Y), **Always allow this tool** (for this chat), or **Reject** (Alt+N, with an optional reason).
-The **Auto-approve** switch in a chat's header lets every tool call in that chat run without asking;
-it is off by default. Tools that docker-agent marks read-only (reading and listing files) run
-without asking.
 
 ## Agents
 
@@ -122,7 +134,8 @@ manifest.
 - Linux x64 and Windows x64 only. No macOS, no ARM.
 - One window works on one folder; several windows (also on the same folder) are fine.
 - No agent editor, model catalog screen, MCP manager, skills manager, file browser, Git panel,
-  attachments, steering or follow-up queues, session forking, or remote runtimes.
+  session forking, or remote runtimes.
+- PDFs and other binary files cannot be attached.
 - Links in model output are not opened; clicking one copies the address.
 - docker-agent cannot work in a folder whose path contains `..`.
 - After reopening a chat, its token totals come from the stored session; the cost is the sum of
