@@ -184,6 +184,20 @@ Each fact is marked:
   runtimes ran on the file; afterwards `search_memories` no longer found the deleted entry.
   **[run]** (all in `test/integration/memory.test.ts`)
 
+## Todo list (0.5 milestone 5)
+
+- `type: todo` (`pkg/tools/builtin/todo/todo.go`): `create_todo`, `create_todos`, `update_todos`
+  return `{ …, all_todos: [...] }`, `list_todos` returns `{ todos: [...] }`; every result's meta is
+  the whole list. Items are `{ id, description, status }` with status `pending`, `in-progress` or
+  `completed`; ids are `todo_<n>`. `update_todos` with some unknown ids applies the others and
+  lists the unknown ones in `not_found`; with only unknown ids it is an error result with
+  `not_found` and no list. **[source]**, the last two also **[run]**
+- All four tools are annotated read-only and ran without an approval in the default mode.
+  **[run]**
+- The list lives in memory of the toolset (one per agent unless `shared: true`); it is not
+  stored. The tool calls and results are stored in the session, so the list derived from the
+  reloaded history equals the live one. **[run]** (`test/integration/todos.test.ts`)
+
 ## Safety policies
 
 Per-session mode, `PATCH /api/sessions/:id/safety-policy` with `{ "safety_policy": "<mode>" }`

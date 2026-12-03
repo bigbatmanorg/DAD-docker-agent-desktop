@@ -118,6 +118,23 @@ export const DEFAULT_SCENARIOS: Record<string, MockScenario> = {
       { kind: 'text', chunks: ['Forgotten.'] },
     ],
   },
+  // Todo toolset (0.5 milestone 5): create a list, start one item, finish it, with slow text in
+  // between so a GUI check can watch the list change during the turn.
+  todo: {
+    steps: [
+      { kind: 'tools', calls: [{ name: 'create_todos', args: { descriptions: ['Read the code', 'Write the fix', 'Run the tests'] } }] },
+      { kind: 'tools', preText: 'Starting. ', calls: [{ name: 'update_todos', args: { updates: [{ id: 'todo_1', status: 'in-progress' }] } }] },
+      { kind: 'tools', calls: [{ name: 'update_todos', args: { updates: [{ id: 'todo_1', status: 'completed' }, { id: 'todo_2', status: 'in-progress' }, { id: 'todo_9', status: 'completed' }] } }] },
+      { kind: 'text', chunks: Array.from({ length: 20 }, (_, i) => `step${i} `), delayMs: 150 },
+    ],
+  },
+  // Unknown ids only: update_todos fails with not_found and changes nothing.
+  todobad: {
+    steps: [
+      { kind: 'tools', calls: [{ name: 'update_todos', args: { updates: [{ id: 'todo_42', status: 'completed' }] } }] },
+      { kind: 'text', chunks: ['Nothing to update.'] },
+    ],
+  },
   // Long stream: 1000 small deltas at 10 ms.
   flood: { steps: [{ kind: 'text', chunks: Array.from({ length: 1000 }, (_, i) => `w${i} `), delayMs: 10 }] },
   // Longer stream: 5000 small deltas at 2 ms.

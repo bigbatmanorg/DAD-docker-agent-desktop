@@ -94,7 +94,10 @@ text of the 200 most recent chats of the folders whose runtime runs. Hover a mes
 the history before it; the message is put back in the box. The header's download button exports
 the chat as Markdown. Links in replies open in your browser (http and https only; the first link
 to a site asks first). After each turn in a Git folder, the header shows how many files are
-changed, with a list.
+changed, with a list. When an agent keeps a todo list (the built-in agents do for work with more
+than two steps), the header shows **Todo 2/5**; click it for the list with each item's state. It
+follows the agent's todo tool results during the turn and is rebuilt from the history when the chat
+is reopened; in a team each agent's list is labelled with its name.
 
 The chat header has two menus:
 

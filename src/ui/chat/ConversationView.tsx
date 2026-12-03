@@ -19,6 +19,7 @@ import { Composer } from './Composer.tsx';
 import { TokenUsageLabel } from './ChatHeaderExtras.tsx';
 import { ModelMenu, PolicyMenu } from './ChatMenus.tsx';
 import { ChangedFiles, ExportButton } from './ChatTools.tsx';
+import { TodoChip } from './TodoChip.tsx';
 import { IterationLimitPanel } from './IterationLimitPanel.tsx';
 import { groupDelegations, TimelineRow } from './TimelineItems.tsx';
 
@@ -78,6 +79,7 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
         {agent ? <Badge variant="outline">{agent}</Badge> : null}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <ChangedFiles folder={entry.folder} />
+          <TodoChip items={all} />
           <TokenUsageLabel entry={entry} />
           <ModelMenu entry={entry} />
           <PolicyMenu entry={entry} />
