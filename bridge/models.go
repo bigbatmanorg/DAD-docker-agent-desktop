@@ -33,11 +33,13 @@ func runListModels(stdin io.Reader, out *emitter) int {
 		BaseURL string  `json:"baseUrl"`
 		KeyVar  *string `json:"keyVar"`
 		EnvFile string  `json:"envFile"`
+		// A key typed but not saved yet ("Test" in the provider form); only on stdin.
+		Key string `json:"key"`
 	}
 	if err := readConfigLine(stdin, &req); err != nil {
 		return out.fail("list-models: %v", err)
 	}
-	ids, err := listModels(req.BaseURL, req.KeyVar, req.EnvFile)
+	ids, err := listModels(req.BaseURL, req.KeyVar, req.EnvFile, req.Key)
 	if err != nil {
 		return out.fail("%v", err)
 	}
@@ -45,7 +47,7 @@ func runListModels(stdin io.Reader, out *emitter) int {
 	return 0
 }
 
-func listModels(baseURL string, keyVar *string, envFile string) ([]string, error) {
+func listModels(baseURL string, keyVar *string, envFile, typedKey string) ([]string, error) {
 	base, err := url.Parse(strings.TrimRight(strings.TrimSpace(baseURL), "/"))
 	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" {
 		return nil, errors.New("the endpoint URL must be an http or https address")
@@ -53,8 +55,11 @@ func listModels(baseURL string, keyVar *string, envFile string) ([]string, error
 	if base.User != nil {
 		return nil, errors.New("the endpoint URL must not contain credentials")
 	}
-	key := ""
-	if keyVar != nil && *keyVar != "" {
+	key := typedKey
+	if strings.ContainsAny(key, "\r\n") {
+		return nil, errors.New("the key must be one line")
+	}
+	if key == "" && keyVar != nil && *keyVar != "" {
 		if !envVarName.MatchString(*keyVar) {
 			return nil, errors.New("invalid key variable name")
 		}

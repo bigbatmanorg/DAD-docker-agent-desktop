@@ -20,7 +20,17 @@ export interface Harness {
   close(): Promise<void>;
 }
 
-export async function startHarness(opts: { name?: string; sessionDb?: string; model?: MockModelServer; agentsFrom?: string } = {}): Promise<Harness> {
+export async function startHarness(opts: {
+  name?: string; sessionDb?: string; model?: MockModelServer; agentsFrom?: string;
+  /** config.yaml text instead of the one `endpoint` provider for the mock. */
+  configYaml?: string;
+  /** Lines of DAD_HOME/.env (passed with --env-from-file). */
+  envText?: string;
+  /** DOCKER_AGENT_DEFAULT_MODEL (default endpoint/mock-model). */
+  defaultModel?: string;
+  /** More environment for docker-agent. */
+  env?: Record<string, string>;
+} = {}): Promise<Harness> {
   const model = opts.model ?? (await startMockModelServer());
   mkdirSync(resolve('.work'), { recursive: true });
   const root = mkdtempSync(join(resolve('.work'), `it-${opts.name ?? 'h'}-`));
@@ -30,8 +40,9 @@ export async function startHarness(opts: { name?: string; sessionDb?: string; mo
   const configDir = join(home, 'engine', 'config');
   for (const d of [project, agentsDir, configDir, join(home, 'engine', 'data'), join(home, 'engine', 'cache')]) mkdirSync(d, { recursive: true });
   cpSync(resolve(opts.agentsFrom ?? 'test/integration/fixtures/agents'), agentsDir, { recursive: true });
-  writeFileSync(join(configDir, 'config.yaml'),
+  writeFileSync(join(configDir, 'config.yaml'), opts.configYaml ??
     `version: v1\nproviders:\n  endpoint:\n    api_type: openai_chatcompletions\n    base_url: ${JSON.stringify(model.url)}\n`);
+  if (opts.envText !== undefined) writeFileSync(join(home, '.env'), opts.envText);
 
   const helper = spawn(resolve(process.env.DAD_BRIDGE!), ['serve'], { stdio: ['pipe', 'pipe', 'pipe'] });
   const config = {
@@ -42,8 +53,8 @@ export async function startHarness(opts: { name?: string; sessionDb?: string; mo
     configDir,
     dataDir: join(home, 'engine', 'data'),
     cacheDir: join(home, 'engine', 'cache'),
-    envFile: '',
-    env: { DOCKER_AGENT_DEFAULT_MODEL: 'endpoint/mock-model' },
+    envFile: opts.envText !== undefined ? join(home, '.env') : '',
+    env: { DOCKER_AGENT_DEFAULT_MODEL: opts.defaultModel ?? 'endpoint/mock-model', ...(opts.env ?? {}) },
     allowedOrigin: 'http://127.0.0.1:1',
     logFile: join(home, 'projects', 'proj', 'runtime.log'),
     hostPid: process.pid,

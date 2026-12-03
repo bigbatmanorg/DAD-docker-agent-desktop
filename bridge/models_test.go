@@ -170,3 +170,18 @@ func TestListModelsRefusesBadInput(t *testing.T) {
 		}
 	}
 }
+
+func TestListModelsTypedKey(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+testKey {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[{"id":"m1"}]}`))
+	}))
+	defer srv.Close()
+	code, out := runList(t, `{"baseUrl":`+jsonString(srv.URL)+`,"keyVar":null,"envFile":"","key":`+jsonString(testKey)+"}\n")
+	if code != 0 || !strings.Contains(out, `"m1"`) || strings.Contains(out, testKey) {
+		t.Fatalf("code %d %s", code, out)
+	}
+}
