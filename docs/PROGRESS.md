@@ -1204,6 +1204,7 @@ held again in the integration test below.
   the chat created on `mock-model-2` finished and the mock saw `mock-model-2`; the header menu
   listed it too; the key is in neither `dad.log` nor `runtime.log`; clean shutdown, nothing left.
 
+
 **Not verified**: window layout on Windows.
 - Release: CI green on both systems (integration suite included); `update.json` reports 0.4.1;
   the sandbox-installed copy on Linux and the installed copy on the lab machine updated from
@@ -1265,6 +1266,7 @@ key only on `local-a`'s; an `.env` holding only an empty line does not stop the 
   `DAD_KEY_MOCK_B` with the right values; one chat ran on `mock-b/mock-model-2` (mock B) and then
   `endpoint/mock-model` (mock A); neither key in `dad.log` or `runtime.log`; clean shutdown.
 
+
 **Not verified**: window layout on Windows.
 - Release: CI green on both systems; `update.json` reports 0.4.2; the sandbox-installed copy on
   Linux and the installed copy on the lab machine updated from 0.4.1 to 0.4.2 and reached
@@ -1309,6 +1311,7 @@ sub-agent `helper` the default `mock-model`. As the roadmap expected; nothing to
   with it and the mock saw `mock-model-2`; after restarting the app `agentModels` and the chat's
   model were kept and the next message reached the mock as `mock-model-2`; clean shutdown. The
   header text could not be read by UI Automation (the button's accessible name is "Model").
+
 
 **Not verified**: window layout on Windows.
 
@@ -1421,6 +1424,9 @@ batch problem above); `dad-bridge memory` listed and deleted while both runtimes
   spaces; after restarting the app on "folder B", `[[recall]]`'s tool result held the entry; on the
   Agents screen "Memory (1 entry)" listed it, Delete + confirm removed it ("Memory (0 entries)",
   helper list empty); clean shutdown.
+
+- CI on `master` after the change (run 47229003424): build, bridge tests and the integration suite
+  green on Linux and Windows, `memory.test.ts` included.
 
 **Not verified**: window layout on Windows.
 

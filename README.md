@@ -222,7 +222,7 @@ its files and logs, opens the log folder, and copies a diagnostics text (version
 Set `DAD_NO_UPDATE=1` to disable updates, or `DAD_UPDATE_URL=<manifest url>` to point at another
 manifest.
 
-## Known limits (v0.4)
+## Known limits (v0.5)
 
 - Linux x64 and Windows x64 only. No macOS, no ARM.
 - Each folder in use runs its own docker-agent (about 100–130 MB each); runtimes are not stopped
