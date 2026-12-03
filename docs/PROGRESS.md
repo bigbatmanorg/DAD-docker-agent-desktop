@@ -215,3 +215,46 @@ Evidence (2026-12-03):
 Not verified: the catalog provider path against a real catalog provider (no such key on these
 machines; the custom endpoint path was used with the user's dev endpoint); Windows `.env` ACLs
 (mode 0600 does not apply on Windows; the file inherits the folder's ACL).
+
+### Milestone 5 — Chat with tool approval (0.1.5), released 2026-12-03
+
+Done: SDK types and client ported (transport over fetch, XMLHttpRequest streaming in the webview,
+API client, SSE parser, reducer with `maxLog` 2,000, history, errors, turn controller with the
+cancel fixes and tests); mock model server with the `hello`, `write`, `ask`, `slow`, `shell`,
+`delegate`, `flood` and `xss` scenarios; fixture agent; `npm run mock-model`; integration harness
+and suite (9 tests) in the CI matrix; runtime, toasts and conversations stores; `chats.json`;
+chat UI (chat list, New chat with agent picker, conversation view, Markdown without
+`dangerouslySetInnerHTML`, tool cards, approval panel with Approve / Always allow this tool /
+Reject + reason and Alt+Y / Alt+N, question card, composer with Enter / Shift+Enter / Stop);
+agent picker in place of the composer for a chat without a recorded agent; red error item; log
+lines `chat: turn started / turn ended / approval requested`.
+
+Evidence (2026-12-03):
+- `npm run typecheck`, `npm test` (77 tests incl. the integration suite with `DAD_BRIDGE` and
+  `DAD_RUNTIME`), `npm run build`: pass. Integration suite also run on the Windows lab machine
+  (77 passed) and in CI on `ubuntu-latest` and `windows-latest` (9/9 each).
+- Linux GUI, mock model (`[[hello]] hi` typed with xdotool): screenshot shows the message and the
+  streamed reply "Hello, naïve wörld 🚀!"; log has `chat: turn started … agent=assistant` and
+  `chat: turn ended status=finished`.
+- Linux GUI `[[write]] go`: screenshot shows the approval panel and the tool card "needs
+  approval"; the folder was empty before; after Alt+Y `approved.txt` contains "written after
+  approval"; log `chat: approval requested tool=write_file`.
+- Second run on the same folder: the chat is listed with its generated title ("Mock title
+  hello"), its history is shown, and a follow-up ran with the agent from `chats.json`.
+- Folder A has a chat; folder B shows "No chats in this folder yet"; A still lists its chat.
+- `[[xss]]`: the screenshot shows plain text (script removed, image removed, link without a
+  target); `test/markdown.test.tsx` asserts no `<script`, `onerror`, `<img` or `javascript:` href.
+- Windows (desktop session, UI Automation, mock model on the lab machine): New chat → assistant →
+  `[[hello]] hi` → "Hello, naïve wörld 🚀!" shown; Stop ended a `[[slow]]` turn
+  (`status=cancelled`); `[[write]]` asked for approval, the file did not exist before and existed
+  after "Approve once"; `[[shell]]` likewise created `shell-marker.txt` ("shell-ran"). The session
+  history read through the API afterwards has every user and assistant message with the
+  non-ASCII text intact. Screenshot of the approval panel taken (layout fixed, see above).
+- Real model (the user's dev endpoint, model `brain`): a new chat listed the folder, read
+  `README.md` and answered correctly; screenshot taken.
+- Installed copies on Windows and Linux updated 0.1.4 → 0.1.5.
+
+Not verified / limits: docker-agent runs tools it marks read-only (for example `read_file`,
+`list_directory`) without asking; DAD approves nothing itself, it only answers the confirmations
+docker-agent requests. The `[[ask]]` question card was exercised through the client
+(integration test) but not clicked in the GUI.
