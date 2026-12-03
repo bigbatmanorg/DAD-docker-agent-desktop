@@ -128,6 +128,18 @@ Each fact is marked:
 - 422 when the runtime does not support model switching; 404 from `/models` before the session
   has run on this server. **[source]**
 
+## Several providers (0.5 milestone 2)
+
+- Two custom providers in `<config-dir>/config.yaml` (`local-a` with `token_key: DAD_KEY_LOCAL_A`,
+  `local-b` without a key) plus a catalog key (`ANTHROPIC_API_KEY`) in the `--env-from-file` file
+  load together; one session ran `model: "local-a/m1"`, then `"local-b/m2"`, then no model (the
+  override stayed on `local-b/m2`), then `"local-a/m-default"`, with no restart in between: each
+  request reached the right endpoint with the model name after the `/`, and only `local-a`'s
+  requests carried `Authorization: Bearer <its key>`. A new session without an override ran on
+  `DOCKER_AGENT_DEFAULT_MODEL`. **[run]** (`test/integration/providers.test.ts`)
+- An `--env-from-file` file holding only an empty line (every key removed) does not stop the
+  start. **[run]**
+
 ## Safety policies
 
 Per-session mode, `PATCH /api/sessions/:id/safety-policy` with `{ "safety_policy": "<mode>" }`

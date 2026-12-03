@@ -9,7 +9,6 @@ import type { DockerAgentApi } from '../../client/api.ts';
 import { basename } from '../../platform/paths.ts';
 import { cachedChatList } from '../../runtime/chats.ts';
 import { effectiveDefault } from '../../runtime/agent-files.ts';
-import { defaultModelName, modelLabel } from '../../runtime/models.ts';
 import type { RuntimeState } from '../../runtime/project-runtime.ts';
 import { useAgents, useFolderDefault } from '../../stores/agents.ts';
 import { useConversations, useFolderChats, type FolderChats } from '../../stores/conversations.ts';
@@ -21,7 +20,7 @@ import { confirmAction } from '../kit/confirm.tsx';
 import { Input } from '../kit/input.tsx';
 import { cn, formatDate } from '../utils.ts';
 import { AgentRow, orderedAgents } from './AgentPicker.tsx';
-import { ModelList } from './ChatMenus.tsx';
+import { ModelList, modelTriggerText } from './ChatMenus.tsx';
 
 /** One chat in the tree: from the runtime's session list or from chats.json. */
 export interface ChatItem { id: string; title: string; date: string | null; agent: string | null }
@@ -157,7 +156,7 @@ function NewChatMenu({ folder }: { folder: string }) {
   const agents = useFolderAgents(folder);
   const folderDefault = useFolderDefault(folder);
   const globalDefault = useSettings((s) => s.settings.defaultAgent);
-  const provider = useSettings((s) => s.settings.provider);
+  const settings = useSettings((s) => s.settings);
   const create = useConversations((s) => s.createSession);
   const [open, setOpen, ref] = usePopover();
   const [model, setModel] = useState<string | null>(null);
@@ -185,7 +184,7 @@ function NewChatMenu({ folder }: { folder: string }) {
         <div role="group" aria-label={`Choose the agent for the new chat in ${name}`} className="absolute inset-x-0 top-full z-40 mt-1 flex flex-col gap-0.5 rounded-md border bg-popover p-1 shadow-md">
           <button className="flex items-center gap-1 rounded-sm px-2 py-1 text-left text-[11px] hover:bg-accent" aria-label="Model for the new chat" aria-expanded={choosingModel} onClick={() => setChoosingModel(!choosingModel)}>
             <Cpu className="size-3.5 text-muted-foreground" />
-            <span className="truncate">Model: {model ? modelLabel(model) : `Default (${defaultModelName(provider)})`}</span>
+            <span className="truncate">Model: {modelTriggerText(model, settings)}</span>
             <ChevronDown className="size-3 text-muted-foreground" />
           </button>
           {choosingModel ? (

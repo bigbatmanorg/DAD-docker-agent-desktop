@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { parseChats, patchChats } from '../src/runtime/chats.ts';
-import { defaultModelRef, modelRefFromInput, sessionPolicy } from '../src/runtime/models.ts';
+import { defaultModelName, defaultModelRef, modelRefFromInput, sessionPolicy } from '../src/runtime/models.ts';
 
 describe('chats.json', () => {
   test('reads the v0.2 string form and the new object form', () => {
@@ -17,19 +17,23 @@ describe('chats.json', () => {
 });
 
 describe('model references', () => {
-  const custom = { kind: 'custom' as const, baseUrl: 'http://h/v1', model: 'brain', hasKey: false };
-  const catalog = { kind: 'catalog' as const, name: 'anthropic', model: 'claude-sonnet-5', keyVar: 'ANTHROPIC_API_KEY' };
+  const custom = { providers: [{ id: 'endpoint', kind: 'custom' as const, label: 'L', baseUrl: 'http://h/v1', keyVar: null }], defaultModel: 'endpoint/brain' };
+  const catalog = { providers: [{ id: 'anthropic', kind: 'catalog' as const, keyVar: 'ANTHROPIC_API_KEY' }], defaultModel: 'anthropic/claude-sonnet-5' };
+  const env = { providers: [{ id: 'environment' as const, kind: 'environment' as const }], defaultModel: null };
   test('default reference from settings', () => {
     expect(defaultModelRef(custom)).toBe('endpoint/brain');
     expect(defaultModelRef(catalog)).toBe('anthropic/claude-sonnet-5');
-    expect(defaultModelRef({ kind: 'environment' })).toBeNull();
+    expect(defaultModelRef(env)).toBeNull();
+    expect(defaultModelName(custom)).toBe('brain');
+    expect(defaultModelName(env)).toBe('chosen by docker-agent');
   });
-  test('typed names get the provider prefix; full references stay; junk is refused', () => {
+  test("typed names get the default's provider prefix; full references stay; junk is refused", () => {
     expect(modelRefFromInput(' evilbrain ', custom)).toBe('endpoint/evilbrain');
     expect(modelRefFromInput('claude-opus-5', catalog)).toBe('anthropic/claude-opus-5');
     expect(modelRefFromInput('openai/gpt-5.6', custom)).toBe('openai/gpt-5.6');
     expect(modelRefFromInput('two words', custom)).toBeNull();
-    expect(modelRefFromInput('x', { kind: 'environment' })).toBeNull();
+    expect(modelRefFromInput('x', env)).toBeNull();
+    expect(modelRefFromInput('m', { providers: [env.providers[0]!, ...custom.providers], defaultModel: null })).toBe('endpoint/m');
   });
 });
 

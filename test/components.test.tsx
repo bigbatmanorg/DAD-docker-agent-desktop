@@ -318,7 +318,7 @@ describe('chat header menus (milestone 2)', () => {
   });
   test('the model menu offers Default and a typed model with the provider prefix', async () => {
     const { ModelMenu } = await import('../src/ui/chat/ChatMenus.tsx');
-    useSettings.setState({ settings: { ...DEFAULT_SETTINGS, provider: { kind: 'catalog', name: 'anthropic', model: 'claude-x', keyVar: 'ANTHROPIC_API_KEY' } } });
+    useSettings.setState({ settings: { ...DEFAULT_SETTINGS, providers: [{ id: 'anthropic', kind: 'catalog', keyVar: 'ANTHROPIC_API_KEY' }], defaultModel: 'anthropic/claude-x' } });
     setApi({ getSessionModels: async () => { throw new Error('404'); } });
     render(<ModelMenu entry={entry()} />);
     expect(screen.getByLabelText('Model').textContent).toContain('Default (claude-x)');
@@ -331,7 +331,7 @@ describe('chat header menus (milestone 2)', () => {
   });
   test('back to Default after an override sends the default once', async () => {
     const { ModelMenu } = await import('../src/ui/chat/ChatMenus.tsx');
-    useSettings.setState({ settings: { ...DEFAULT_SETTINGS, provider: { kind: 'custom', baseUrl: 'http://h/v1', model: 'brain', hasKey: false } } });
+    useSettings.setState({ settings: { ...DEFAULT_SETTINGS, providers: [{ id: 'endpoint', kind: 'custom', label: 'Local', baseUrl: 'http://h/v1', keyVar: null }], defaultModel: 'endpoint/brain' } });
     setApi({ getSessionModels: async () => ({ agent: 'root', current_model_ref: 'endpoint/evilbrain', models: [{ name: 'endpoint/evilbrain', ref: 'endpoint/evilbrain', is_current: true }] }) });
     setFolderChats({ chats: { s1: { agent: 'assistant', model: 'endpoint/evilbrain' } } });
     render(<ModelMenu entry={entry()} />);

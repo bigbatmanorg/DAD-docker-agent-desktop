@@ -4,22 +4,26 @@ vi.mock('@neutralinojs/lib', () => {
   const fail = new Proxy({}, { get: () => async () => { throw new Error('no native host in tests'); } });
   return { filesystem: fail, os: fail, app: fail, events: fail, init: () => {}, window: fail, computer: fail, clipboard: fail };
 });
-import { endpointKey, endpointRequest, useEndpointModels, type EndpointRequest } from '../src/runtime/endpoint-models.ts';
+import { endpointKey, endpointRequests, useEndpointModels, type EndpointRequest } from '../src/runtime/endpoint-models.ts';
 
 const req: EndpointRequest = { baseUrl: 'http://h:1/v1/', keyVar: null, envFile: '/home/.env' };
 
 beforeEach(() => useEndpointModels.setState({ lists: {}, runner: null }));
 
-describe('endpointRequest', () => {
-  test('only for a custom endpoint; the key variable only when a key was saved', () => {
-    expect(endpointRequest({ kind: 'catalog', name: 'anthropic', model: 'm', keyVar: 'ANTHROPIC_API_KEY' }, '/h')).toBeNull();
-    expect(endpointRequest({ kind: 'environment' }, '/h')).toBeNull();
-    expect(endpointRequest({ kind: 'custom', baseUrl: 'http://x/v1', model: 'm', hasKey: false }, null)).toBeNull();
-    const r = endpointRequest({ kind: 'custom', baseUrl: 'http://x/v1', model: 'm', hasKey: true }, '/h');
-    expect(r?.baseUrl).toBe('http://x/v1');
-    expect(r?.keyVar).toBe('DAD_ENDPOINT_KEY');
-    expect(r?.envFile.replace(/\\/g, '/')).toBe('/h/.env');
-    expect(endpointRequest({ kind: 'custom', baseUrl: 'http://x/v1', model: 'm', hasKey: false }, '/h')?.keyVar).toBeNull();
+describe('endpointRequests', () => {
+  test('one per custom endpoint; the key variable as saved', () => {
+    const s = {
+      providers: [
+        { id: 'anthropic', kind: 'catalog' as const, keyVar: 'ANTHROPIC_API_KEY' },
+        { id: 'a', kind: 'custom' as const, label: 'A', baseUrl: 'http://x/v1', keyVar: 'DAD_KEY_A' },
+        { id: 'b', kind: 'custom' as const, label: 'B', baseUrl: 'http://y/v1', keyVar: null },
+      ],
+      defaultModel: 'a/m',
+    };
+    expect(endpointRequests(s, null)).toEqual([]);
+    const r = endpointRequests(s, '/h');
+    expect(r.map((x) => [x.provider.id, x.req.baseUrl, x.req.keyVar])).toEqual([['a', 'http://x/v1', 'DAD_KEY_A'], ['b', 'http://y/v1', null]]);
+    expect(r[0]!.req.envFile.replace(/\\/g, '/')).toBe('/h/.env');
   });
 });
 

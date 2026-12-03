@@ -1,32 +1,30 @@
-// Model choice per chat (roadmap 0.3 milestone 2): what "Default" means for the provider in
-// settings, and how a typed model name becomes a model reference for the run request.
+// Model choice per chat (roadmap 0.3 milestone 2, several providers since 0.5 milestone 2): what
+// "Default" means for the providers in settings, and how a typed model name becomes a model
+// reference for the run request.
 import type { SafetyPolicy } from '../sdk/index.ts';
-import type { Provider } from '../stores/settings.ts';
-import { engineSetup } from './engine-config.ts';
+import { refProvider, type ProviderSettings } from './providers.ts';
 
-/** The reference DOCKER_AGENT_DEFAULT_MODEL is set to, or null (environment provider). */
-export function defaultModelRef(provider: Provider | null): string | null {
-  return engineSetup(provider).defaultModel;
+/** The reference DOCKER_AGENT_DEFAULT_MODEL is set to, or null (docker-agent chooses). */
+export function defaultModelRef(s: ProviderSettings): string | null {
+  return s.defaultModel;
 }
 
-/** "Default (<name>)" label: the model name from settings. */
-export function defaultModelName(provider: Provider | null): string {
-  if (!provider || provider.kind === 'environment') return 'chosen by docker-agent';
-  return provider.model;
+/** "Default (<name>)" label: the default model's name. */
+export function defaultModelName(s: ProviderSettings): string {
+  return s.defaultModel ? modelLabel(s.defaultModel) : 'chosen by docker-agent';
 }
 
 /**
- * A typed model: "provider/name" is used as is; a bare name gets the prefix of the provider in
- * settings ("endpoint/" for a custom endpoint, "<catalog name>/" for a catalog provider).
- * Returns null for text that cannot be a model reference.
+ * A typed model: "provider/name" is used as is; a bare name gets the prefix of the default
+ * model's provider, else of the first custom or catalog provider. Returns null for text that
+ * cannot be a model reference.
  */
-export function modelRefFromInput(input: string, provider: Provider | null): string | null {
+export function modelRefFromInput(input: string, s: ProviderSettings): string | null {
   const t = input.trim();
   if (!t || /\s/.test(t) || !/^[\w./:@+-]{1,200}$/.test(t)) return null;
   if (t.includes('/')) return t;
-  if (provider?.kind === 'custom') return `endpoint/${t}`;
-  if (provider?.kind === 'catalog') return `${provider.name}/${t}`;
-  return null;
+  const id = (s.defaultModel ? refProvider(s.defaultModel) : '') || s.providers.find((p) => p.kind !== 'environment')?.id;
+  return id ? `${id}/${t}` : null;
 }
 
 /** The model name part of a reference, for display. */

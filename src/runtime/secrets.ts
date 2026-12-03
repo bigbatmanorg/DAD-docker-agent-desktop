@@ -22,6 +22,13 @@ export function setEnvLine(text: string, name: string, value: string): string {
   return out.join('\n') + '\n';
 }
 
+/** Removes every line for `name`; every other line is kept as it is. */
+export function removeEnvLine(text: string, name: string): string {
+  const lines = text === '' ? [] : text.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
+  const out = lines.filter((l) => LINE.exec(l)?.[1] !== name);
+  return out.length ? out.join('\n') + '\n' : '';
+}
+
 /** Names of the variables set in .env text (values are not returned). */
 export function envNames(text: string): Set<string> {
   const names = new Set<string>();
@@ -41,8 +48,17 @@ export async function savedKeyNames(home: string): Promise<Set<string>> {
 
 /** Writes `name=value` into DAD_HOME/.env through the helper. */
 export async function saveKey(bridge: string, home: string, name: string, value: string): Promise<void> {
+  await updateKeys(bridge, home, [{ name, value }], []);
+}
+
+/** Sets and removes lines of DAD_HOME/.env in one write through the helper. */
+export async function updateKeys(bridge: string, home: string, set: { name: string; value: string }[], remove: string[]): Promise<void> {
+  if (!set.length && !remove.length) return;
   const p = envPath(home);
   const current = (await exists(p)) ? await readText(p) : '';
+  let content = current;
+  for (const r of remove) content = removeEnvLine(content, r);
+  for (const k of set) content = setEnvLine(content, k.name, k.value);
   const proc = await spawnHelper(bridge, ['write-private', '--out', quotePath(p)]);
   let error: string | null = null;
   let done = false;
@@ -55,10 +71,9 @@ export async function saveKey(bridge: string, home: string, name: string, value:
       // ignore
     }
   });
-  const content = setEnvLine(current, name, value);
-  // writeLine adds the final newline itself.
+  // writeLine adds the final newline itself; an empty file is written as one empty line.
   await proc.writeLine(content.replace(/\n$/, ''));
   await proc.closeStdin();
   const code = await proc.exited;
-  if (!done || code !== 0) throw new Error(`Saving the key failed: ${error ?? `helper exited with ${code}`}`);
+  if (!done || code !== 0) throw new Error(`Saving the key file failed: ${error ?? `helper exited with ${code}`}`);
 }

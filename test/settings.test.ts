@@ -1,24 +1,27 @@
 import { describe, expect, test } from 'vitest';
 import { engineSetup } from '../src/runtime/engine-config.ts';
 import { mergeAgentLayers } from '../src/runtime/staging.ts';
+import { providersConfigured } from '../src/runtime/providers.ts';
 import { addRecentFolder, parseSettings } from '../src/stores/settings.ts';
 
 describe('settings', () => {
   test('missing or broken file gives defaults', () => {
     for (const t of [null, '', 'not json', '[1]']) {
-      expect(parseSettings(t)).toEqual({ schemaVersion: 1, provider: null, defaultAgent: 'assistant', recentFolders: [], theme: 'system', workspace: { folders: [], collapsed: [] } });
+      expect(parseSettings(t)).toEqual({ schemaVersion: 1, providers: [], defaultModel: null, defaultAgent: 'assistant', recentFolders: [], theme: 'system', workspace: { folders: [], collapsed: [] } });
     }
   });
   test('unknown fields are kept, invalid ones replaced', () => {
-    const s = parseSettings(JSON.stringify({ future: { x: 1 }, provider: { kind: 'nope' }, theme: 'dark', recentFolders: ['/a', 3] }));
+    const s = parseSettings(JSON.stringify({ future: { x: 1 }, providers: [{ kind: 'nope' }], theme: 'dark', recentFolders: ['/a', 3] }));
     expect(s.future).toEqual({ x: 1 });
-    expect(s.provider).toBeNull();
+    expect(s.providers).toEqual([]);
     expect(s.theme).toBe('dark');
     expect(s.recentFolders).toEqual(['/a']);
   });
   test('providers round-trip', () => {
-    const p = { kind: 'custom', baseUrl: 'http://h/v1', model: 'm', hasKey: true };
-    expect(parseSettings(JSON.stringify({ provider: p })).provider).toEqual(p);
+    const v = { providers: [{ id: 'local', kind: 'custom', label: 'Local', baseUrl: 'http://h/v1', keyVar: 'DAD_KEY_LOCAL' }, { id: 'anthropic', kind: 'catalog', keyVar: 'ANTHROPIC_API_KEY' }], defaultModel: 'local/m' };
+    const s = parseSettings(JSON.stringify(v));
+    expect({ providers: s.providers, defaultModel: s.defaultModel }).toEqual(v);
+    expect(parseSettings(JSON.stringify(s))).toEqual(s);
   });
   test('recent folders: most recent first, unique, at most 10', () => {
     let l: string[] = [];
@@ -31,37 +34,103 @@ describe('settings', () => {
   });
 });
 
-describe('engineSetup', () => {
-  test('catalog with key', () => {
-    expect(engineSetup({ kind: 'catalog', name: 'anthropic', model: 'claude-sonnet-5', keyVar: 'ANTHROPIC_API_KEY' })).toEqual({
-      configYaml: 'version: v1\n', defaultModel: 'anthropic/claude-sonnet-5', keyVar: 'ANTHROPIC_API_KEY',
-    });
+describe('migration of the 0.4 provider', () => {
+  const read = (provider: unknown, more: Record<string, unknown> = {}) => parseSettings(JSON.stringify({ provider, theme: 'dark', ...more }));
+  test('catalog: one catalog entry and its model as the default', () => {
+    const s = read({ kind: 'catalog', name: 'anthropic', model: 'claude-sonnet-5', keyVar: 'ANTHROPIC_API_KEY' });
+    expect(s.providers).toEqual([{ id: 'anthropic', kind: 'catalog', keyVar: 'ANTHROPIC_API_KEY' }]);
+    expect(s.defaultModel).toBe('anthropic/claude-sonnet-5');
+    expect('provider' in s).toBe(false);
+    expect(s.theme).toBe('dark');
   });
-  test('catalog without key variable', () => {
-    expect(engineSetup({ kind: 'catalog', name: 'x', model: 'y', keyVar: null }).keyVar).toBeNull();
+  test('catalog without a key variable (ollama-like)', () => {
+    const s = read({ kind: 'catalog', name: 'ollama', model: 'qwen3', keyVar: null });
+    expect(s.providers).toEqual([{ id: 'ollama', kind: 'catalog', keyVar: null }]);
+    expect(s.defaultModel).toBe('ollama/qwen3');
   });
-  test('custom with key', () => {
-    const s = engineSetup({ kind: 'custom', baseUrl: 'http://pgx.home:4000/v1/', model: 'brain', hasKey: true });
+  test('custom with a key keeps the id "endpoint" and DAD_ENDPOINT_KEY, so chats.json refs stay valid', () => {
+    const s = read({ kind: 'custom', baseUrl: 'http://pgx.home:4000/v1', model: 'brain', hasKey: true });
+    expect(s.providers).toEqual([{ id: 'endpoint', kind: 'custom', label: 'Endpoint', baseUrl: 'http://pgx.home:4000/v1', keyVar: 'DAD_ENDPOINT_KEY' }]);
     expect(s.defaultModel).toBe('endpoint/brain');
-    expect(s.keyVar).toBe('DAD_ENDPOINT_KEY');
-    expect(s.configYaml).toBe(
-      'version: v1\nproviders:\n  endpoint:\n    api_type: openai_chatcompletions\n    base_url: "http://pgx.home:4000/v1"\n    token_key: DAD_ENDPOINT_KEY\n',
+  });
+  test('custom without a key', () => {
+    const s = read({ kind: 'custom', baseUrl: 'http://localhost:11434/v1', model: 'qwen3', hasKey: false });
+    expect(s.providers).toEqual([{ id: 'endpoint', kind: 'custom', label: 'Endpoint', baseUrl: 'http://localhost:11434/v1', keyVar: null }]);
+  });
+  test('environment', () => {
+    const s = read({ kind: 'environment' });
+    expect(s.providers).toEqual([{ id: 'environment', kind: 'environment' }]);
+    expect(s.defaultModel).toBeNull();
+    expect(providersConfigured(s)).toBe(true);
+  });
+  test('none and invalid 0.4 shapes need the setup', () => {
+    for (const p of [null, { kind: 'nope' }, { kind: 'catalog', name: 'anthropic' }, { kind: 'custom', baseUrl: 'ftp://x', model: 'm' }]) {
+      const s = read(p);
+      expect(s.providers).toEqual([]);
+      expect(providersConfigured(s)).toBe(false);
+    }
+  });
+  test('a providers list wins over an old provider field, which is dropped', () => {
+    const s = read({ kind: 'catalog', name: 'openai', model: 'gpt', keyVar: 'OPENAI_API_KEY' }, { providers: [{ id: 'anthropic', kind: 'catalog', keyVar: null }], defaultModel: 'anthropic/x' });
+    expect(s.providers.map((p) => p.id)).toEqual(['anthropic']);
+    expect('provider' in s).toBe(false);
+  });
+});
+
+describe('invalid provider entries', () => {
+  test('are left out: unknown catalog, catalog name as custom id, bad id, bad URL, duplicates', () => {
+    const s = parseSettings(JSON.stringify({
+      providers: [
+        { id: 'not-a-catalog', kind: 'catalog', keyVar: null },
+        { id: 'openai', kind: 'custom', label: 'x', baseUrl: 'http://h/v1', keyVar: null },
+        { id: 'Bad_Id', kind: 'custom', label: 'x', baseUrl: 'http://h/v1', keyVar: null },
+        { id: 'ok', kind: 'custom', label: 'x', baseUrl: 'file:///etc', keyVar: null },
+        { id: 'ok', kind: 'custom', label: 'OK', baseUrl: 'http://h/v1', keyVar: 'DAD_KEY_OK' },
+        { id: 'ok', kind: 'custom', label: 'dup', baseUrl: 'http://h2/v1', keyVar: null },
+        { id: 'local', kind: 'custom', label: 'L', baseUrl: 'http://h/v1', keyVar: 'bad var' },
+        'junk',
+      ],
+      defaultModel: 'no slash',
+    }));
+    expect(s.providers).toEqual([
+      { id: 'ok', kind: 'custom', label: 'OK', baseUrl: 'http://h/v1', keyVar: 'DAD_KEY_OK' },
+      { id: 'local', kind: 'custom', label: 'L', baseUrl: 'http://h/v1', keyVar: null },
+    ]);
+    expect(s.defaultModel).toBeNull();
+  });
+});
+
+describe('engineSetup', () => {
+  const custom = (id: string, keyVar: string | null, baseUrl = `http://${id}.home:4000/v1/`) => ({ id, kind: 'custom' as const, label: id, baseUrl, keyVar });
+  test('no custom provider: version only; the default model is passed on', () => {
+    expect(engineSetup({ providers: [{ id: 'anthropic', kind: 'catalog', keyVar: 'ANTHROPIC_API_KEY' }], defaultModel: 'anthropic/claude-sonnet-5' }))
+      .toEqual({ configYaml: 'version: v1\n', defaultModel: 'anthropic/claude-sonnet-5' });
+  });
+  test('one custom provider with a key', () => {
+    expect(engineSetup({ providers: [custom('endpoint', 'DAD_ENDPOINT_KEY')], defaultModel: 'endpoint/brain' }).configYaml).toBe(
+      'version: v1\nproviders:\n  endpoint:\n    api_type: openai_chatcompletions\n    base_url: "http://endpoint.home:4000/v1"\n    token_key: DAD_ENDPOINT_KEY\n',
     );
   });
-  test('custom without key has no token_key', () => {
-    const s = engineSetup({ kind: 'custom', baseUrl: 'http://localhost:11434/v1', model: 'qwen3', hasKey: false });
-    expect(s.configYaml).not.toContain('token_key');
-    expect(s.keyVar).toBeNull();
+  test('three custom providers, with and without keys, plus a catalog one', () => {
+    const s = engineSetup({ providers: [custom('a', 'DAD_KEY_A'), { id: 'openai', kind: 'catalog', keyVar: 'OPENAI_API_KEY' }, custom('b', null), custom('c-2', 'DAD_KEY_C_2')], defaultModel: 'b/m' });
+    expect(s.configYaml).toBe([
+      'version: v1', 'providers:',
+      '  a:', '    api_type: openai_chatcompletions', '    base_url: "http://a.home:4000/v1"', '    token_key: DAD_KEY_A',
+      '  b:', '    api_type: openai_chatcompletions', '    base_url: "http://b.home:4000/v1"',
+      '  c-2:', '    api_type: openai_chatcompletions', '    base_url: "http://c-2.home:4000/v1"', '    token_key: DAD_KEY_C_2',
+      '',
+    ].join('\n'));
+    expect(s.defaultModel).toBe('b/m');
   });
   test('a quote in the base URL stays inside the YAML string', () => {
-    const s = engineSetup({ kind: 'custom', baseUrl: 'http://h/v1?a="b"\nx: 1', model: 'm', hasKey: false });
+    const s = engineSetup({ providers: [custom('x', null, 'http://h/v1?a="b"\nx: 1')], defaultModel: 'x/m' });
     const line = s.configYaml.split('\n').find((l) => l.includes('base_url'))!;
     expect(line).toBe('    base_url: "http://h/v1?a=\\"b\\"\\nx: 1"');
     expect(s.configYaml.split('\n')).toHaveLength(6);
   });
-  test('environment and none set no default model', () => {
-    expect(engineSetup({ kind: 'environment' })).toEqual({ configYaml: 'version: v1\n', defaultModel: null, keyVar: null });
-    expect(engineSetup(null).defaultModel).toBeNull();
+  test('environment only and nothing set no default model', () => {
+    expect(engineSetup({ providers: [{ id: 'environment', kind: 'environment' }], defaultModel: null })).toEqual({ configYaml: 'version: v1\n', defaultModel: null });
+    expect(engineSetup({ providers: [], defaultModel: null }).defaultModel).toBeNull();
   });
 });
 

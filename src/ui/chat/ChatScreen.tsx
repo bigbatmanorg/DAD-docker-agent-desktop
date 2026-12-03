@@ -6,13 +6,14 @@ import { UpdateButton } from './UpdateButton.tsx';
 import { AboutButton } from '../AboutDialog.tsx';
 import { useConversations } from '../../stores/conversations.ts';
 import { useRuntime } from '../../stores/runtime.ts';
-import { useSettings, type Provider } from '../../stores/settings.ts';
+import type { KeyChanges, ProviderSettings } from '../../runtime/providers.ts';
+import { useSettings } from '../../stores/settings.ts';
 import { useStartup } from '../../stores/startup.ts';
 import { Button } from '../kit/button.tsx';
 import { Dialog, DialogContent, DialogTitle } from '../kit/dialog.tsx';
 import { TooltipProvider } from '../kit/menu.tsx';
 import { EmptyState } from '../kit/misc.tsx';
-import { ProviderSetup } from '../setup/ProviderSetup.tsx';
+import { Providers } from '../setup/Providers.tsx';
 import { ConversationView } from './ConversationView.tsx';
 import { ProjectTree } from './ProjectTree.tsx';
 import { workspaceActions } from '../../stores/workspace.ts';
@@ -22,7 +23,7 @@ export interface ChatScreenProps {
   onApplyUpdate(): void;
   onOpenSetup(): void;
   onCloseSetup(): void;
-  onSaveProvider(provider: Provider, key: { name: string; value: string } | null): Promise<void>;
+  onSaveProviders(next: ProviderSettings, keys: KeyChanges): Promise<void>;
 }
 
 export function ChatScreen(props: ChatScreenProps) {
@@ -30,7 +31,7 @@ export function ChatScreen(props: ChatScreenProps) {
   const createError = useConversations((s) => s.createError);
   const setupOpen = useStartup((s) => s.setupOpen);
   const savedKeys = useStartup((s) => s.savedKeys);
-  const provider = useSettings((s) => s.settings.provider);
+  const settings = useSettings((s) => s.settings);
   const view = useAgents((s) => s.view);
   const setView = useAgents((s) => s.setView);
   const toggleAgents = () => {
@@ -49,7 +50,7 @@ export function ChatScreen(props: ChatScreenProps) {
             <Button size="icon-sm" variant={view === 'agents' ? 'secondary' : 'ghost'} aria-label="Agents" title="Agents" aria-pressed={view === 'agents'} onClick={toggleAgents}>
               <Bot />
             </Button>
-            <Button size="icon-sm" variant="ghost" aria-label="Settings" title="Provider settings" onClick={props.onOpenSetup}>
+            <Button size="icon-sm" variant="ghost" aria-label="Settings" title="Providers" onClick={props.onOpenSetup}>
               <Gear />
             </Button>
             <AboutButton />
@@ -74,8 +75,8 @@ export function ChatScreen(props: ChatScreenProps) {
       </div>
       <Dialog open={setupOpen} onOpenChange={(o) => (o ? props.onOpenSetup() : props.onCloseSetup())}>
         <DialogContent wide>
-          <DialogTitle className="sr-only">Provider settings</DialogTitle>
-          <ProviderSetup initial={provider} savedKeys={savedKeys} onSave={props.onSaveProvider} onCancel={props.onCloseSetup} />
+          <DialogTitle className="sr-only">Providers</DialogTitle>
+          <Providers settings={settings} savedKeys={savedKeys} onSave={props.onSaveProviders} onCancel={props.onCloseSetup} />
         </DialogContent>
       </Dialog>
     </TooltipProvider>

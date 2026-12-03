@@ -4,14 +4,15 @@
 import { create } from 'zustand';
 import { join } from '../platform/paths.ts';
 import { spawnHelper } from '../platform/proc.ts';
-import type { Provider } from '../stores/settings.ts';
-import { ENDPOINT_KEY_VAR } from './engine-config.ts';
+import type { ProviderEntry, ProviderSettings } from './providers.ts';
 
 export interface EndpointRequest {
   baseUrl: string;
   keyVar: string | null;
   /** DAD_HOME/.env; the helper reads keyVar from it. */
   envFile: string;
+  /** A key typed but not saved yet ("Test" in the provider form); travels only on stdin. */
+  key?: string;
 }
 
 /** Lists an endpoint's model ids; throws with the helper's message. */
@@ -25,10 +26,15 @@ export interface EndpointList {
 
 export const endpointKey = (r: EndpointRequest) => `${r.baseUrl.replace(/\/+$/, '')}\n${r.keyVar ?? ''}`;
 
-/** The request for the custom endpoint in settings, or null for other providers. */
-export function endpointRequest(provider: Provider | null, home: string | null | undefined): EndpointRequest | null {
-  if (!home || provider?.kind !== 'custom') return null;
-  return { baseUrl: provider.baseUrl, keyVar: provider.hasKey ? ENDPOINT_KEY_VAR : null, envFile: join(home, '.env') };
+/** The request that lists one custom endpoint's models. */
+export function requestFor(p: Extract<ProviderEntry, { kind: 'custom' }>, home: string): EndpointRequest {
+  return { baseUrl: p.baseUrl, keyVar: p.keyVar, envFile: join(home, '.env') };
+}
+
+/** Every custom endpoint in settings with the request that lists its models. */
+export function endpointRequests(s: ProviderSettings, home: string | null | undefined): { provider: Extract<ProviderEntry, { kind: 'custom' }>; req: EndpointRequest }[] {
+  if (!home) return [];
+  return s.providers.flatMap((p) => (p.kind === 'custom' ? [{ provider: p, req: requestFor(p, home) }] : []));
 }
 
 /** Runs `dad-bridge list-models` with the request as one JSON line on stdin. */

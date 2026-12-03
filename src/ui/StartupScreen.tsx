@@ -1,10 +1,10 @@
 import { FolderOpen, RefreshCw, Settings as Gear } from 'lucide-react';
-import type { Provider } from '../stores/settings.ts';
+import type { KeyChanges, ProviderSettings } from '../runtime/providers.ts';
 import { useSettings } from '../stores/settings.ts';
 import { useStartup } from '../stores/startup.ts';
 import { Badge } from './kit/badge.tsx';
 import { Button } from './kit/button.tsx';
-import { ProviderSetup } from './setup/ProviderSetup.tsx';
+import { Providers } from './setup/Providers.tsx';
 
 function mb(n: number): string {
   return (n / 1e6).toFixed(1);
@@ -15,7 +15,7 @@ export interface StartupScreenProps {
   onRetry(): void;
   onOpenFolder(): void;
   onOpenRecent(folder: string): void;
-  onSaveProvider(provider: Provider, key: { name: string; value: string } | null): Promise<void>;
+  onSaveProviders(next: ProviderSettings, keys: KeyChanges): Promise<void>;
   onReloadAgents(): void;
   onOpenSetup(): void;
   onCloseSetup(): void;
@@ -25,7 +25,7 @@ const sourceLabel = { 'built-in': 'built-in', global: 'global', project: 'projec
 
 export function StartupScreen(props: StartupScreenProps) {
   const s = useStartup();
-  const provider = useSettings((x) => x.settings.provider);
+  const settings = useSettings((x) => x.settings);
   const pct = s.progress && s.progress.total > 0 ? Math.min(100, (100 * s.progress.received) / s.progress.total) : null;
   const showSetup = s.phase === 'provider' || (s.phase === 'running' && s.setupOpen);
   return (
@@ -94,10 +94,10 @@ export function StartupScreen(props: StartupScreenProps) {
       )}
 
       {showSetup && (
-        <ProviderSetup
-          initial={provider}
+        <Providers
+          settings={settings}
           savedKeys={s.savedKeys}
-          onSave={props.onSaveProvider}
+          onSave={props.onSaveProviders}
           {...(s.phase === 'running' ? { onCancel: props.onCloseSetup } : {})}
         />
       )}

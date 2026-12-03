@@ -50,14 +50,14 @@ const entry = (id = 's1'): ConversationEntry => ({
   sessionId: id, folder: F, history: [], historyLoaded: true, historyError: null, session: null, turn: null,
   pastStates: [], version: 0, lastError: null, pending: [], resetModel: null,
 });
-const runner = vi.fn(async () => ['brain', 'evilbrain']);
+const runner = vi.fn(async (_req: { baseUrl: string }) => ['brain', 'evilbrain']);
 
 beforeEach(() => {
   runs.length = 0;
   runner.mockClear();
   useEndpointModels.setState({ lists: {}, runner });
   useAgents.setState({ app: { home: '/home', bridge: '/b', runtime: '/r' } });
-  useSettings.setState({ settings: { ...DEFAULT_SETTINGS, provider: { kind: 'custom', baseUrl: 'http://h/v1', model: 'brain', hasKey: true } } });
+  useSettings.setState({ settings: { ...DEFAULT_SETTINGS, providers: [{ id: 'endpoint', kind: 'custom', label: 'Local', baseUrl: 'http://h/v1', keyVar: 'DAD_ENDPOINT_KEY' }], defaultModel: 'endpoint/brain' } });
   useRuntime.setState({ folder: F, projects: { [F]: { state: 'running', api, agents: [{ name: 'a', description: 'agent a', source: 'built-in', path: '/agents/a.yaml' }], projectDir: '/p', stopped: null } } });
   useConversations.setState({ ...initial, open: { s1: entry() }, selected: { folder: F, sessionId: 's1' }, folders: { [F]: { sessions: [], sessionsError: null, chats: { s1: { agent: 'a', model: null } }, changes: null } } });
 });
@@ -114,7 +114,7 @@ describe('"+" new chat picker', () => {
     const create = vi.fn(async () => 'new1');
     useConversations.setState({ createSession: create });
     useWorkspace.setState({ actions: { ensureStarted: vi.fn(async () => {}) } as unknown as WorkspaceActions });
-    useSettings.setState({ settings: { ...DEFAULT_SETTINGS, provider: { kind: 'custom', baseUrl: 'http://h/v1', model: 'brain', hasKey: false }, workspace: { folders: [F], collapsed: [] } } });
+    useSettings.setState({ settings: { ...DEFAULT_SETTINGS, providers: [{ id: 'endpoint', kind: 'custom', label: 'Local', baseUrl: 'http://h/v1', keyVar: null }], defaultModel: 'endpoint/brain', workspace: { folders: [F], collapsed: [] } } });
     render(<ProjectTree />);
     fireEvent.click(screen.getByLabelText('New chat in f'));
     expect(screen.getByLabelText('Model for the new chat').textContent).toContain('Default (brain)');
@@ -123,5 +123,40 @@ describe('"+" new chat picker', () => {
     expect(screen.getByLabelText('Model for the new chat').textContent).toContain('evilbrain');
     fireEvent.click(screen.getByText('agent a'));
     expect(create).toHaveBeenCalledWith(F, 'a', 'endpoint/evilbrain');
+  });
+});
+
+describe('several providers (0.5 milestone 2)', () => {
+  const two = {
+    providers: [
+      { id: 'local-a', kind: 'custom' as const, label: 'Local A', baseUrl: 'http://a/v1', keyVar: null },
+      { id: 'local-b', kind: 'custom' as const, label: 'Local B', baseUrl: 'http://b/v1', keyVar: 'DAD_KEY_LOCAL_B' },
+      { id: 'anthropic', kind: 'catalog' as const, keyVar: 'ANTHROPIC_API_KEY' },
+    ],
+    defaultModel: 'local-a/m1',
+  };
+  test('groups models by provider and lists every endpoint', async () => {
+    runner.mockImplementation(async (req: { baseUrl: string }) => (req.baseUrl.includes('//a/') ? ['m1'] : ['m2', 'm3']));
+    useSettings.setState({ settings: { ...DEFAULT_SETTINGS, ...two } });
+    render(<ModelMenu entry={entry()} />);
+    fireEvent.click(screen.getByLabelText('Model'));
+    await screen.findByText('local-b/m3');
+    const group = (name: string) => [...screen.getByRole('group', { name }).querySelectorAll('button span.break-all')].map((x) => x.textContent);
+    expect(group('Local A')).toEqual(['local-a/m1']);
+    expect(group('Local B')).toEqual(['local-b/m2', 'local-b/m3']);
+    expect(group('anthropic')).toEqual(['anthropic/claude-sonnet-5']);
+    expect(runner).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByText('local-b/m2'));
+    await waitFor(() => expect(useConversations.getState().folders[F]?.chats.s1?.model).toBe('local-b/m2'));
+  });
+  test("the trigger names the provider when it is not the default's; a removed provider is marked", async () => {
+    runner.mockImplementation(async () => []);
+    useSettings.setState({ settings: { ...DEFAULT_SETTINGS, ...two } });
+    useConversations.setState({ folders: { [F]: { sessions: [], sessionsError: null, chats: { s1: { agent: 'a', model: 'local-b/m2' }, s2: { agent: 'a', model: 'local-a/x' }, s3: { agent: 'a', model: 'gone/m9' } }, changes: null } } as never });
+    render(<><ModelMenu entry={entry('s1')} /><ModelMenu entry={entry('s2')} /><ModelMenu entry={entry('s3')} /></>);
+    const triggers = screen.getAllByLabelText('Model').map((b) => b.textContent);
+    expect(triggers).toEqual(['Local B · m2', 'x', 'm9 (provider removed)']);
+    fireEvent.click(screen.getAllByLabelText('Model')[2]!);
+    expect(await screen.findByText('(provider removed)')).toBeTruthy();
   });
 });

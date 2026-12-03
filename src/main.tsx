@@ -13,10 +13,11 @@ import { layerAgentNames, stageAgents, stagedAgentsDir, stagedFoldersToRemove } 
 import { runningPids } from './platform/proc.ts';
 import { getEnv, hostPid } from './platform/env.ts';
 import { runtimeLogTail } from './runtime/diagnostics.ts';
-import { savedKeyNames, saveKey } from './runtime/secrets.ts';
+import { savedKeyNames, updateKeys } from './runtime/secrets.ts';
+import { providersConfigured, type KeyChanges, type ProviderSettings } from './runtime/providers.ts';
 import { Supervisor } from './runtime/supervisor.ts';
 import { ProjectRuntime, StartError, type StartResult } from './runtime/project-runtime.ts';
-import { addRecentFolder, addWorkspaceFolder, useSettings, workspaceWith, type Provider, type Settings, type Workspace } from './stores/settings.ts';
+import { addRecentFolder, addWorkspaceFolder, useSettings, workspaceWith, type Settings, type Workspace } from './stores/settings.ts';
 import { useWorkspace, type WorkspaceActions } from './stores/workspace.ts';
 import { removeFromSidebar, setFolderCollapsed, type FolderOps } from './runtime/folder-ops.ts';
 import { openNewWindow } from './platform/app.ts';
@@ -132,7 +133,7 @@ async function provision(focus: string | null): Promise<void> {
     provisioned = { home, bridge, runtime: runtime.path, tag: runtime.tag };
     useAgents.setState({ app: { home, bridge, runtime: runtime.path } });
     useEndpointModels.getState().setRunner(helperListModels(bridge));
-    if (!useSettings.getState().settings.provider) {
+    if (!providersConfigured(useSettings.getState().settings)) {
       ui().set({ phase: 'provider', progress: null, savedKeys: await savedKeyNames(home) });
       await log('provider: setup needed');
       return;
@@ -186,7 +187,7 @@ async function runtimeFor(folder: string): Promise<ProjectRuntime> {
       stagedDirs.add(agentsDir);
       return { staged: await stageAgents(agentsDir, join(p.home, 'agents'), useFolderAgents ? folderAgents : null), agentsDir };
     },
-    engine: () => writeEngineConfig(p.home, useSettings.getState().settings.provider),
+    engine: () => writeEngineConfig(p.home, useSettings.getState().settings),
     supervisor: (o) => new Supervisor({
       bridge: p.bridge, runtime: p.runtime, home: p.home, projectDir: o.projectDir, folder: o.folder, env: o.env, envFile: o.envFile, agentsDir: o.agentsDir,
       onChange: (sv) => o.onState(sv.state, sv.error),
@@ -241,7 +242,7 @@ async function startFailed(rt: ProjectRuntime, e: unknown): Promise<void> {
  * start (review U3).
  */
 async function ensureStarted(folder: string): Promise<void> {
-  if (!provisioned || !useSettings.getState().settings.provider) return;
+  if (!provisioned || !providersConfigured(useSettings.getState().settings)) return;
   const rt = await runtimeFor(folder);
   if (rt.state === 'running' || rt.busy) return;
   try {
@@ -337,32 +338,33 @@ async function reloadAgents(folder: string): Promise<void> {
 }
 
 /**
- * Saving the provider restarts every runtime of the window that runs (in parallel). Asks first
- * while a turn runs in any folder. On the first setup it opens the window.
+ * Saving the providers (a provider added, edited or removed, a key, the default model) restarts
+ * every runtime of the window that runs (in parallel): keys and DOCKER_AGENT_DEFAULT_MODEL are read
+ * at start. Asks first while a turn runs in any folder. On the first setup it opens the window.
  */
-async function saveProvider(provider: Provider, key: { name: string; value: string } | null): Promise<void> {
+async function saveProviders(next: ProviderSettings, keys: KeyChanges): Promise<void> {
   if (!provisioned) throw new Error('The helper is not ready yet.');
   const p = provisioned;
   if (anyTurnRunning()) {
     const ok = await confirmAction({
       title: 'Restart the runtimes?',
-      body: 'Saving the provider restarts the runtime of every open folder. A turn is still running; restarting stops it.',
+      body: 'Saving the providers restarts the runtime of every open folder. A turn is still running; restarting stops it.',
       confirmLabel: 'Save and restart',
       destructive: true,
     });
     if (!ok) throw new Error('Not saved: a turn is still running. Save again when it has finished, or stop it first.');
   }
-  if (key) await saveKey(p.bridge, p.home, key.name, key.value);
-  await useSettings.getState().update({ provider });
-  await log(`provider: saved kind=${provider.kind}${key ? ` key=${key.name}` : ''}`);
+  await updateKeys(p.bridge, p.home, keys.set, keys.remove);
+  await useSettings.getState().update({ providers: next.providers, defaultModel: next.defaultModel });
+  await log(`provider: saved ${next.providers.map((x) => `${x.id}(${x.kind})`).join(',')} default=${next.defaultModel ?? 'none'}${keys.set.length ? ` keys=${keys.set.map((k) => k.name).join(',')}` : ''}${keys.remove.length ? ` removed=${keys.remove.join(',')}` : ''}`);
   ui().set({ savedKeys: await savedKeyNames(p.home) });
   if (ui().phase !== 'running') {
     await enterRunning(ui().folder);
     return;
   }
-  ui().set({ setupOpen: false });
+  // The providers dialog stays open: more providers may follow.
   const running = [...runtimes.values()].filter((rt) => rt.state === 'running' || rt.state === 'failed');
-  await log(`runtime: restarting ${running.length} runtime(s) for the new provider`);
+  await log(`runtime: restarting ${running.length} runtime(s) for the new providers`);
   await Promise.all(running.map(async (rt) => {
     try {
       const r = await rt.start({ tolerateAgentErrors: true });
@@ -642,7 +644,7 @@ async function main(): Promise<void> {
     onApplyUpdate: () => void applyUpdateNow(),
     onOpenSetup: () => void openSetup(),
     onCloseSetup: () => ui().set({ setupOpen: false }),
-    onSaveProvider: saveProvider,
+    onSaveProviders: saveProviders,
   };
   function Root() {
     const phase = useStartup((s) => s.phase);

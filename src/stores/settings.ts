@@ -3,18 +3,19 @@
 import { create } from 'zustand';
 import { exists, readText, withLock, writeText } from '../platform/fs.ts';
 import { isWindows, join } from '../platform/paths.ts';
+import { migrateProvider, parseDefaultModel, parseLegacyProvider, parseProviders, type ProviderEntry } from '../runtime/providers.ts';
 
-export type Provider =
-  | { kind: 'catalog'; name: string; model: string; keyVar: string | null }
-  | { kind: 'custom'; baseUrl: string; model: string; hasKey: boolean }
-  | { kind: 'environment' };
+export type { ProviderEntry } from '../runtime/providers.ts';
 
 /** The window's folders in sidebar order, and those whose chats are folded away (0.4). */
 export interface Workspace { folders: string[]; collapsed: string[] }
 
 export interface Settings {
   schemaVersion: 1;
-  provider: Provider | null;
+  /** The providers (0.5); they replace 0.4's single `provider`, which is read once and dropped. */
+  providers: ProviderEntry[];
+  /** `<provider id>/<model>`; null only when the list is [environment]. */
+  defaultModel: string | null;
   defaultAgent: string;
   recentFolders: string[];
   theme: 'system' | 'light' | 'dark';
@@ -24,7 +25,8 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   schemaVersion: 1,
-  provider: null,
+  providers: [],
+  defaultModel: null,
   defaultAgent: 'assistant',
   recentFolders: [],
   theme: 'system',
@@ -32,19 +34,6 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 const MAX_RECENT = 10;
-
-function validProvider(p: unknown): Provider | null {
-  if (!p || typeof p !== 'object') return null;
-  const o = p as Record<string, unknown>;
-  if (o.kind === 'catalog' && typeof o.name === 'string' && typeof o.model === 'string') {
-    return { kind: 'catalog', name: o.name, model: o.model, keyVar: typeof o.keyVar === 'string' ? o.keyVar : null };
-  }
-  if (o.kind === 'custom' && typeof o.baseUrl === 'string' && typeof o.model === 'string') {
-    return { kind: 'custom', baseUrl: o.baseUrl, model: o.model, hasKey: o.hasKey === true };
-  }
-  if (o.kind === 'environment') return { kind: 'environment' };
-  return null;
-}
 
 /** Parses settings.json text; anything missing or invalid falls back to the default. */
 export function parseSettings(text: string | null): Settings {
@@ -57,10 +46,15 @@ export function parseSettings(text: string | null): Settings {
       raw = {};
     }
   }
+  // 0.4 wrote one `provider`; it is migrated when `providers` is missing and never written again.
+  const { provider: legacy, ...rest } = raw;
+  const fromList = Array.isArray(raw.providers);
+  const migrated = fromList ? null : migrateProvider(parseLegacyProvider(legacy));
   return {
-    ...raw,
+    ...rest,
     schemaVersion: 1,
-    provider: validProvider(raw.provider),
+    providers: migrated ? migrated.providers : parseProviders(raw.providers),
+    defaultModel: migrated ? migrated.defaultModel : parseDefaultModel(raw.defaultModel),
     defaultAgent: typeof raw.defaultAgent === 'string' && raw.defaultAgent ? raw.defaultAgent : DEFAULT_SETTINGS.defaultAgent,
     recentFolders: Array.isArray(raw.recentFolders) ? raw.recentFolders.filter((x): x is string => typeof x === 'string').slice(0, MAX_RECENT) : [],
     theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : 'system',

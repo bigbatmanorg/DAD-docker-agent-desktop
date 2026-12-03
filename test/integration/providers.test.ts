@@ -70,3 +70,18 @@ describe.skipIf(!haveRuntime)('several providers in one runtime', () => {
     expect(modelsSeen(a, na)).toEqual(['m-default']);
   });
 });
+
+describe.skipIf(!haveRuntime)('a key file whose last key was removed', () => {
+  it('a .env with only an empty line does not stop the start', async () => {
+    const h = await startHarness({ name: 'emptyenv', envText: '\n' });
+    try {
+      const s = await h.api.createSession({ working_dir: h.project });
+      const t = new TurnController(h.api, s.id!);
+      await t.start({ agentId: 'mock', messages: [{ role: 'user', content: 'hi' }] });
+      await waitFor(() => !t.active, 20_000, 'turn end');
+      expect(t.state.status).toBe('finished');
+    } finally {
+      await h.close();
+    }
+  }, 60_000);
+});

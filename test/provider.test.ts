@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { engineSetup } from '../src/runtime/engine-config.ts';
+import { catalogKeyVar, migrateProvider } from '../src/runtime/providers.ts';
 import { STARTER_PROVIDERS } from '../src/runtime/providers.generated.ts';
 import { validateBaseUrl, validateKey, validateModel } from '../src/runtime/provider-input.ts';
 import { envNames, setEnvLine } from '../src/runtime/secrets.ts';
@@ -48,12 +49,14 @@ describe('every catalog provider (A7: never run with a real key)', () => {
   const withKey = STARTER_PROVIDERS.filter((p) => p.envVars.length > 0);
   test.each(withKey.map((p) => [p.name, p] as const))('%s: config, default model and .env line are well-formed', (_n, p) => {
     const keyVar = p.envVars[0]!;
-    const setup = engineSetup({ kind: 'catalog', name: p.name, model: p.defaultModel, keyVar });
+    const migrated = migrateProvider({ kind: 'catalog', name: p.name, model: p.defaultModel, keyVar });
+    const setup = engineSetup(migrated);
     expect(setup.configYaml).toBe('version: v1\n');
     expect(setup.defaultModel).toBe(`${p.name}/${p.defaultModel}`);
+    expect(migrated.providers).toEqual([{ id: p.name, kind: 'catalog', keyVar }]);
+    expect(catalogKeyVar(p.name)).toBe(keyVar);
     expect(setup.defaultModel).toMatch(/^[a-z0-9-]+\/[\w./:@+-]+$/);
     expect(validateModel(p.defaultModel)).toBeNull();
-    expect(setup.keyVar).toBe(keyVar);
     expect(keyVar).toMatch(/^[A-Z_][A-Z0-9_]*$/);
     const env = setEnvLine('', keyVar, 'sk-test_123');
     expect(env).toBe(`${keyVar}=sk-test_123\n`);
