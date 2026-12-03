@@ -744,3 +744,6 @@ browser on the user's real desktop; the helper path is unit-tested and the same 
 which was checked). "Open another folder…" through the folder dialog (the menu's recent-folder
 entry uses the same `openNewWindow`; the dialog itself is the one from v0.2). The Edge tab
 "Example Domain" opened by the Windows check was left open on the lab machine.
+
+Released 0.2.4 on 2026-12-03 (CI green, `update.json` reports 0.2.4). The Linux sandbox install and
+the Windows lab install updated themselves 0.2.3 → 0.2.4 and started (`dad.log`).
