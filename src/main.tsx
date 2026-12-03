@@ -16,7 +16,11 @@ import { savedKeyNames, saveKey } from './runtime/secrets.ts';
 import { Supervisor } from './runtime/supervisor.ts';
 import { addRecentFolder, useSettings, type Provider } from './stores/settings.ts';
 import { useStartup } from './stores/startup.ts';
-import { useConversations } from './stores/conversations.ts';
+import { anyTurnRunning, useConversations } from './stores/conversations.ts';
+import { guardedRestart } from './runtime/restart.ts';
+import { AppErrorBoundary } from './ui/ErrorBoundary.tsx';
+import { collect, diagnosticsFor } from './ui/AboutDialog.tsx';
+import { copyText } from './platform/clipboard.ts';
 import { useRuntime } from './stores/runtime.ts';
 import { ChatScreen } from './ui/chat/ChatScreen.tsx';
 import { StartupScreen } from './ui/StartupScreen.tsx';
@@ -148,7 +152,10 @@ async function startRuntime(folder: string): Promise<void> {
   } finally {
     busy = false;
   }
-  await launch();
+  // An agent file docker-agent rejects does not keep the window on the error screen: the runtime
+  // starts with the other agents and the Agents screen can fix the file (review U3).
+  const problems = await launch({ tolerateAgentErrors: true });
+  if (problems && ui().phase === 'running') useToasts.getState().push({ level: 'warning', title: 'Some agent files were not loaded', body: problems.slice(0, 400) });
 }
 
 /**
@@ -156,7 +163,7 @@ async function startRuntime(folder: string): Promise<void> {
  * tolerateAgentErrors (Agents screen) an agent file docker-agent rejects does not stop the start:
  * the runtime runs with the other agents and the problems are returned.
  */
-async function launch(opts: { tolerateAgentErrors?: boolean } = {}): Promise<string | null> {
+async function launch(opts: { tolerateAgentErrors?: boolean; keepScreen?: boolean } = {}): Promise<string | null> {
   const folder = ui().folder;
   if (busy || !provisioned || !folder) return 'The runtime is busy starting; try again in a moment.';
   let problems: string | null = null;
@@ -166,8 +173,8 @@ async function launch(opts: { tolerateAgentErrors?: boolean } = {}): Promise<str
   const reopen = useConversations.getState().selected;
   try {
     const { home, bridge, runtime, tag } = provisioned;
-    // A restart from the Agents screen keeps the chat screen (and an open editor) in place.
-    if (!opts.tolerateAgentErrors) ui().set({ phase: 'starting', step: 'Starting the runtime…', progress: null, setupOpen: false });
+    // A restart while the chat screen shows keeps it (and an open editor) in place.
+    if (!opts.keepScreen) ui().set({ phase: 'starting', step: 'Starting the runtime…', progress: null, setupOpen: false });
     projectDir = join(home, 'projects', await projectKey(folder));
     const folderAgents = join(folder, '.dad', 'agents');
     const useFolderAgents = await folderAgentsAllowed(projectDir, folderAgents);
@@ -241,30 +248,52 @@ function agentControl(projectDir: string): AgentControl {
   const p = provisioned!;
   return {
     home: p.home, folder: ui().folder!, projectDir, bridge: p.bridge, runtime: p.runtime,
-    async restart(reason) {
-      const running = Object.values(useConversations.getState().open).some((e) => e.turn?.active);
-      if (running) {
-        const ok = await confirmAction({
-          title: 'Restart the runtime?',
-          body: `${reason} A turn is still running in this window; restarting stops it.`,
-          confirmLabel: 'Restart',
-          destructive: true,
-        });
-        if (!ok) return 'cancelled';
-      }
-      await log(`agents: restarting the runtime (${reason})`);
-      return launch({ tolerateAgentErrors: true });
-    },
+    restart: (reason) => restartRuntime(reason),
   };
+}
+
+const askRestart = (reason: string) => () =>
+  confirmAction({
+    title: 'Restart the runtime?',
+    body: `${reason} A turn is still running in this window; restarting stops it.`,
+    confirmLabel: 'Restart',
+    destructive: true,
+  });
+
+/**
+ * The one way to restart the runtime of this window (review U3). Asks while a turn runs; an
+ * agent file docker-agent rejects does not stop the start (its text is returned).
+ */
+async function restartRuntime(reason: string, before?: () => Promise<void>): Promise<string | null | 'cancelled'> {
+  return guardedRestart({
+    running: anyTurnRunning,
+    ask: askRestart(reason),
+    restart: async () => {
+      await before?.();
+      await log(`runtime: restarting (${reason})`);
+      return launch({ tolerateAgentErrors: true, keepScreen: ui().phase === 'running' });
+    },
+  });
+}
+
+/** Reload agents and the Restart button: problems with agent files are shown, not fatal. */
+async function reloadAgents(): Promise<void> {
+  const r = await restartRuntime('Reload agents.');
+  if (r === 'cancelled') return;
+  if (r && ui().phase === 'running') useToasts.getState().push({ level: 'warning', title: 'Some agent files were not loaded', body: r.slice(0, 400) });
 }
 
 async function saveProvider(provider: Provider, key: { name: string; value: string } | null): Promise<void> {
   if (!provisioned) throw new Error('The helper is not ready yet.');
-  if (key) await saveKey(provisioned.bridge, provisioned.home, key.name, key.value);
-  await useSettings.getState().update({ provider });
-  await log(`provider: saved kind=${provider.kind}${key ? ` key=${key.name}` : ''}`);
-  ui().set({ savedKeys: await savedKeyNames(provisioned.home) });
-  await launch();
+  const p = provisioned;
+  const r = await restartRuntime('Saving the provider restarts the runtime.', async () => {
+    if (key) await saveKey(p.bridge, p.home, key.name, key.value);
+    await useSettings.getState().update({ provider });
+    await log(`provider: saved kind=${provider.kind}${key ? ` key=${key.name}` : ''}`);
+    ui().set({ savedKeys: await savedKeyNames(p.home) });
+  });
+  if (r === 'cancelled') throw new Error('Not saved: a turn is still running. Save again when it has finished, or stop it first.');
+  if (r && ui().phase === 'running') useToasts.getState().push({ level: 'warning', title: 'Some agent files were not loaded', body: r.slice(0, 400) });
 }
 
 async function openSetup(): Promise<void> {
@@ -314,7 +343,6 @@ let lastUpdateCheck = Date.now();
 let startupDeferred = false;
 let updateTimer: ReturnType<typeof setInterval> | null = null;
 
-const turnRunning = () => Object.values(useConversations.getState().open).some((e) => e.turn?.active);
 
 async function checkWhileRunning(reason: 'timer' | 'focus', interval: number): Promise<void> {
   if (!checkDue({ now: Date.now(), lastCheck: lastUpdateCheck, reason, interval })) return;
@@ -345,7 +373,7 @@ async function startUpdateChecks(): Promise<void> {
 async function applyUpdateNow(): Promise<void> {
   const offer = useUpdate.getState().offer;
   if (!offer || useUpdate.getState().busy) return;
-  if (turnRunning()) {
+  if (anyTurnRunning()) {
     useToasts.getState().push({ level: 'warning', title: 'A turn is running', body: 'Update when it has finished, or stop it first.' });
     return;
   }
@@ -370,7 +398,7 @@ async function applyUpdateNow(): Promise<void> {
     await log(`update: failed ${errText(e)}`);
     useToasts.getState().push({ level: 'error', title: 'Update failed', body: errText(e) });
     useUpdate.setState({ busy: false });
-    await launch();
+    await launch({ tolerateAgentErrors: true });
   }
 }
 
@@ -396,7 +424,7 @@ let closing = false;
 async function closeWindow(force = false): Promise<void> {
   if (closing) return;
   closing = true;
-  const running = Object.values(useConversations.getState().open).some((e) => e.turn?.active);
+  const running = anyTurnRunning();
   if (running && !force) {
     const ok = await confirmAction({
       title: 'Close DAD?',
@@ -429,7 +457,7 @@ async function main(): Promise<void> {
   if (Number.isFinite(exitAfter) && exitAfter > 0) setTimeout(() => void closeWindow(true), exitAfter);
 
   const setupProps = {
-    onReloadAgents: () => void launch(),
+    onReloadAgents: () => void reloadAgents(),
     onApplyUpdate: () => void applyUpdateNow(),
     onOpenSetup: () => void openSetup(),
     onCloseSetup: () => ui().set({ setupOpen: false }),
@@ -455,7 +483,21 @@ async function main(): Promise<void> {
       </>
     );
   }
-  createRoot(document.getElementById('root')!).render(<Root />);
+  const reloadWindow = async () => {
+    // The helper would outlive a page reload (its lifelines are the host process and stdin).
+    await supervisor?.stop().catch(() => {});
+    await log('window: reloaded after an error');
+    window.location.reload();
+  };
+  createRoot(document.getElementById('root')!).render(
+    <AppErrorBoundary
+      onCopyDiagnostics={async (error) => copyText(await diagnosticsFor(await collect(), `Error:\n${error}`))}
+      onReload={() => void reloadWindow()}
+      onError={(e) => void log(`window: render error ${e.message}`)}
+    >
+      <Root />
+    </AppErrorBoundary>,
+  );
 
   const { folder, problem } = await checkFolder(await resolveTargetPath());
   await log(`started (path=${folder ?? '-'}, cwd=${window.NL_CWD})${problem ? ` ${problem}` : ''}`);

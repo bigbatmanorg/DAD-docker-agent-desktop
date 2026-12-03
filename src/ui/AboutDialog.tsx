@@ -6,6 +6,7 @@ import { log } from '../log.ts';
 import { copyText } from '../platform/clipboard.ts';
 import { exists, readText } from '../platform/fs.ts';
 import { join } from '../platform/paths.ts';
+import { redactText } from '../client/errors/redact.ts';
 import { diagnosticsText, type AboutInfo } from '../runtime/about.ts';
 import { helperVersion, openWithSystem } from '../runtime/agent-ops.ts';
 import { RUNTIME_TAG } from '../provision/runtime.ts';
@@ -22,7 +23,7 @@ const appLogPath = () => {
   return join(clean, 'dad.log');
 };
 
-async function collect(): Promise<AboutInfo> {
+export async function collect(): Promise<AboutInfo> {
   const c = useAgents.getState().control;
   return {
     dad: window.NL_APPVERSION,
@@ -34,6 +35,12 @@ async function collect(): Promise<AboutInfo> {
     appLog: appLogPath(),
     runtimeLog: c ? join(c.projectDir, 'runtime.log') : null,
   };
+}
+
+/** Versions, paths and the last log lines (secrets removed); `extra` is appended redacted. */
+export async function diagnosticsFor(info: AboutInfo, extra?: string): Promise<string> {
+  const text = (await exists(info.appLog)) ? await readText(info.appLog).catch(() => '') : '';
+  return diagnosticsText(info, text) + (extra ? `\n${redactText(extra)}\n` : '');
 }
 
 export function AboutButton() {
@@ -55,8 +62,7 @@ export function AboutButton() {
   };
   const copy = async () => {
     if (!info) return;
-    const text = (await exists(info.appLog)) ? await readText(info.appLog).catch(() => '') : '';
-    await copyText(diagnosticsText(info, text));
+    await copyText(await diagnosticsFor(info));
     await log('about: diagnostics copied');
     useToasts.getState().push({ level: 'success', title: 'Diagnostics copied', body: 'Versions, paths and the last 50 log lines (secrets removed).' });
   };
