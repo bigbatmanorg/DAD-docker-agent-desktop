@@ -546,3 +546,8 @@ the same close handler). No real-model run: this milestone does not change what 
 model.
 
 Installed: dev dependencies `@testing-library/react`, `@testing-library/dom`, `jsdom` (npm).
+
+Released 0.2.1 on 2026-12-03 (CI green on both systems, `update.json` reports 0.2.1). Installed
+copies updated themselves 0.2.0 → 0.2.1 (`dad.log`): the Linux sandbox install
+(`.work/reg/fresh-home`) started, downloaded the 0.2.1 helper and reached `agents:`; the Windows
+lab install restarted on 0.2.1 and reached the provider setup of its scratch `DAD_HOME`.
