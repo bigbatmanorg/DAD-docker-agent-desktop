@@ -1,5 +1,5 @@
-import { app, events, filesystem, init } from '@neutralinojs/lib';
-import { log } from './log';
+import { app, events, filesystem, init, os } from '@neutralinojs/lib';
+import { log, rotateLog } from './log';
 import { checkAndUpdate, type UpdateStatus } from './updater';
 
 /** First positional CLI argument (`dad <folder>`), resolved against the caller's cwd. */
@@ -9,6 +9,21 @@ async function resolveTargetPath(): Promise<string | null> {
   const isAbsolute = /^([a-zA-Z]:[\\/]|[\\/])/.test(arg);
   const joined = isAbsolute ? arg : await filesystem.getJoinedPath(window.NL_CWD, arg);
   return filesystem.getNormalizedPath(joined);
+}
+
+/**
+ * A file argument means its parent folder; a missing path means "no folder".
+ * Returns the folder and, when the argument was unusable, the text to show.
+ */
+async function checkFolder(path: string | null): Promise<{ folder: string | null; problem: string | null }> {
+  if (!path) return { folder: null, problem: null };
+  try {
+    const st = await filesystem.getStats(path);
+    if (st.isDirectory) return { folder: path, problem: null };
+    return { folder: await filesystem.getPathParts(path).then((p) => p.parentPath), problem: null };
+  } catch {
+    return { folder: null, problem: `Folder not found: ${path}` };
+  }
 }
 
 function setText(id: string, text: string): void {
@@ -28,16 +43,29 @@ function describe(s: UpdateStatus): string {
   }
 }
 
+let closing = false;
+/** What closing the window does. DAD_EXIT_AFTER_MS runs the same function. */
+async function onWindowClose(): Promise<void> {
+  if (closing) return;
+  closing = true;
+  await log('shutdown: clean');
+  await app.exit();
+}
+
 async function main(): Promise<void> {
   init();
-  events.on('windowClose', () => app.exit());
+  events.on('windowClose', () => void onWindowClose());
+  await rotateLog();
+
+  const exitAfter = Number(await os.getEnv('DAD_EXIT_AFTER_MS'));
+  if (Number.isFinite(exitAfter) && exitAfter > 0) setTimeout(() => void onWindowClose(), exitAfter);
 
   setText('version', `v${window.NL_APPVERSION}`);
   setText('runtime', `Neutralino ${window.NL_VERSION} · ${window.NL_OS} ${window.NL_ARCH}`);
 
-  const target = await resolveTargetPath();
-  setText('target', target ?? 'No folder given. Usage: dad <folder>');
-  await log(`started (path=${target ?? '-'}, cwd=${window.NL_CWD})`);
+  const { folder: target, problem } = await checkFolder(await resolveTargetPath());
+  setText('target', problem ?? target ?? 'No folder given. Usage: dad <folder>');
+  await log(`started (path=${target ?? '-'}, cwd=${window.NL_CWD})${problem ? ` ${problem}` : ''}`);
 
   setText('update', 'Checking for updates...');
   const status = await checkAndUpdate(target);

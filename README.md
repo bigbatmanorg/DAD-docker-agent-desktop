@@ -39,9 +39,17 @@ Every release publishes an `update.json` manifest. On startup the app fetches
 - **New Neutralino runtime**: launches that release's `install.sh` / `install.ps1` in the background
   and quits; the installer replaces the binary and relaunches DAD.
 
-Each version is attempted at most once (`update-state.json`), so a broken release cannot cause a restart
-loop. Set `DAD_NO_UPDATE=1` to disable updates, or `DAD_UPDATE_URL=<manifest url>` to point at another
-manifest. The app logs to `dad.log` in its install folder.
+A version is recorded as attempted (`update-state.json`) only once its `resources.neu` is in place
+or its installer is about to start, so a failed download (for example while offline) is retried on
+the next start, while a broken release still cannot cause a restart loop.
+
+While other DAD windows are open no update is applied (swapping `resources.neu` under a running
+window breaks it). The window shows "Update <version> is ready. Close the other DAD windows and
+start DAD again." The manifest check gives up after about 10 seconds when offline.
+
+Set `DAD_NO_UPDATE=1` to disable updates, or `DAD_UPDATE_URL=<manifest url>` to point at another
+manifest. The app logs to `dad.log` in its install folder; a log over 1 MB is moved to `dad.log.1`
+at start-up.
 
 ## Development
 
@@ -56,6 +64,9 @@ npm run build     # -> dist/release/ (all release assets)
 Code lives in `src/` (TypeScript, bundled by esbuild to `resources/js/main.js`).
 The version's single source of truth is `package.json`; `scripts/sync-version.mjs` copies it into
 `neutralino.config.json`, which becomes `NL_APPVERSION` at runtime.
+
+Scratch files (test homes, screenshots, compiled tests) go under `.work/`. Never put anything in
+`.tmp/`: `neu build` packs that folder into `resources.neu`.
 
 On a headless Linux box with a Wayland session, run the GUI under Xvfb with
 `env -u WAYLAND_DISPLAY GDK_BACKEND=x11 xvfb-run -a …`.
