@@ -369,3 +369,31 @@ on `ubuntu-latest` and `windows-latest`.
 
 Not verified: the read-only folder case on Windows; the close confirmation on Linux (no window
 manager under Xvfb to send a close request).
+
+### Milestone 8 — regression before 0.2.0 (on 0.1.7, then the fix releases 0.1.8 and 0.1.9)
+
+The milestone 1–7 checks were run again against installed copies (fresh install from the release
+and a copy that updated itself), on both systems, with an empty `DAD_HOME` (real helper and
+docker-agent downloads) and the mock model:
+
+- On 0.1.7 two defects were found and fixed as 0.1.8 (focus of a new chat's composer) and 0.1.9
+  (several windows starting on one folder at once); see "Problems and changes".
+- **Linux, 0.1.9 fresh install and updated copy** (xdotool, Xvfb): runtime start with downloads;
+  New chat → `[[hello]]`; New chat → `[[write]]` + Alt+Y (file written); New chat with the project
+  agent `mock` → `[[delegate]]` (delegation group with the helper's text); `kill -9` of dad: helper
+  and docker-agent gone. Update 0.1.8 → 0.1.9 logged.
+- **Windows, 0.1.9 updated copy (0.1.8 → 0.1.9 logged) and fresh install** (desktop session, UI
+  Automation): first start downloaded helper and docker-agent and showed the provider setup;
+  saving a custom endpoint restarted the runtime; only the DAD window appeared (no console
+  window); `[[hello]]` with "Hello, naïve wörld 🚀!"; `[[write]]` and `[[shell]]` approvals (file and
+  marker created only after approval); `[[delegate]]` to `helper`; Stop (`cancelled`); rename and
+  delete; close with a running turn → confirmation → closed, no `dad-bridge` or `docker-agent`
+  left; reopen shows the chats and their history; ending `dad.exe` hard → helper and runtime gone
+  after ~220 ms; `dad <folder>` from cmd.exe and PowerShell in another folder (logs in the install
+  folder, nothing left in the current folder); three windows on one folder with a newer manifest:
+  the third logged `deferred`, all started without errors. Fresh install: user PATH holds only
+  `<app>\bin`.
+- Repository: `npm run typecheck`, `npm test` (95 tests with the integration suites), `npm run
+  build`; `go vet` and `go test` in `bridge/`; `resources.neu` 857 KB, contents only
+  `/neutralino.config.json` and `/resources/…`, no source map; every curl call starts with `-q`;
+  CI green on `ubuntu-latest` and `windows-latest`.
