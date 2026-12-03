@@ -24,9 +24,8 @@ docker-agent per folder in use". Every other part of the design stays: the helpe
 sub-commands, `DAD_HOME/projects/<key>/` and the agent layers. Milestones 1–4 must not change
 the design. Milestone 4 changes internal structure only.
 
-**Releases:** the advance approval in `CLAUDE.md` ("Releasing") covers releases up to v0.3.0.
-Before cutting 0.3.1, ask the user whether it extends to the releases in this roadmap, unless
-`CLAUDE.md` already says so.
+**Releases:** the user extended the advance approval in `CLAUDE.md` ("Releasing") to every
+release in this roadmap, up to v0.4.0, on 2026-12-03.
 
 | Milestone | Version | Status |
 |---|---|---|

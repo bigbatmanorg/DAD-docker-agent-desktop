@@ -7,7 +7,7 @@
   "type": "module",
   "repository": "github:bigbatmanorg/DAD-docker-agent-desktop",
   "engines": {
-    "node": ">=20"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "setup": "neu update",
@@ -16,6 +16,7 @@
     "bundle:release": "node scripts/sync-version.mjs && node scripts/clean-staging.mjs && node scripts/build-bridge.mjs && tailwindcss -i src/ui/styles.css -o resources/styles.css --minify && esbuild src/main.tsx --bundle --format=iife --target=es2022 --jsx=automatic --outfile=resources/js/main.js --minify --define:process.env.NODE_ENV=\\\"production\\\"",
     "dev": "npm run bundle && neu run",
     "build": "npm run typecheck && npm run bundle:release && node scripts/clean-staging.mjs && neu build --release && node scripts/package.mjs",
+    "pretest": "node scripts/check-node.mjs",
     "test": "vitest run",
     "release": "node scripts/release.mjs",
     "mock-model": "node scripts/mock-model.mjs"

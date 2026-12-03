@@ -99,7 +99,7 @@ plumbing.
    `getSession`, `getStatus`, `createSession`, `deleteSession`, `updateTitle`, `toggleToolsApproved`,
    `resume`, `respondElicitation`, `run`.
 
-This code must run unchanged in the webview and in Node 20+ (tests).
+This code must run unchanged in the webview and in Node 22.22+ (tests; `package.json` engines).
 
 ## Turn controller (`src/client/turn.ts`)
 

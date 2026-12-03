@@ -205,6 +205,8 @@ npm run build        # release assets in dist/release/
 npm run mock-model   # deterministic OpenAI-compatible mock model on port 18765
 ```
 
+- Node 22.22 or newer (22.x), 24.15+ or 26+ is needed for the tests (jsdom); `npm test` stops
+  with a message on an older Node.
 - `node scripts/fetch-runtime.mjs` downloads the pinned docker-agent into `.work/runtime/` and
   prints its path (for `DAD_RUNTIME`).
 - `DAD_HOME`, `DAD_BRIDGE`, `DAD_RUNTIME`, `DAD_BRIDGE_BASE_URL`, `DAD_NO_UPDATE` and

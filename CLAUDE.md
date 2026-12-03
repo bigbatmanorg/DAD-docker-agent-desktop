@@ -84,9 +84,10 @@ Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/R
 
 ## Releasing
 
-The user decided on 2026-12-03 that the agent works without check-ins, first until v0.2.0 and
-then again until v0.3.0 is published: pushing to `master`, opening pull requests in this
-repository and cutting the 0.2.x and 0.3.0 releases are approved in advance. This covers this repository only. It does not cover anything
+The user decided on 2026-12-03 that the agent works without check-ins, first until v0.2.0,
+then until v0.3.0, and again (same day) for the roadmap from 0.3.1 to v0.4.0: pushing to
+`master`, opening pull requests in this repository and cutting the 0.2.x, 0.3.x and 0.4.0
+releases are approved in advance. This covers this repository only. It does not cover anything
 else that leaves the machine (other repositories, issues elsewhere, messages, paid services).
 
 Releases reach every installed copy automatically, so the bar is the checks, not a question:
