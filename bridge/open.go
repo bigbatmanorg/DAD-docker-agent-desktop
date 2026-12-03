@@ -88,8 +88,18 @@ func isAgentsDir(dir, home string) bool {
 	return sameDir(filepath.Base(dir), "agents") && sameDir(filepath.Base(filepath.Dir(dir)), ".dad")
 }
 
+// isLogDir: a folder holding DAD's app log (the install folder) or a runtime log ("Open log folder").
+func isLogDir(dir string) bool {
+	for _, name := range []string{"dad.log", "runtime.log"} {
+		if st, err := os.Stat(filepath.Join(dir, name)); err == nil && st.Mode().IsRegular() {
+			return true
+		}
+	}
+	return false
+}
+
 // checkOpenPath allows only agent files (.yaml/.yml) in DAD_HOME/agents or <folder>/.dad/agents,
-// and those two folders themselves ("Reveal folder").
+// those two folders themselves ("Reveal folder"), and folders holding dad.log or runtime.log.
 func checkOpenPath(p, home string) error {
 	if !filepath.IsAbs(p) {
 		return errors.New("the path must be absolute")
@@ -102,7 +112,7 @@ func checkOpenPath(p, home string) error {
 		return fmt.Errorf("%s does not exist", p)
 	}
 	if st.IsDir() {
-		if isAgentsDir(p, home) {
+		if isAgentsDir(p, home) || isLogDir(p) {
 			return nil
 		}
 		return fmt.Errorf("%s is not under an agents folder", p)

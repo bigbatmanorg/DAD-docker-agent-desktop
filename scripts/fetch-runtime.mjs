@@ -1,11 +1,44 @@
 // Downloads the pinned docker-agent binary for this platform into .work/runtime/<tag>/, checks its
 // SHA-256, makes it executable and prints its path. Skips the download when the file is already
 // there with the right hash. Used by tests and checks (DAD_RUNTIME), not by the app.
+//
+//   node scripts/fetch-runtime.mjs                       the pinned tag (src/runtime.lock.json)
+//   node scripts/fetch-runtime.mjs --tag v1.170.0        another release; names, sizes and SHA-256
+//                                                        digests come from the GitHub release API
+//   node scripts/fetch-runtime.mjs --tag v1.170.0 --write-lock
+//                                                        also writes src/runtime.lock.json (bump)
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, createReadStream, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import lock from '../src/runtime.lock.json' with { type: 'json' };
+import { writeFileSync } from 'node:fs';
+import pinned from '../src/runtime.lock.json' with { type: 'json' };
+
+const arg = (name) => {
+  const i = process.argv.indexOf(name);
+  return i >= 0 ? process.argv[i + 1] : null;
+};
+
+/** Lock entries for a release, from the GitHub API (the digest field is "sha256:<hex>"). */
+async function lockFor(tag) {
+  const headers = { Accept: 'application/vnd.github+json', ...(process.env.GH_TOKEN ? { Authorization: `Bearer ${process.env.GH_TOKEN}` } : {}) };
+  const res = await fetch(`https://api.github.com/repos/docker/docker-agent/releases/tags/${encodeURIComponent(tag)}`, { headers });
+  if (!res.ok) throw new Error(`release ${tag}: HTTP ${res.status}`);
+  const rel = await res.json();
+  const pick = (name) => {
+    const a = rel.assets.find((x) => x.name === name);
+    if (!a || !/^sha256:[0-9a-f]{64}$/.test(a.digest ?? '')) throw new Error(`release ${tag}: asset ${name} or its digest is missing`);
+    return { name, url: a.browser_download_url, sha256: a.digest.slice(7), size: a.size };
+  };
+  return { tag, assets: { linux_x64: pick('docker-agent-linux-amd64'), win_x64: pick('docker-agent-windows-amd64.exe') } };
+}
+
+const wanted = arg('--tag');
+const lock = wanted && wanted !== pinned.tag ? await lockFor(wanted) : pinned;
+if (process.argv.includes('--write-lock')) {
+  writeFileSync(new URL('../src/runtime.lock.json', import.meta.url), JSON.stringify(lock, null, 2) + '\n');
+  console.error(`src/runtime.lock.json now pins ${lock.tag}`);
+}
 
 const platform = process.platform === 'win32' ? 'win_x64' : process.platform === 'linux' ? 'linux_x64' : null;
 if (!platform || process.arch !== 'x64') throw new Error(`unsupported platform ${process.platform}/${process.arch}`);

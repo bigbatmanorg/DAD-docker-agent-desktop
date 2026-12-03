@@ -306,8 +306,18 @@ Startup order (each step finishes before the next):
 5. Provider chosen? If `settings.json` has no provider, show the setup screen and wait.
 6. Stage agents, write `engine/config/config.yaml`, start the helper, wait for `ready`.
 
-Changing the runtime version = changing `src/runtime.lock.json` in a new app release. There is no
-in-app runtime switching, channel selection or rollback in v0.2.
+Changing the runtime version = changing `src/runtime.lock.json` in a new app release
+("Bumping the pin" in `docs/DOCKER-AGENT-FACTS.md`; `runtime-compat.yml` reports whether a newer
+docker-agent passes the suites). There is no in-app runtime switching, channel selection or
+rollback.
+
+Updates of DAD itself: checked at start (step 1), and while a window runs every 6 hours and when
+it regains focus after more than an hour (`DAD_UPDATE_CHECK_MS` shortens the interval for checks).
+A newer release shows an "Update available" button; applying it stops the runtime and restarts the
+window into the new version, unless a turn is running in this window or other DAD windows are open
+(then it says so). Closing the last window applies a pending update without restarting. The About
+dialog shows the versions and log paths, opens the log folder and copies diagnostics (versions,
+system, the last 50 lines of `dad.log` with secrets redacted).
 
 ## 7. Settings and providers
 

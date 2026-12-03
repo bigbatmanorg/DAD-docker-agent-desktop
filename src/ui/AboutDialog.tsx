@@ -1,0 +1,98 @@
+// About and logs (roadmap 0.3 milestone 5): versions, where DAD keeps its files and logs, "Open log
+// folder" and "Copy diagnostics" (versions, system, last 50 log lines with secrets redacted).
+import { ClipboardCopy, FolderOpen, Info } from 'lucide-react';
+import { useState } from 'react';
+import { log } from '../log.ts';
+import { copyText } from '../platform/clipboard.ts';
+import { exists, readText } from '../platform/fs.ts';
+import { join } from '../platform/paths.ts';
+import { diagnosticsText, type AboutInfo } from '../runtime/about.ts';
+import { helperVersion, openWithSystem } from '../runtime/agent-ops.ts';
+import { RUNTIME_TAG } from '../provision/runtime.ts';
+import { useAgents } from '../stores/agents.ts';
+import { useToasts } from '../stores/toasts.ts';
+import { Button } from './kit/button.tsx';
+import { Dialog, DialogContent, DialogTitle } from './kit/dialog.tsx';
+
+const appLogPath = () => join(window.NL_PATH.replace(/\//g, window.NL_OS === 'Windows' ? '\\' : '/'), 'dad.log');
+
+async function collect(): Promise<AboutInfo> {
+  const c = useAgents.getState().control;
+  return {
+    dad: window.NL_APPVERSION,
+    helper: c ? await helperVersion(c.bridge) : 'not started',
+    dockerAgent: RUNTIME_TAG,
+    neutralino: window.NL_VERSION,
+    system: `${window.NL_OS} ${window.NL_ARCH}`,
+    dadHome: c?.home ?? 'unknown',
+    appLog: appLogPath(),
+    runtimeLog: c ? join(c.projectDir, 'runtime.log') : null,
+  };
+}
+
+export function AboutButton() {
+  const [info, setInfo] = useState<AboutInfo | null>(null);
+  const [open, setOpen] = useState(false);
+  const show = async () => {
+    setOpen(true);
+    setInfo(await collect());
+  };
+  const openFolder = async (path: string) => {
+    const c = useAgents.getState().control;
+    if (!c) return;
+    try {
+      await openWithSystem(c.bridge, path);
+      await log(`about: opened ${path}`);
+    } catch (e) {
+      useToasts.getState().push({ level: 'error', title: 'Could not open the folder', body: e instanceof Error ? e.message : String(e) });
+    }
+  };
+  const copy = async () => {
+    if (!info) return;
+    const text = (await exists(info.appLog)) ? await readText(info.appLog).catch(() => '') : '';
+    await copyText(diagnosticsText(info, text));
+    await log('about: diagnostics copied');
+    useToasts.getState().push({ level: 'success', title: 'Diagnostics copied', body: 'Versions, paths and the last 50 log lines (secrets removed).' });
+  };
+  const rows: [string, string | null | undefined][] = info
+    ? [['DAD', info.dad], ['Helper', info.helper], ['docker-agent', info.dockerAgent], ['Neutralino', info.neutralino], ['System', info.system], ['DAD_HOME', info.dadHome], ['App log', info.appLog], ['Runtime log', info.runtimeLog]]
+    : [];
+  const dirOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')));
+  return (
+    <>
+      <Button size="icon-sm" variant="ghost" aria-label="About DAD" title="About DAD and logs" onClick={() => void show()}>
+        <Info />
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogTitle>About DAD</DialogTitle>
+          {info ? (
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs" aria-label="Versions and paths">
+              {rows.filter(([, v]) => v).map(([k, v]) => (
+                <div key={k} className="contents">
+                  <dt className="text-muted-foreground">{k}</dt>
+                  <dd className="break-all font-mono">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <div className="text-xs text-muted-foreground">Collecting…</div>
+          )}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" disabled={!info} onClick={() => info && void openFolder(dirOf(info.appLog))}>
+              <FolderOpen /> Open log folder
+            </Button>
+            {info?.runtimeLog ? (
+              <Button size="sm" variant="outline" onClick={() => void openFolder(dirOf(info.runtimeLog!))}>
+                <FolderOpen /> Open runtime log folder
+              </Button>
+            ) : null}
+            <Button size="sm" disabled={!info} onClick={() => void copy()}>
+              <ClipboardCopy /> Copy diagnostics
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

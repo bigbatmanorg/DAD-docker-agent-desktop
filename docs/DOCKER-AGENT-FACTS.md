@@ -247,3 +247,25 @@ Order observed for a plain text reply **[run]**:
 - The shell tool uses `pwsh.exe`, then `powershell.exe`, then `cmd.exe`
   (`pkg/shellpath/shellpath.go:51`). Agent instructions must not assume bash. **[source]**
 - The child process tree of the shell tool is killed through a Job Object. **[source]**
+
+## Bumping the pin
+
+The pin changes only in a DAD release, never by itself. `.github/workflows/runtime-compat.yml`
+runs daily (and on demand) and opens or updates an issue "docker-agent <tag>: compatible" or
+"…: failing" when a newer release exists; it does not change the pin. To move to a new tag:
+
+1. `node scripts/fetch-runtime.mjs --tag <tag> --write-lock` — downloads the Linux binary into
+   `.work/runtime/<tag>/` and writes `src/runtime.lock.json` with both assets (names, URLs, sizes
+   and SHA-256 digests from the GitHub release API). Update the table in architecture section 6.
+2. `node scripts/verify-facts.mjs` — re-checks every **[run]** fact of this file against the new
+   binary (server facts directly, the rest through the integration suites). For each failure, read
+   the source at the new tag, correct the fact (with its new evidence) and the code that relies on
+   it.
+3. Check out the upstream repository at the tag and run
+   `node scripts/sync-sdk.mjs <checkout> <tag>` — copies `sdk/typescript/src/generated/*.ts` (not
+   `toolArgs.ts`) into `src/sdk/generated/`, updates `PROVENANCE.json`, regenerates
+   `src/client/known-types.generated.ts`. Add a new upstream module to `src/sdk/index.ts` by hand.
+   Point "Pinned version" at the top of this file and the source paths at the new checkout.
+4. `npm run typecheck`, `npm test`, `go vet ./... && go test ./...` in `bridge/`, the integration
+   suites, `npm run build`; then release as usual. Every installed copy downloads the new binary
+   (140–162 MB) on its next start.

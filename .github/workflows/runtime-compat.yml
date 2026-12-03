@@ -1,0 +1,127 @@
+# Compatibility of newer docker-agent releases with DAD (roadmap 0.3 milestone 5).
+# Daily and on demand: when docker-agent has a release newer than the pin in
+# src/runtime.lock.json, run the helper and client integration suites against it on Linux and
+# Windows, and open or update one issue "docker-agent <tag>: compatible" / "…: failing".
+# It never changes the pin; bumping follows "Bumping the pin" in docs/DOCKER-AGENT-FACTS.md.
+name: runtime-compat
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'docker-agent tag to test (default: the latest release)'
+        required: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.latest.outputs.tag }}
+      test: ${{ steps.latest.outputs.test }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          pinned=$(node -p "require('./src/runtime.lock.json').tag")
+          latest="${INPUT_TAG:-$(gh api repos/docker/docker-agent/releases/latest -q .tag_name)}"
+          echo "tag=$latest" >> "$GITHUB_OUTPUT"
+          if [ "$latest" = "$pinned" ]; then
+            echo "test=false" >> "$GITHUB_OUTPUT"
+            echo "### docker-agent pin is current ($pinned)" >> "$GITHUB_STEP_SUMMARY"
+            echo "pin is current: $pinned"
+          else
+            echo "test=true" >> "$GITHUB_OUTPUT"
+            echo "### Testing docker-agent $latest (pinned: $pinned)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  test:
+    needs: check
+    if: needs.check.outputs.test == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: bridge/go.mod
+          cache-dependency-path: bridge/go.sum
+      - run: npm ci
+      - name: Run the suites against docker-agent ${{ needs.check.outputs.tag }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          set +e
+          rt=$(node scripts/fetch-runtime.mjs --tag "$TAG")
+          fetch=$?
+          echo "## ${{ runner.os }}" > summary.md
+          if [ $fetch -ne 0 ]; then echo "- download of $TAG failed" >> summary.md; echo failing > status; exit 0; fi
+          (cd bridge && DAD_RUNTIME="$rt" go test -count=1 ./... > ../go.txt 2>&1); go=$?
+          node scripts/build-bridge.mjs > /dev/null
+          if [ "$RUNNER_OS" = "Windows" ]; then b=dad-bridge-win_x64.exe; else b=dad-bridge-linux_x64; fi
+          DAD_RUNTIME="$rt" DAD_BRIDGE="$PWD/dist/bridge/$b" npx vitest run test/integration > it.txt 2>&1; it=$?
+          echo "- helper tests (go test): $([ $go -eq 0 ] && echo passed || echo FAILED)" >> summary.md
+          echo "- client integration tests: $([ $it -eq 0 ] && echo passed || echo FAILED) — $(sed 's/\x1b\[[0-9;]*m//g' it.txt | grep -E '^ +Tests ' | tail -1 | xargs)" >> summary.md
+          if [ $go -ne 0 ]; then echo '```' >> summary.md; grep -E -- '^(--- FAIL|FAIL|panic)' go.txt | head -20 >> summary.md; echo '```' >> summary.md; fi
+          if [ $it -ne 0 ]; then echo '```' >> summary.md; sed 's/\x1b\[[0-9;]*m//g' it.txt | grep -E '(×|FAIL) ' | head -20 >> summary.md; echo '```' >> summary.md; fi
+          if [ $go -eq 0 ] && [ $it -eq 0 ]; then echo compatible > status; else echo failing > status; fi
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compat-${{ runner.os }}
+          path: |
+            summary.md
+            status
+
+  report:
+    needs: [check, test]
+    if: always() && needs.check.outputs.test == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: results
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          result=compatible
+          for os in Linux Windows; do
+            s=$(cat "results/compat-$os/status" 2>/dev/null || echo failing)
+            [ "$s" = compatible ] || result=failing
+          done
+          title="docker-agent $TAG: $result"
+          {
+            echo "Result of the helper and client integration suites against docker-agent $TAG ($RUN)."
+            echo
+            for os in Linux Windows; do cat "results/compat-$os/summary.md" 2>/dev/null || echo "## $os"$'\n'"- no result (job failed before the tests)"; echo; done
+            echo "The pin is not changed by this workflow. To bump it, follow \"Bumping the pin\" in docs/DOCKER-AGENT-FACTS.md."
+          } > body.md
+          number=$(gh issue list --repo "$REPO" --state open --search "\"docker-agent $TAG:\" in:title" --json number,title -q "[.[] | select(.title | startswith(\"docker-agent $TAG:\"))][0].number")
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --repo "$REPO" --title "$title" --body-file body.md
+            echo "updated issue #$number: $title" >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh issue create --repo "$REPO" --title "$title" --body-file body.md
+            echo "opened issue: $title" >> "$GITHUB_STEP_SUMMARY"
+          fi

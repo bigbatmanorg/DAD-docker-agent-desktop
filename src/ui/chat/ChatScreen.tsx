@@ -3,6 +3,8 @@ import { AlertTriangle, Bot, MessagesSquare, RefreshCw, Settings as Gear } from 
 import { useAgents } from '../../stores/agents.ts';
 import { AgentsScreen } from '../agents/AgentsScreen.tsx';
 import { FolderMenu } from './FolderMenu.tsx';
+import { UpdateButton } from './UpdateButton.tsx';
+import { AboutButton } from '../AboutDialog.tsx';
 import { useConversations } from '../../stores/conversations.ts';
 import { useRuntime } from '../../stores/runtime.ts';
 import { useSettings, type Provider } from '../../stores/settings.ts';
@@ -18,6 +20,7 @@ import { SessionList } from './SessionList.tsx';
 
 export interface ChatScreenProps {
   onReloadAgents(): void;
+  onApplyUpdate(): void;
   onOpenSetup(): void;
   onCloseSetup(): void;
   onSaveProvider(provider: Provider, key: { name: string; value: string } | null): Promise<void>;
@@ -48,7 +51,9 @@ export function ChatScreen(props: ChatScreenProps) {
             <Button size="icon-sm" variant="ghost" aria-label="Settings" title="Provider settings" onClick={props.onOpenSetup}>
               <Gear />
             </Button>
+            <AboutButton />
           </div>
+          <UpdateButton onApply={props.onApplyUpdate} />
           <NewChatButton />
           {createError ? <div className="rounded bg-destructive/10 px-2 py-1 text-xs text-destructive" role="alert">{createError}</div> : null}
           <SessionList />

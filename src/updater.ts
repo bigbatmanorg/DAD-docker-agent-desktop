@@ -61,6 +61,35 @@ export function planUpdate(i: {
   return { kind: 'installer', to: m.version };
 }
 
+/** While running: check every 6 hours, and when the window regains focus after more than an hour. */
+export const CHECK_EVERY_MS = 6 * 3600 * 1000;
+export const FOCUS_AFTER_MS = 3600 * 1000;
+
+/** Whether a check is due now (pure). */
+export function checkDue(i: { now: number; lastCheck: number; reason: 'timer' | 'focus'; interval?: number }): boolean {
+  const since = i.now - i.lastCheck;
+  return i.reason === 'timer' ? since >= (i.interval ?? CHECK_EVERY_MS) : since > FOCUS_AFTER_MS;
+}
+
+/**
+ * What a check while running shows (pure, from planUpdate): nothing, or the "Update available"
+ * button; with other windows open the button explains that they must be closed first.
+ */
+export type RunningOffer = { kind: 'none' } | { kind: 'offer'; to: string; blockedByWindows: boolean };
+
+export function runningOffer(plan: UpdatePlan): RunningOffer {
+  switch (plan.kind) {
+    case 'up-to-date':
+    case 'skipped':
+      return { kind: 'none' };
+    case 'deferred':
+      return { kind: 'offer', to: plan.to, blockedByWindows: true };
+    case 'resources':
+    case 'installer':
+      return { kind: 'offer', to: plan.to, blockedByWindows: false };
+  }
+}
+
 export type UpdateStatus =
   | { kind: 'disabled' }
   | { kind: 'up-to-date'; latest: string }
@@ -174,11 +203,11 @@ export async function countOtherWindows(): Promise<number> {
   }
 }
 
-async function startInstaller(m: UpdateManifest, reopenPath: string | null): Promise<void> {
+async function startInstaller(m: UpdateManifest, reopenPath: string | null, relaunch = true): Promise<void> {
   // Values travel as environment variables (inherited by the installer), so
   // nothing user-controlled is spliced into a shell command.
   await os.setEnv('DAD_VERSION', m.version);
-  await os.setEnv('DAD_RELAUNCH', '1');
+  await os.setEnv('DAD_RELAUNCH', relaunch ? '1' : '0');
   await os.setEnv('DAD_RELAUNCH_PATH', reopenPath ?? '');
   const command = isWindows()
     ? `cmd /c start "" /min powershell -NoProfile -ExecutionPolicy Bypass -Command "irm '${m.installers.windows}' | iex"`
@@ -273,4 +302,42 @@ export async function checkAndUpdate(reopenPath: string | null = null): Promise<
     await log(`update check failed: ${message}`);
     return { kind: 'error', message };
   }
+}
+
+/** Fetches the manifest and plans as at start, without applying anything. Null when disabled. */
+export async function planNow(): Promise<{ manifest: UpdateManifest; plan: UpdatePlan } | null> {
+  if ((await os.getEnv('DAD_NO_UPDATE')) === '1') return null;
+  const url = (await os.getEnv('DAD_UPDATE_URL')) || UPDATE_MANIFEST_URL;
+  const manifest = await fetchManifest(url);
+  const plan = planUpdate({
+    current: window.NL_APPVERSION,
+    hostVersion: window.NL_VERSION,
+    manifest,
+    attempted: await readAttempted(),
+    otherWindows: await countOtherWindows(),
+  });
+  return { manifest, plan };
+}
+
+/**
+ * Applies a planned update while the app is running (the caller stopped the runtime first).
+ * relaunch: restart into the new version (Update button) or just exit afterwards (last window
+ * closed). Returns false when the plan is not one that can be applied now.
+ */
+export async function applyPlanned(m: UpdateManifest, plan: UpdatePlan, reopenPath: string | null, relaunch: boolean): Promise<boolean> {
+  if (plan.kind === 'resources') {
+    await log(`updating resources ${window.NL_APPVERSION} -> ${m.version} (while running)`);
+    await applyResourcesUpdate(m);
+    await writeAttempted(m.version);
+    await log(`resources updated to ${m.version}, ${relaunch ? 'restarting' : 'exiting'}`);
+    if (relaunch) await app.restartProcess();
+    return true;
+  }
+  if (plan.kind === 'installer') {
+    await log(`runtime ${window.NL_VERSION} -> ${m.neutralinoVersion}: running installer for ${m.version} (while running)`);
+    await writeAttempted(m.version);
+    await startInstaller(m, reopenPath, relaunch);
+    return true;
+  }
+  return false;
 }

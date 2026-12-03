@@ -40,6 +40,11 @@ func TestOpenAllowedPaths(t *testing.T) {
 		filepath.Join(proj, ".dad"):  "not under",
 		write(filepath.Join(proj, ".dad", "agents", "x.yaml.exe")): "not an agent file",
 	}
+	logs := filepath.Join(root, "install")
+	_ = os.MkdirAll(logs, 0o755)
+	write(filepath.Join(logs, "dad.log"))
+	ok = append(ok, logs)
+	bad[filepath.Join(logs, "dad.log")] = "not under"
 	for _, p := range ok {
 		if err := checkOpenPath(p, home); err != nil {
 			t.Errorf("%s refused: %v", p, err)

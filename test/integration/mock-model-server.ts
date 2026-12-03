@@ -112,7 +112,7 @@ interface ChatMessage {
 export interface MockModelServer {
   url: string;
   port: number;
-  requests: { path: string; body: unknown }[];
+  requests: { path: string; body: unknown; authorization?: string }[];
   close(): Promise<void>;
 }
 
@@ -139,7 +139,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function startMockModelServer(opts: { scenarios?: Record<string, MockScenario>; port?: number } = {}): Promise<MockModelServer> {
   const scenarios = { ...DEFAULT_SCENARIOS, ...(opts.scenarios ?? {}) };
-  const requests: { path: string; body: unknown }[] = [];
+  const requests: { path: string; body: unknown; authorization?: string }[] = [];
   let callSeq = 0;
   const server = http.createServer((req, res) => {
     let raw = '';
@@ -155,7 +155,7 @@ export async function startMockModelServer(opts: { scenarios?: Record<string, Mo
           res.writeHead(400).end('bad json');
           return;
         }
-        requests.push({ path: url, body });
+        requests.push({ path: url, body, ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}) });
         if (req.method === 'GET' && url.endsWith('/models')) {
           res.writeHead(200, { 'content-type': 'application/json' });
           res.end(JSON.stringify({ object: 'list', data: [{ id: 'mock-model', object: 'model', owned_by: 'dad-tests' }] }));

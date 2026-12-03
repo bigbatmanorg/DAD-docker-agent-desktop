@@ -24,7 +24,9 @@ import { confirmAction, ConfirmHost } from './ui/kit/confirm.tsx';
 import { loadFolderDefault } from './runtime/agent-ops.ts';
 import { useAgents, type AgentControl } from './stores/agents.ts';
 import { Toaster } from './ui/Toaster.tsx';
-import { checkAndUpdate, ensureWindowsLauncher, type UpdateStatus } from './updater.ts';
+import { useToasts } from './stores/toasts.ts';
+import { applyPlanned, checkAndUpdate, checkDue, CHECK_EVERY_MS, countOtherWindows, ensureWindowsLauncher, planNow, planUpdate, runningOffer, type UpdateStatus } from './updater.ts';
+import { useUpdate } from './stores/update.ts';
 
 const ui = () => useStartup.getState();
 
@@ -196,6 +198,7 @@ async function launch(opts: { tolerateAgentErrors?: boolean } = {}): Promise<str
     // After a restart the open chat comes back with its history reloaded from the runtime.
     if (reopen && useConversations.getState().sessions.some((x) => x.id === reopen)) useConversations.getState().select(reopen);
     ui().set({ phase: 'running', tag, agents });
+    void startUpdateChecks();
     return problems;
   } catch (e) {
     await supervisor?.stop().catch(() => {});
@@ -278,6 +281,87 @@ async function retry(): Promise<void> {
   else await showFolderChooser(null);
 }
 
+// ---- updates while running (roadmap 0.3 milestone 5) ----------------------------------------
+
+let lastUpdateCheck = Date.now();
+/** The start-up check found an update but other windows were open: offer it at once. */
+let startupDeferred = false;
+let updateTimer: ReturnType<typeof setInterval> | null = null;
+
+const turnRunning = () => Object.values(useConversations.getState().open).some((e) => e.turn?.active);
+
+async function checkWhileRunning(reason: 'timer' | 'focus', interval: number): Promise<void> {
+  if (!checkDue({ now: Date.now(), lastCheck: lastUpdateCheck, reason, interval })) return;
+  lastUpdateCheck = Date.now();
+  try {
+    const r = await planNow();
+    if (!r) return;
+    const offer = runningOffer(r.plan);
+    const before = useUpdate.getState().offer;
+    useUpdate.setState({ offer: offer.kind === 'offer' ? { ...offer, manifest: r.manifest, plan: r.plan } : null });
+    if (offer.kind === 'offer' && before?.to !== offer.to) await log(`update: ${offer.to} available while running (${reason}${offer.blockedByWindows ? ', other windows open' : ''})`);
+  } catch (e) {
+    await log(`update check while running failed: ${errText(e)}`);
+  }
+}
+
+/** Starts the 6-hourly and on-focus checks once the window runs. DAD_UPDATE_CHECK_MS shortens the interval (checks). */
+async function startUpdateChecks(): Promise<void> {
+  if (updateTimer || (await getEnv('DAD_NO_UPDATE')) === '1') return;
+  const custom = Number(await getEnv('DAD_UPDATE_CHECK_MS'));
+  const interval = Number.isFinite(custom) && custom > 0 ? custom : CHECK_EVERY_MS;
+  updateTimer = setInterval(() => void checkWhileRunning('timer', interval), Math.min(interval, 60_000));
+  window.addEventListener('focus', () => void checkWhileRunning('focus', interval));
+  if (startupDeferred) void checkWhileRunning('timer', 0);
+}
+
+/** The "Update" button: applies the update now unless a turn runs or other windows are open. */
+async function applyUpdateNow(): Promise<void> {
+  const offer = useUpdate.getState().offer;
+  if (!offer || useUpdate.getState().busy) return;
+  if (turnRunning()) {
+    useToasts.getState().push({ level: 'warning', title: 'A turn is running', body: 'Update when it has finished, or stop it first.' });
+    return;
+  }
+  const others = await countOtherWindows();
+  const plan = planUpdate({ current: window.NL_APPVERSION, hostVersion: window.NL_VERSION, manifest: offer.manifest, attempted: null, otherWindows: others });
+  if (plan.kind === 'deferred') {
+    useUpdate.setState({ offer: { ...offer, blockedByWindows: true } });
+    await confirmAction({
+      title: `Close the other DAD windows first`,
+      body: `${others} other DAD window${others === 1 ? ' is' : 's are'} open. Updating replaces files they use. Close ${others === 1 ? 'it' : 'them'}, then click Update again — or simply close this window last: DAD updates when its last window closes.`,
+      confirmLabel: 'OK',
+    });
+    return;
+  }
+  useUpdate.setState({ busy: true });
+  try {
+    await log(`update: applying ${offer.to} from the Update button`);
+    await supervisor?.stop();
+    const done = await applyPlanned(offer.manifest, plan, ui().folder, true);
+    if (plan.kind === 'installer' && done) setTimeout(() => void exitApp(), 500);
+  } catch (e) {
+    await log(`update: failed ${errText(e)}`);
+    useToasts.getState().push({ level: 'error', title: 'Update failed', body: errText(e) });
+    useUpdate.setState({ busy: false });
+    await launch();
+  }
+}
+
+/** On closing the last window: apply a pending update without relaunching. */
+async function applyOnClose(): Promise<void> {
+  const offer = useUpdate.getState().offer;
+  if (!offer) return;
+  try {
+    const plan = planUpdate({ current: window.NL_APPVERSION, hostVersion: window.NL_VERSION, manifest: offer.manifest, attempted: null, otherWindows: await countOtherWindows() });
+    if (plan.kind === 'deferred') return;
+    await log(`update: applying ${offer.to} while closing the last window`);
+    await applyPlanned(offer.manifest, plan, null, false);
+  } catch (e) {
+    await log(`update on close failed: ${errText(e)}`);
+  }
+}
+
 let closing = false;
 /**
  * What closing the window does. Asks first while a turn is running. DAD_EXIT_AFTER_MS runs the same
@@ -305,6 +389,7 @@ async function closeWindow(force = false): Promise<void> {
   } catch (e) {
     await log(`shutdown: stopping the helper failed: ${errText(e)}`);
   }
+  await applyOnClose();
   await log('shutdown: clean');
   await exitApp();
 }
@@ -319,6 +404,7 @@ async function main(): Promise<void> {
 
   const setupProps = {
     onReloadAgents: () => void launch(),
+    onApplyUpdate: () => void applyUpdateNow(),
     onOpenSetup: () => void openSetup(),
     onCloseSetup: () => ui().set({ setupOpen: false }),
     onSaveProvider: saveProvider,
@@ -355,6 +441,7 @@ async function main(): Promise<void> {
   ui().set({ updateText: describe(status) });
   await log(`update: ${describe(status)}`);
   if (status.kind === 'restarting' || status.kind === 'installer-started') return;
+  startupDeferred = status.kind === 'deferred';
 
   await useSettings.getState().load(await dadHome());
 

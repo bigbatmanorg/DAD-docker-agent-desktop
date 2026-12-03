@@ -99,3 +99,22 @@ export async function saveFolderDefault(projectDir: string, name: string | null)
     await writeText(p, JSON.stringify(obj, null, 2) + '\n');
   });
 }
+
+/** `dad-bridge version` → its version string, or "unknown". */
+export async function helperVersion(bridge: string): Promise<string> {
+  try {
+    const proc = await spawnHelper(bridge, ['version']);
+    let v = 'unknown';
+    proc.onLine((line) => {
+      try {
+        v = (JSON.parse(line) as { version?: string }).version ?? v;
+      } catch {
+        // ignore
+      }
+    });
+    await proc.exited;
+    return v;
+  } catch {
+    return 'unknown';
+  }
+}
