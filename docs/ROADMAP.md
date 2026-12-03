@@ -36,7 +36,7 @@ installed copies on Linux and Windows update themselves.
 |---|---|---|
 | 1. Models of an endpoint in the model menu | 0.4.1 | released |
 | 2. Several providers at once | 0.4.2 | released |
-| 3. A model for each agent | 0.4.3 | ready |
+| 3. A model for each agent | 0.4.3 | released |
 | 4. Shared memory for the built-in agents | 0.5.0 | planned |
 
 The testing rules of the 0.3 and 0.4 roadmaps still apply:

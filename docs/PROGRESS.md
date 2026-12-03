@@ -1344,3 +1344,6 @@ not covered by the existing approval.
 assistant message; sub-agent messages in team history; meaning of `created_at`; event order of
 a parallel batch. Kilo was not run locally, so its live behaviour was read from code and tests,
 not observed.
+- Release: CI green on both systems; `update.json` reports 0.4.3; the sandbox-installed copy on
+  Linux and the installed copy on the lab machine updated from 0.4.2 to 0.4.3 and reached
+  `agents:`.
