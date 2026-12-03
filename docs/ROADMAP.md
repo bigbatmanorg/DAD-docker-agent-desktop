@@ -643,14 +643,14 @@ existing approvals.
 
 New dependencies this milestone may add (rule 12): `@openuidev/react-lang` and
 `@openuidev/lang-core` (MIT, exact versions, 1.2.0 or the latest 1.x at step 1), `zod` (their
-peer), and for charts `d3-scale` and `d3-shape` if step 3 needs them. `@openuidev/react-ui` only if
-step 1 finds option A of the spec viable. Never `--legacy-peer-deps`, `overrides` or a zustand
+peer), and for charts `d3-scale` and `d3-shape` if step 3 needs them. Not `@openuidev/react-ui`:
+the user chose option B of the spec on 2026-12-04 (DAD's own components under OpenUI's names). Never `--legacy-peer-deps`, `overrides` or a zustand
 downgrade. Every install runs with OpenUI's install telemetry off (spec section 13).
 
 Steps (one commit each, tests with the code):
 
-1. **Verification.** Exact package versions and peers; option A or B (spec section 6) with the
-   evidence; telemetry switched off for installs in `.npmrc`/CI/README and proven (no
+1. **Verification.** Exact package versions and peers (no zustand among them, option B of spec
+   section 6); telemetry switched off for installs in `.npmrc`/CI/README and proven (no
    `~/.config/openui/telemetry.json` written, no request in a network capture of `npm ci`);
    a proof-of-concept bundle with `<Renderer>` and five DAD components: bundle growth, the
    generated prompt size for the selected list, `zod/mini` acceptance, the CSP unchanged in the

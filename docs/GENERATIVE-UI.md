@@ -214,14 +214,15 @@ DAD uses OpenUI's own inline convention, made strict:
 - `prompt.ts` — builds the instruction text from the registry (`library.prompt({inlineMode:
   true, preamble, additionalRules, examples})`).
 
-**Which implementation of the components** (decided in step 1 with evidence, default B):
+**Which implementation of the components: B, decided by the user on 2026-12-04.** A is kept here
+only as the reason and as a possible later swap (section 14); milestone 14 does not use react-ui.
 
-- **A. Depend on `@openuidev/react-ui`.** Only if a released version accepts zustand 5 in its
+- **A. Depend on `@openuidev/react-ui`** (not chosen). Would need a released version that accepts zustand 5 in its
   peer range and does not require `react-headless`, **and** the bundle growth stays inside the
   budget below. As of 0.20.3 it does not (`zustand ^4.5.5`; `npm install` fails with ERESOLVE
   next to DAD's zustand 5.1.0). DAD does not downgrade zustand and does not install with
   `--legacy-peer-deps` or `overrides`.
-- **B. DAD implementations under OpenUI's names (default).** Depend only on
+- **B. DAD implementations under OpenUI's names (chosen).** Depend only on
   `@openuidev/react-lang` and `@openuidev/lang-core` (peers: `react`, `zod`, no zustand). Define
   the selected components with **the same names, the same positional props and descriptions as
   `openuiLibrary`** (read from react-ui 0.20.3's source, MIT, attribution in the file header), so
@@ -287,8 +288,8 @@ their output is unchanged (snapshot test).
 - **Source**: every block has a small "Source" toggle (shows the fenced text in `CodeBlock`) and a
   "Copy source" button; the message's Copy button copies the original text unchanged.
 - **Theme**: components use DAD's CSS variables, so light and dark follow `settings.theme`
-  automatically; no OpenUI CSS file, no ThemeProvider, no fonts (with option B). Option A would
-  map DAD's variables onto `--openui-*` in one CSS block.
+  automatically; no OpenUI CSS file, no ThemeProvider, no fonts. (Option A would have needed to
+  map DAD's variables onto `--openui-*` in one CSS block.)
 - **Links**: every link in a component (Markdown in TextContent, `@OpenUrl`) goes through
   `openLink` (`src/ui/links.tsx`), exactly as links in replies; never `target="_blank"`, never
   `window.open`.
@@ -455,8 +456,8 @@ user's agent through the Agents screen); option A (react-ui) if its peers allow 
 1. **Model reliability**: positional arguments and a ~4 000-token reference may be too much for
    small local models (section 16 has the first measurements). Mitigation: the component subset,
    examples, plain fallback, the instructions switch.
-2. **Option B effort**: ~45 components to implement; bounded by reusing DAD's kit and porting
-   chart math. If step 1 finds A viable, use it.
+2. **Effort of option B** (chosen by the user): ~45 components to implement; bounded by reusing DAD's kit and porting
+   chart math. A later switch to react-ui stays possible because names and props match.
 3. **zod in the bundle** (~445 KB with the full v4; react-lang requires v4 schemas). Step 1
    measures whether `zod/mini` or `zod/v4-mini` is accepted.
 4. **Activity view (milestone 13)**: text rows with blocks are boundaries (they are text). The

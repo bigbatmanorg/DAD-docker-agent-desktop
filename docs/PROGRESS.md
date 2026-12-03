@@ -1462,3 +1462,7 @@ not results.
 rendered in WebKitGTK or WebView2 yet; zustand 5 with react-ui untested; `zod/mini` acceptance;
 form-state labels in `@ToAssistant` events. Note: the other session's commit `fd7604e` picked up
 an early skeleton of `docs/GENERATIVE-UI.md`; this planning commit replaces it.
+
+**Decision, 2026-12-04:** the user chose option B for milestone 14: DAD implements the selected
+components itself under OpenUI's names and argument order, on `@openuidev/react-lang` and
+`lang-core` only; `@openuidev/react-ui` is not used (its `zustand ^4.5.5` peer conflicts with DAD).
