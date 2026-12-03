@@ -97,7 +97,7 @@ Each fact is marked:
 | `POST /api/sessions` | create; body `{ "working_dir": "<abs>" }` **[run]** |
 | `GET /api/sessions/:id` | session with its stored messages |
 | `DELETE /api/sessions/:id?wait=true&timeout=10s` | delete (also stops a running turn) |
-| `GET /api/sessions/:id/status` | `{ streaming: bool, ... }` **[run]** |
+| `GET /api/sessions/:id/status` | `{ streaming: bool, ... }` **[run]**; 404 for a session that has not run yet on this server **[run]** |
 | `PATCH /api/sessions/:id/title` | rename; body `{ "title": "..." }` |
 | `POST /api/sessions/:id/agent/:agent` | run a turn; body `{ "messages": [{ "role": "user", "content": "..." }] }`; the response is the event stream **[run]** |
 | `POST /api/sessions/:id/resume` | answer an approval; body `{ "confirmation": "approve" \| "approve-tool" \| "reject", "reason"?, "tool_name"? }` |

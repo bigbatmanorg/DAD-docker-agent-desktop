@@ -113,7 +113,14 @@ export class TurnController {
           this.onChange();
           return;
         }
-      } catch {
+      } catch (e) {
+        // 404: the session never ran on this server (for example cancelled before the request
+        // arrived), so nothing is streaming.
+        if (e instanceof AgentClientError && e.category === 'not_found') {
+          this.state.reconcile(false);
+          this.onChange();
+          return;
+        }
         if (Date.now() > deadline) {
           this.state.status = 'unknown';
           this.state.version++;
