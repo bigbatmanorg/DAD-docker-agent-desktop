@@ -1,0 +1,88 @@
+# DAD — Docker Agent Desktop
+
+A Neutralinojs + TypeScript desktop app for Linux x64 and Windows x64 that puts a chat window
+around the official `docker-agent` binary. v0.1.0 (self-updating shell) is released. The work now
+is the path to v0.2.0.
+
+## Read before you change anything
+
+1. `docs/ROADMAP.md` — what to do next, in order, with the checks that define "done".
+2. `docs/ARCHITECTURE.md` — the design. It is decided; implement it, do not redesign it.
+3. `docs/DOCKER-AGENT-FACTS.md` — how docker-agent behaves, with what was verified and how.
+4. `docs/PORTING.md` — which files to copy from the old project and what to change in them.
+
+Find the first milestone in the roadmap's status table that is not released and work on that one.
+
+## Commands
+
+```bash
+npm install
+npm run setup        # once: downloads Neutralino binaries into bin/
+npm run typecheck
+npm test
+npm run build        # release assets in dist/release/
+npm run dev          # bundle and run the app
+```
+
+Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/ROADMAP.md`.
+
+## Rules
+
+1. **Both systems.** Every change must work on Linux and Windows. No POSIX-only shell commands,
+   no `/`-only path handling, no unix sockets, no `chmod` without a Windows branch. Use the path
+   helpers in `src/platform/paths.ts` once they exist.
+2. **One milestone at a time, in order.** Do not start work from a later milestone, and do not add
+   features that are not in the roadmap. Out-of-scope items are listed in architecture section 10.
+3. **Stop instead of improvising.** If a step cannot be done as written, or a fact in the docs
+   turns out to be wrong, stop and tell the user what you found, with the evidence. Do not pick a
+   different design on your own.
+4. **Evidence, not claims.** A check counts only when you ran it and saw the result. In every
+   report list what you ran, what passed, what failed, and what you could not check. You have no
+   Windows machine: say "not verified on Windows" for anything only CI or the user can confirm.
+5. **Never touch the user's real data.** Tests and trial runs set `DAD_HOME` to a folder under
+   `.work/` and `DAD_NO_UPDATE=1`. Never put scratch files in `.tmp/`: `neu build` packs that
+   folder into the released `resources.neu` and then deletes it. Do not read, write or delete `~/.dad`, `~/.cagent`,
+   `~/.config/cagent` or an installed copy of DAD.
+6. **No command lines built from data.** Never put user input, model output, file content or API
+   keys into a shell command string. Pass values on stdin, in environment variables, or in the
+   helper's JSON config. Paths derived from the install folder or `DAD_HOME` may be passed as
+   quoted arguments with the existing `q()` helper.
+7. **Secrets.** API keys go only into `DAD_HOME/.env` through `dad-bridge write-private`. Never log
+   them, never store them in settings, never print them in a report.
+8. **Model output is untrusted.** Render it as sanitized Markdown or plain text. Never
+   `dangerouslySetInnerHTML`, never `eval`, never loosen the Content-Security-Policy.
+9. **No automatic approval.** A tool call runs only after the user approved it, unless the user
+   switched auto-approve on for that chat.
+10. **The old project is read-only.** `/home/toor/projects/docker-agent-desktop/` is a reference.
+    Copy from it as `docs/PORTING.md` says; never edit it, never import from it.
+11. **docker-agent is pinned.** Use the version in `src/runtime.lock.json`. Check behaviour in the
+    source checkout named in `docs/DOCKER-AGENT-FACTS.md`, not from memory or web documentation.
+12. **Keep it small.** No new dependency unless the roadmap names it. No framework, abstraction
+    layer or configuration option that the current milestone does not need.
+13. **Only `src/platform/`, `src/main.tsx`, `src/updater.ts` and `src/log.ts` import
+    `@neutralinojs/lib`.** `src/client/` must run in plain Node.
+14. **Do not download tools or toolchains** (Go, Node versions, system packages) yourself. If one
+    is missing, ask the user to install it.
+
+## Working style
+
+- Commit after each roadmap step that leaves `npm run typecheck && npm test` green. One step per
+  commit, message in the imperative ("Add update plan function and tests").
+- Write the test with the code, not afterwards.
+- When you fix a bug, first write a test that fails because of it.
+- Keep documentation true: if you change behaviour described in `README.md` or `docs/`, update the
+  text in the same commit.
+
+## Releasing
+
+Releases reach every installed copy automatically, so they need the user's go-ahead.
+
+1. Finish the milestone: every "Done when" line true or explicitly reported as unverified.
+2. Report to the user and ask whether to release. Do not run the release command, push, tag or
+   open a pull request before the user says yes in the current session. (CI runs only on pull
+   requests, pushes to `master` and tags, so checking CI before a release also needs that yes.)
+3. `npm run release -- patch` (bumps the version, commits, tags, pushes; CI publishes).
+4. Wait for the workflow (`gh run watch`) and confirm that
+   `https://github.com/bigbatmanorg/DAD-docker-agent-desktop/releases/latest/download/update.json`
+   reports the new version.
+5. Update the status table in `docs/ROADMAP.md` and give the user the milestone's Windows checklist.

@@ -1,0 +1,163 @@
+# docker-agent facts DAD relies on
+
+Pinned version: **v1.168.1** (commit `6f93799a`). Source references are paths inside the upstream
+repository `docker/docker-agent` at that tag. On this machine a checkout is at
+`/home/toor/projects/docker-agent-desktop/.cache/upstream/src-v1.168.1` and a Linux binary at
+`/home/toor/projects/docker-agent-desktop/.cache/upstream/bin/docker-agent-linux-amd64`.
+
+Read the source before guessing. Do not use behaviour from the `main` branch or from documentation
+when it differs from this tag.
+
+Each fact is marked:
+
+- **[run]** observed on Linux on 2026-12-03 by running the pinned binary against a local mock model.
+- **[source]** read in the source, not run.
+- Nothing here was run on Windows.
+
+## Starting the server
+
+- `docker-agent serve api <agent-file-or-folder>` takes exactly one positional argument
+  (`cmd/root/api.go:48`). **[source]**
+- A folder contributes its top-level `.yaml`, `.yml`, `.hcl` files, not recursively. Each agent is
+  addressed by its file name without extension. **[run]**
+- The folder is read once at startup. Changing or adding a file needs a server restart
+  (`pkg/server/source_loader.go:29`). **[source]**
+- `--listen 127.0.0.1:0` picks a free port and prints `Listening on 127.0.0.1:<port>` on stdout. **[run]**
+- Other listen forms: `unix://<path>`, `npipe://<path>` (Windows only), `fd://<n>`
+  (`pkg/server/listen.go:27`). DAD does not use them. **[source]**
+- `--session-db` defaults to the relative path `session.db`, and relative paths resolve after the
+  `--working-dir` change of directory. Always pass absolute paths. **[source]**
+- `--config-dir`, `--data-dir`, `--cache-dir` move docker-agent's own state. Defaults are
+  `~/.config/cagent`, `~/.cagent`, and the system cache folder + `cagent` (the names are still
+  `cagent`). On Windows they are under `%USERPROFILE%`, not `%AppData%`
+  (`pkg/paths/paths.go`). **[source]**
+- SIGTERM stops the server cleanly in about half a second. **[run]**
+- Environment to set when starting it: `TELEMETRY_ENABLED=false`,
+  `DOCKER_AGENT_HIDE_TELEMETRY_BANNER=1`. Remove `DOCKER_AGENT_AUTO_UPDATE`: a truthy value makes
+  the binary replace itself (`cmd/root/root.go:237`). **[source]**
+
+## Security checks of the server
+
+- Every route and method rejects a request that has an `Origin` header whose host and port differ
+  from `Host`, or a `Sec-Fetch-Site` other than `same-origin`/`none`: HTTP 403
+  (`pkg/server/security.go:10`). **[run]** (403 with `Origin: http://127.0.0.1:5555`)
+- There is no CORS option on `serve api`. **[source]**
+- `--auth-token <t>` requires `Authorization: Bearer <t>` on everything except `/health` and
+  `/ready`: HTTP 401 without it. **[run]** The token can only be given as a flag.
+- JSON routes require `Content-Type: application/json` (415 otherwise). **[source]**
+
+## Working directory, prompt files, skills
+
+- A session's folder is the `working_dir` field of `POST /api/sessions`. It must be absolute, must
+  exist, and must not contain `..` anywhere in the string
+  (`pkg/server/session_manager.go:822`). **[source]**
+- Tools and skills use the session's `working_dir`. **[source]**
+- `add_prompt_files` (for example `AGENTS.md`) and `add_environment_info` use the **server
+  process** folder, set with `--working-dir`, not the session's folder
+  (`pkg/runtime/runtime.go:855`). With `--working-dir <folder>` the folder's `AGENTS.md` reaches
+  the model. **[run]** This is why DAD runs one server per folder.
+- `add_prompt_files` loads the closest file walking up from that folder, plus `~/<name>` if present
+  (`pkg/promptfiles/lookup.go:45`). **[source]**
+- With `skills: true` skills are discovered from `~/.codex/skills`, `~/.claude/skills`,
+  `~/.agents/skills`, `<folder>/.claude/skills`, and `.github/skills` and `.agents/skills` in the
+  folder and its parents (`pkg/skills/local.go:50`). **[source]**
+
+## Models and credentials
+
+- `model: auto` resolves, in order, to: `DOCKER_AGENT_DEFAULT_MODEL` (`provider/model`), the user
+  config's `default_model`, then the first catalog provider that has a credential in the
+  environment, then Docker Model Runner (`pkg/config/auto.go:145`, `cmd/root/flags.go:158`). **[source]**
+- `DOCKER_AGENT_DEFAULT_MODEL=endpoint/mock-model` with `model: auto` in the agent file, and a
+  provider named `endpoint` defined in `<config-dir>/config.yaml` under `providers:`, sends
+  requests to that endpoint with that model name. **[run]** `GITHUB_TOKEN` in the environment did
+  not change the choice.
+- Without a default model, `GITHUB_TOKEN`/`GH_TOKEN` counts as a GitHub Copilot credential and can
+  be picked ahead of other providers. **[source]**
+- Providers in `<config-dir>/config.yaml` are merged into every loaded agent file
+  (`pkg/userconfig/userconfig.go:449`). **[source]**
+- A provider entry with `token_key: NAME` whose variable is not set makes the model fail to start.
+  Leave `token_key` out for endpoints without a key. **[source, from the old project's notes]**
+- `--env-from-file <file>` loads `KEY=value` lines; the key reached the endpoint as
+  `Authorization: Bearer <value>`. **[run]** A missing or malformed file aborts startup. **[source]**
+- Credentials are read once at server start. A key added later needs a restart. **[source]**
+- Main key variables: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY` or `GEMINI_API_KEY`,
+  `MISTRAL_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `DEEPSEEK_API_KEY`, `XAI_API_KEY`.
+  Ollama and Docker Model Runner need none. **[source]**
+- There is no route that tests a key. A wrong key shows up as an `error` event on the first turn. **[source]**
+- `GET /api/sessions/:id/models` lists selectable models, but only after that session has run
+  once (404 before). **[run]** (list returned after a run)
+
+## Routes DAD uses
+
+| Method and path | Purpose |
+|---|---|
+| `GET /health` | liveness, no token needed |
+| `GET /api/agents` | `[{name, description, multi}]` **[run]** |
+| `GET /api/sessions` | all sessions with `id`, `title`, `working_dir`, `num_messages` **[run]**; `created_at` per the SDK types |
+| `POST /api/sessions` | create; body `{ "working_dir": "<abs>" }` **[run]** |
+| `GET /api/sessions/:id` | session with its stored messages |
+| `DELETE /api/sessions/:id?wait=true&timeout=10s` | delete (also stops a running turn) |
+| `GET /api/sessions/:id/status` | `{ streaming: bool, ... }` **[run]** |
+| `PATCH /api/sessions/:id/title` | rename; body `{ "title": "..." }` |
+| `POST /api/sessions/:id/agent/:agent` | run a turn; body `{ "messages": [{ "role": "user", "content": "..." }] }`; the response is the event stream **[run]** |
+| `POST /api/sessions/:id/resume` | answer an approval; body `{ "confirmation": "approve" \| "approve-tool" \| "reject", "reason"?, "tool_name"? }` |
+| `POST /api/sessions/:id/elicitation` | answer a question from the agent; body `{ "action": "accept" \| "decline" \| "cancel", "content", "elicitation_id" }` |
+| `POST /api/sessions/:id/tools/toggle` | switch auto-approve for the session on or off |
+
+- A second run request while a turn is streaming returns **409**. **[run]**
+- Other errors before the stream starts: 404 unknown agent, 502 agent source unavailable. **[source]**
+- A session keeps the agent of its first run; a different `:agent` later is ignored
+  (`pkg/server/session_manager.go:1218`). **[source]**
+- `GET /api/sessions` loads every message of every session to count them, so it gets slow with a
+  large history. DAD keeps one database per folder to keep it small. **[source]**
+- A session that has run keeps its tools and MCP processes alive until it is deleted or the server
+  exits. **[source]**
+
+## Event stream
+
+The run response is `text/event-stream` with lines `data: <json>` separated by blank lines; no
+`event:` or `id:` lines. Each JSON object has a `type`. **[run]**
+
+Order observed for a plain text reply **[run]**:
+`hook_started`, `hook_finished`, `team_info`, `mcp_init_started`, `mcp_init_finished`,
+`toolset_info`, `user_message`, `stream_started`, `agent_info`, `agent_choice` (several),
+`session_title`, `message_added`, `token_usage`, `stream_stopped`.
+
+| Need | Event | Fields |
+|---|---|---|
+| Text | `agent_choice` | `content` is a delta to append **[run]** |
+| Reasoning | `agent_choice_reasoning` | `content` delta; `agent_choice_reasoning_reset` discards it |
+| Tool call being written | `partial_tool_call` | `tool_call.function.arguments` deltas to concatenate |
+| Tool call final | `tool_call` | |
+| Tool call withdrawn | `tool_calls_retracted` | `tool_call_ids` |
+| Tool output | `tool_call_output` (streaming), `tool_call_response` (final: `tool_call_id`, `response`) | |
+| Approval needed | `tool_call_confirmation` | `tool_call`, `tool_definition`, `metadata` |
+| Question to the user | `elicitation_request`, `elicitation_closed` | |
+| Iteration limit | `max_iterations_reached` | answered through `/resume` |
+| Error | `error` | `error`, `code` |
+| Usage | `token_usage` | `usage.{input_tokens, output_tokens, context_length, context_limit, cost}` **[run]** |
+| Title | `session_title` | `title` **[run]** |
+| End | `stream_stopped` | `reason`, `finish_reason`; then the response body ends **[run]** |
+
+- Sub-agents of a team emit their own `stream_started`/`stream_stopped` with their own
+  `session_id`; the old project's reducer already handles this. **[source]**
+- `token_usage.usage` is a running total for the session, not a per-message amount. **[source]**
+- Title generation is a second model request per new chat. **[run]**
+- Cancel: close the HTTP connection of the run request. Afterwards `status.streaming` is `false`. **[run]**
+- Unknown event types must be ignored, never treated as an error.
+
+## Agent files
+
+- The built-in files in `docs/reference/agents/` load and run on this version. **[run]**
+  `assistant` offers the filesystem tools, `shell`, the todo tools and `fetch`; `team` reports the
+  agents `root`, `coder`, `reviewer`, `researcher` and offers `transfer_task` to `root`.
+- Toolset type names used: `filesystem`, `shell`, `todo`, `fetch`. **[run]**
+- `sub_agents: [name, ...]` on an agent makes it a team lead. **[run]**
+
+## Windows
+
+- Release assets include `docker-agent-windows-amd64.exe` (raw binary, about 140 MB). There is no
+  checksum file among the assets; the digest comes from the GitHub release API. **[source]**
+- The shell tool uses `pwsh.exe`, then `powershell.exe`, then `cmd.exe`
+  (`pkg/shellpath/shellpath.go:51`). Agent instructions must not assume bash. **[source]**
+- The child process tree of the shell tool is killed through a Job Object. **[source]**

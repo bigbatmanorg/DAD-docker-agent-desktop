@@ -1,0 +1,347 @@
+# DAD architecture (target for v0.2)
+
+This is the design the roadmap implements. It is decided; do not redesign it while implementing.
+If something here turns out to be impossible, stop and tell the user what you found.
+
+Facts about docker-agent that this design relies on are in `docs/DOCKER-AGENT-FACTS.md`.
+
+## 1. What DAD is
+
+A small desktop window around the official `docker-agent` binary. docker-agent does all agent work
+(models, tools, sessions, skills). DAD starts it, talks to its HTTP API, and shows a chat.
+
+v0.2 scope: open a folder, choose a provider, chat with an agent in that folder, approve tool calls,
+come back to old chats. Nothing else.
+
+Supported systems: Linux x64 and Windows x64. Every feature must work on both.
+
+## 2. Process model
+
+One window = one folder = one docker-agent process.
+
+```
+dad (Neutralino host + webview)        one per window
+  └─ dad-bridge (Go helper)            started by the window, dies with it
+       └─ docker-agent serve api       started by the helper, dies with it
+```
+
+- `dad <folder>` opens a window on that folder. A second `dad <other>` is a second, independent set.
+- The helper exists because the webview cannot call docker-agent directly: docker-agent answers 403
+  to any request that carries an `Origin` header and has no CORS option.
+- docker-agent is started with `--working-dir <folder>`, so `AGENTS.md` and environment information
+  come from the open folder.
+
+## 3. The helper: `dad-bridge`
+
+Source in `bridge/` (Go, standard library plus `golang.org/x/sys` for Windows Job Objects and
+process checks, one `main` package). Built for `linux/amd64` and
+`windows/amd64`. All output on stdout is one JSON object per line, ASCII only (escape non-ASCII as
+`\uXXXX`): Neutralino corrupts multi-byte characters that are split across output chunks.
+
+### 3.1 `dad-bridge serve`
+
+Reads exactly one line of JSON from stdin, then keeps stdin open as a lifeline.
+
+Config line:
+
+```json
+{
+  "runtime": "/abs/path/docker-agent",
+  "agentsDir": "/abs/path/staged/agents",
+  "workingDir": "/abs/path/folder",
+  "sessionDb": "/abs/path/sessions.db",
+  "configDir": "/abs/path/engine/config",
+  "dataDir": "/abs/path/engine/data",
+  "cacheDir": "/abs/path/engine/cache",
+  "envFile": "/abs/path/.env, or an empty string when that file does not exist",
+  "env": { "DOCKER_AGENT_DEFAULT_MODEL": "anthropic/claude-sonnet-5-5" },
+  "allowedOrigin": "http://127.0.0.1:41234",
+  "logFile": "/abs/path/runtime.log",
+  "hostPid": 12345
+}
+```
+
+What it does, in order:
+
+1. Generates two random 32-byte hex tokens: `runtimeToken` and `bridgeToken`.
+2. Starts docker-agent:
+   `<runtime> serve api <agentsDir> --listen 127.0.0.1:0 --auth-token <runtimeToken> --working-dir <workingDir> --session-db <sessionDb> --config-dir <configDir> --data-dir <dataDir> --cache-dir <cacheDir>`
+   plus `--env-from-file <envFile>` when `envFile` is not empty.
+   - Environment: the helper's own environment, plus `env` from the config, plus
+     `TELEMETRY_ENABLED=false` and `DOCKER_AGENT_HIDE_TELEMETRY_BANNER=1`, minus
+     `DOCKER_AGENT_AUTO_UPDATE`.
+   - docker-agent's stdout and stderr are appended to `logFile` (truncate it first if it is larger
+     than 5 MB).
+3. Waits (30 s limit) for the stdout line `Listening on <host:port>` and then for `GET /health`
+   to return 200.
+4. Opens its own listener on `127.0.0.1:0` and prints
+   `{"event":"ready","port":<bridge port>,"token":"<bridgeToken>","pid":<helper pid>,"runtimePid":<docker-agent pid>}`.
+5. Proxies until told to stop (rules below).
+6. Stops when: stdin reaches end of file, or `hostPid` no longer exists (check every 2 s), or it
+   receives SIGINT, SIGTERM or SIGHUP (all three handled the same way; Neutralino's `exit` request
+   sends SIGINT to the process group on Linux), or docker-agent exits. On stop it kills the whole docker-agent
+   process tree (Windows: Job Object with kill-on-close; Linux: own process group, SIGTERM, then
+   SIGKILL after 5 s) and exits. Before exiting because docker-agent died it prints
+   `{"event":"runtime-exit","code":<n>}`. On any startup failure it prints
+   `{"event":"error","message":"..."}` and exits with code 1.
+
+There is no automatic restart. The app shows the stopped state and offers a Restart button, which
+starts a new helper.
+
+Proxy rules:
+
+| Case | Behaviour |
+|---|---|
+| `OPTIONS` request with `Origin` equal to `allowedOrigin` | 204 with `Access-Control-Allow-Origin: <allowedOrigin>`, `Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS`, `Access-Control-Allow-Headers: authorization, content-type, accept, idempotency-key`, `Access-Control-Max-Age: 600`. No token needed. |
+| `Origin` present and different from `allowedOrigin` | 403 |
+| Missing or wrong `Authorization: Bearer <bridgeToken>` | 401 |
+| Anything else | Forward to docker-agent. Remove `Origin`, `Referer`, `Cookie` and every `Sec-Fetch-*` header. Replace `Authorization` with `Bearer <runtimeToken>`. Add `Access-Control-Allow-Origin: <allowedOrigin>` and `Vary: Origin` to the response. Flush every write immediately (`FlushInterval: -1`). When the client disconnects, cancel the upstream request. |
+
+Cancelling a turn is done by aborting the `fetch`; docker-agent has no cancel route.
+
+### 3.2 `dad-bridge fetch`
+
+`dad-bridge fetch --url <https url> --sha256 <hex> --out <abs path> [--mode 755]`
+
+Downloads to `<out>.part` (https only, follows https redirects), prints
+`{"event":"progress","received":<bytes>,"total":<bytes or 0>}` at most 5 times per second, checks
+the SHA-256, sets the mode (ignored on Windows), renames to `<out>`, prints `{"event":"done"}`.
+On failure removes the `.part` file, prints `{"event":"error","message":"..."}`, exits 1.
+Used for the 140–162 MB docker-agent binary, which is too large to hash inside the webview.
+
+### 3.3 `dad-bridge write-private`
+
+`dad-bridge write-private --out <abs path>` writes stdin to the file with mode 0600 (atomic:
+temp file + rename). Used for the API-key file so no secret passes through a shell command line.
+
+### 3.4 `dad-bridge version`
+
+Prints `{"version":"<same as package.json>"}`. The version is set at build time with
+`-ldflags "-X main.version=<version>"`.
+
+### 3.5 How the app starts the helper
+
+- Subscribe to the `spawnedProcess` event before spawning and buffer events until the process id
+  is known: output and exit events can arrive before `spawnProcess` returns. Collect stderr too.
+- `Neutralino.os.spawnProcess('<quoted abs path to dad-bridge> serve')`, then send the config line
+  with `updateSpawnedProcess(id, 'stdIn', line + '\n')`. Do not send `stdInEnd` until shutdown.
+- Quote the path with one helper in `src/platform/shell.ts`: single quotes on Linux (refuse a path
+  containing `'`), double quotes on Windows (refuse a path containing `"`).
+- On Windows Neutralino runs `cmd.exe /c "<command>"`, so the command must be the quoted path plus
+  the constant word `serve`. Never put user-controlled text in a command line.
+- Shutdown: `updateSpawnedProcess(id, 'stdInEnd')`, wait up to 8 s for the exit event, then
+  `updateSpawnedProcess(id, 'exit')`.
+- Set `exitProcessOnClose` to `false` in `neutralino.config.json` and handle `windowClose`:
+  stop the helper, then `app.exit()`.
+
+## 4. Directories
+
+`DAD_HOME` is `$DAD_HOME` if set (tests use this), otherwise `~/.dad` (`%USERPROFILE%\.dad`).
+
+```
+DAD_HOME/
+  settings.json               app settings (section 7)
+  .env                        API keys, KEY=value lines, mode 0600
+  agents/*.yaml|*.yml         the user's global agents
+  bin/dad-bridge-<sha12>[.exe]     helper binaries, one file per build, never overwritten
+  runtime/<tag>/docker-agent[.exe] pinned docker-agent binaries
+  engine/config/config.yaml   written by DAD on every runtime start (section 7)
+  engine/data/  engine/cache/ docker-agent's own state, isolated from any CLI install
+  projects/<key>/
+    sessions.db               this folder's chat history
+    chats.json                which agent each chat uses: { "<session id>": "<agent name>" }
+    agents/                   staged agent files the runtime is started on (rebuilt each start)
+    runtime.log               docker-agent output for this folder
+
+<folder>/.dad/agents/*.yaml|*.yml   project agents (the user creates these)
+```
+
+`<key>` = `<name>-<hash>`: `name` is the folder's base name lower-cased with every character
+outside `[a-z0-9._-]` replaced by `-` (max 40 characters); `hash` is the first 12 hex characters of
+the SHA-256 of the canonical folder string (defined below; lower-cased first on Windows).
+
+The app log stays where 0.1.0 writes it: `dad.log` in the install folder (the project root under
+`neu run`).
+
+The folder a window works on is kept as one canonical string, produced by a single function in
+`src/platform/paths.ts`: absolute, native separators (`\` on Windows, where Neutralino returns
+`/`), no trailing separator. That string is used for `workingDir`, for `working_dir` in API
+calls, and as the input of `<key>`.
+
+DAD does not create `.dad` inside a project by itself. Skills (`.agents/skills`, `.claude/skills`,
+`~/.agents/skills`) and `AGENTS.md` are discovered by docker-agent; DAD adds no convention for them.
+
+## 5. Agents
+
+Three layers, later ones win when the file name (without extension) is the same:
+
+1. Built-in: `resources/agents/*.yaml`, shipped in the app. `assistant` (default agent) and `team`
+   (default team). Reference copies validated against docker-agent v1.168.1 are in
+   `docs/reference/agents/`.
+2. Global: `DAD_HOME/agents/`.
+3. Project: `<folder>/.dad/agents/`.
+
+On every runtime start the app deletes `projects/<key>/agents/`, recreates it, and copies the
+winning file of each name into it (built-ins are read with `fetch('/agents/<name>.yaml')`).
+The app remembers which layer each name came from and shows it as a small label.
+
+- Only `.yaml` and `.yml` are staged in v0.2.
+- docker-agent reads the folder once at startup, so "Reload agents" = restart the helper.
+- An agent file must be self-contained in v0.2: paths written inside it resolve against the staged
+  copy, not the original location.
+- The agent a chat uses is fixed when the chat's first message is sent (docker-agent ignores a
+  different agent afterwards), so the agent is chosen when a chat is created.
+- docker-agent does not store which agent a chat used, and DAD restarts it often. DAD therefore
+  records the agent name per chat in `projects/<key>/chats.json`. For a chat with no entry, or
+  whose agent no longer exists, the user picks the agent before the next message is sent; never
+  fall back to the default silently.
+
+## 6. Runtime and helper binaries
+
+Both are provisioned by the app into `DAD_HOME`, not by the installers.
+
+- `resources/bridge.lock.json` (written by the build, not committed, read by the app at run time
+  with `fetch('/bridge.lock.json')`): for each platform the asset name, SHA-256, size and URL
+  (`https://github.com/<repo>/releases/download/v<version>/<asset>`) of the helper built for this
+  app version. It is fetched, not imported, so type checking and unit tests do not need Go.
+- `src/runtime.lock.json` (committed, imported): the pinned docker-agent tag with name, URL,
+  SHA-256 and size per platform. Current pin, v1.168.1:
+
+  | Platform | Asset | SHA-256 | Bytes |
+  |---|---|---|---|
+  | linux x64 | `docker-agent-linux-amd64` | `f5a9034ea619a93c6b29acaee981e7c37098a877241fbb439e660a92f4f65f1c` | 162372904 |
+  | windows x64 | `docker-agent-windows-amd64.exe` | `3b8d1be12d5fdd746271baa068c2df6227e857a0c76b1d63f3db08be3d547475` | 140083752 |
+
+  URL pattern: `https://github.com/docker/docker-agent/releases/download/<tag>/<asset>`.
+
+Startup order (each step finishes before the next):
+
+1. Update check (existing updater, with the fixes in roadmap milestone 1).
+2. Folder known? If no folder argument was given, show the folder chooser and wait.
+3. Helper present? Look for `bin/dad-bridge-<first 12 hex of expected sha>[.exe]`. If missing:
+   download with `curl` (as the updater does) to a temporary name, verify the SHA-256 in the
+   webview, `chmod 755` on Linux, rename into place. `DAD_BRIDGE=<path>` skips this and uses that
+   file. `DAD_BRIDGE_BASE_URL=<url>` replaces the release URL prefix (tests use a `file://` URL
+   of `dist/bridge/`).
+4. Runtime present? Look for `runtime/<tag>/docker-agent[.exe]`. If missing: run
+   `dad-bridge fetch` and show a progress bar. `DAD_RUNTIME=<path>` skips this (development, tests).
+5. Provider chosen? If `settings.json` has no provider, show the setup screen and wait.
+6. Stage agents, write `engine/config/config.yaml`, start the helper, wait for `ready`.
+
+Changing the runtime version = changing `src/runtime.lock.json` in a new app release. There is no
+in-app runtime switching, channel selection or rollback in v0.2.
+
+## 7. Settings and providers
+
+`DAD_HOME/settings.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "provider": null,
+  "defaultAgent": "assistant",
+  "recentFolders": [],
+  "theme": "system"
+}
+```
+
+`provider` is one of:
+
+- `{ "kind": "catalog", "name": "anthropic", "model": "claude-sonnet-5-5", "keyVar": "ANTHROPIC_API_KEY" }`
+- `{ "kind": "custom", "baseUrl": "http://localhost:11434/v1", "model": "qwen3", "hasKey": false }`
+- `{ "kind": "environment" }` — no explicit model; docker-agent picks from keys already in the
+  environment. Label it "advanced" in the UI: with `GITHUB_TOKEN` set it picks GitHub Copilot.
+
+What the app derives from it on every runtime start:
+
+| Provider kind | `env.DOCKER_AGENT_DEFAULT_MODEL` | `engine/config/config.yaml` | `.env` line |
+|---|---|---|---|
+| catalog | `<name>/<model>` | `version: v1` only | `<keyVar>=<key>` |
+| custom | `endpoint/<model>` | `version: v1` plus the block below | `DAD_ENDPOINT_KEY=<key>` when a key was given |
+| environment | not set | `version: v1` only | none |
+
+```yaml
+version: v1
+providers:
+  endpoint:
+    api_type: openai_chatcompletions
+    base_url: "<baseUrl without trailing slash>"   # write the value with JSON.stringify
+    token_key: DAD_ENDPOINT_KEY     # only when a key was given; otherwise leave this line out
+```
+
+- `keyVar` is the first entry of that provider's `envVars` in the catalog. Providers without one
+  (Ollama, Docker Model Runner) get no key field.
+- The key may be left empty when the variable is already set in the environment; say so in the
+  form ("DAD will use <VAR> from your environment").
+- All built-in agents say `model: auto`, so changing the provider never rewrites agent files.
+- Keys are read by docker-agent once at startup: after any provider or key change, restart the helper.
+- The key is typed into a password field, written with `dad-bridge write-private`, and never
+  stored in `settings.json`, logged, or shown again.
+- The provider catalog (names, key variables, default models) is ported from the old project's
+  `packages/agent-client/src/starter/providers.generated.ts`.
+
+## 8. Frontend
+
+- React 19, zustand for state, Tailwind 4 for styles. Bundle with esbuild (already used) with
+  `--jsx=automatic`; build CSS with `@tailwindcss/cli` into `resources/styles.css`.
+- Markdown: `react-markdown` + `remark-gfm` + `rehype-sanitize`, code highlighting with
+  `highlight.js`. Never use `dangerouslySetInnerHTML` for model or tool output.
+- Links in model output are not opened in v0.2. Clicking one copies the address to the clipboard
+  and shows "Link copied". (Neutralino's `os.open` builds a shell command from the address.)
+- Long timelines are virtualised with `@tanstack/react-virtual`, as in the old project.
+- Do not add Monaco, Mermaid, React Flow, a command palette or resizable panels in v0.2:
+  `resources.neu` is downloaded on every update and must stay small.
+
+Source layout:
+
+```
+src/
+  main.tsx              startup sequence (section 6), mounts the UI
+  updater.ts, log.ts    existing self-updater and log (unchanged location)
+  platform/             everything that touches Neutralino: paths, fs, spawn, env, dialogs
+  provision/            helper and runtime download + verification
+  runtime/              staging agents, engine config, starting/stopping the helper
+  client/               ported API client, SSE parser, event reducer, turn controller
+  sdk/                  ported docker-agent TypeScript types (generated upstream, do not edit)
+  stores/               zustand stores: settings, runtime, conversations
+  ui/                   React components
+resources/agents/       built-in agent files
+bridge/                 Go helper
+test/                   unit tests (run in Node)
+test/integration/       tests against the real docker-agent binary and a mock model
+```
+
+Only `src/platform/`, `src/main.tsx`, `src/updater.ts` and `src/log.ts` may import
+`@neutralinojs/lib`. Everything in `src/client/` must run in plain Node so it can be tested
+without a window.
+
+Scratch files (test homes, downloaded runtime, screenshots) go under `.work/`, never `.tmp/`:
+`neu build` uses `.tmp/` as its staging folder, packs everything in it into `resources.neu`, and
+then deletes it.
+
+Screens in v0.2:
+
+1. Startup progress (update check, downloads) with clear error text and a Retry button.
+2. Provider setup (first run, and from a settings button later).
+3. Folder chooser when no folder was given: an "Open folder…" button (native dialog) from
+   milestone 3, plus the recent-folders list from milestone 4.
+4. Chat: left column with this folder's chats and a "New chat" button with an agent picker;
+   main column with the message timeline, tool cards, approval prompts, and the composer with
+   Send and Stop.
+
+## 9. Security rules
+
+- `resources/index.html` carries a Content-Security-Policy meta tag:
+  `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; object-src 'none'; base-uri 'none'; form-action 'none'`
+- Model and tool output is rendered as sanitized Markdown or plain text only.
+- No command line is ever built from user, model or file content. Values travel on stdin, in
+  environment variables, or in the JSON config for the helper.
+- Tool calls are never approved automatically unless the user turned that on for the chat.
+- Both tokens exist only in memory. docker-agent's token is visible in the process list to other
+  processes of the same user; this is accepted (they can already read `DAD_HOME/.env`).
+
+## 10. Not in v0.2
+
+Agent editor, model catalog screen, MCP manager, skills manager, file browser, Git panel, plans,
+evaluations, agent sharing, protocol servers, diagnostics screen, remote runtimes, in-app runtime
+version switching, attachments, steering and follow-up queues, session forking, macOS, ARM.
