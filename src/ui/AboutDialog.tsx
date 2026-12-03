@@ -14,7 +14,11 @@ import { useToasts } from '../stores/toasts.ts';
 import { Button } from './kit/button.tsx';
 import { Dialog, DialogContent, DialogTitle } from './kit/dialog.tsx';
 
-const appLogPath = () => join(window.NL_PATH.replace(/\//g, window.NL_OS === 'Windows' ? '\\' : '/'), 'dad.log');
+/** dad.log in the install folder; NL_PATH is relative ('.') under `neu run`. */
+const appLogPath = () => {
+  const dir = /^([a-zA-Z]:[\\/]|\/)/.test(window.NL_PATH) ? window.NL_PATH : window.NL_PATH === '.' ? window.NL_CWD : join(window.NL_CWD, window.NL_PATH);
+  return join(dir.replace(/\//g, window.NL_OS === 'Windows' ? '\\' : '/').replace(/[\\/]+$/, ''), 'dad.log');
+};
 
 async function collect(): Promise<AboutInfo> {
   const c = useAgents.getState().control;
