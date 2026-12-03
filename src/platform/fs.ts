@@ -1,6 +1,7 @@
 // File helpers over Neutralino's filesystem API.
 import { filesystem } from '@neutralinojs/lib';
 import { dirname, join } from './paths.ts';
+import { retrying } from './retry.ts';
 
 export async function exists(path: string): Promise<boolean> {
   try {
@@ -40,7 +41,7 @@ export async function writeText(path: string, text: string): Promise<void> {
   const tmp = `${path}.tmp-${Math.random().toString(36).slice(2, 10)}`;
   await filesystem.writeFile(tmp, text);
   try {
-    await filesystem.move(tmp, path);
+    await retrying(() => filesystem.move(tmp, path));
   } catch (e) {
     await filesystem.remove(tmp).catch(() => {});
     throw e;

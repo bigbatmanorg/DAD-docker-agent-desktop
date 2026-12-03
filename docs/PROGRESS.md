@@ -92,6 +92,19 @@ followed by one report per released milestone.
 - Change: the conversation view is keyed by the chat id (remounted per chat). Checked in the
   Linux GUI: two new chats in a row, both messages sent. Released as 0.1.8.
 
+### 2026-12-03 — Regression on 0.1.8: windows started together on one folder raced on shared files
+
+- Evidence: in the Windows regression (three windows on one folder started at once) one window
+  failed with `Cannot perform move: …\agents\assistant.yaml.tmp-… -> …\assistant.yaml`: two
+  windows rebuilt `projects/<key>/agents` at the same time, one deleting it while the other wrote.
+  After fixing that, 2 of 15 windows failed on `settings.json` (both recording the recent folder;
+  on Windows a rename over a file another process has open fails).
+- Change: staging builds `agents.new-<random>` and swaps it into place, retrying if it loses the
+  race (`swapIntoPlace`, tested with a fake that recreates the target); `writeText` retries the
+  final rename (`retrying`, tested); a failed recent-folder update is logged and no longer stops
+  start-up. Windows check: 5 rounds × 3 windows started at once on one folder: 15/15 reached
+  `agents:`, no failures, one `agents` folder left. Released as 0.1.9.
+
 ## Milestone reports
 
 ### Milestone 1 — Fix the shell (0.1.1), released 2026-12-03

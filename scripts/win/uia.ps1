@@ -74,7 +74,8 @@ function Test-Text($w, [string]$text, [int]$sec = 30) {
 function Invoke-Like($w, [string]$prefix, [int]$sec = 10) {
   for ($i = 0; $i -lt $sec * 4; $i++) {
     foreach ($e in $w.FindAll($TS::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
-      if ($e.Current.Name.StartsWith($prefix)) {
+      $n = $e.Current.Name
+      if ($n -and $n.StartsWith($prefix)) {
         $pat = $null
         if ($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pat)) { $pat.Invoke(); return "invoked: $($e.Current.Name)" }
       }

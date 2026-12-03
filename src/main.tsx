@@ -114,9 +114,14 @@ async function startRuntime(folder: string): Promise<void> {
   try {
     ui().set({ phase: 'provision', step: 'Checking the helper…', progress: null, error: null, folder });
     const home = useSettings.getState().home!;
-    const settings = await useSettings.getState().update({
-      recentFolders: addRecentFolder(useSettings.getState().settings.recentFolders, folder),
-    });
+    // Recording the folder is not essential: another window may be writing settings.json.
+    const settings = await useSettings
+      .getState()
+      .update({ recentFolders: addRecentFolder(useSettings.getState().settings.recentFolders, folder) })
+      .catch(async (e) => {
+        await log(`settings: could not record the recent folder: ${errText(e)}`);
+        return useSettings.getState().settings;
+      });
     const bridge = await resolveBridge(home, (step) => ui().set({ step }));
     ui().set({ step: 'Checking docker-agent…' });
     const runtime = await resolveRuntime(home, bridge, (received, total) =>
