@@ -5,8 +5,8 @@ around the official `docker-agent` binary. v0.1.0 (self-updating shell), v0.2.0,
 are released (2026-12-03; final report in `docs/PROGRESS.md`). v0.4.0 runs several folders in one
 window (architecture section 2). The current roadmap, `docs/ROADMAP.md`, runs from 0.4.1 to
 v0.5.0: model management (endpoint model lists, several providers, a model per agent), then one
-shared memory for the built-in agents. Milestone 2
-needs the user's approval of its design change first. Finished plans are in `docs/ROADMAP-0.2.md`,
+shared memory for the built-in agents. The user
+approved milestone 2's design change on 2026-12-03. Finished plans are in `docs/ROADMAP-0.2.md`,
 `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 
 ## Read before you change anything
@@ -92,7 +92,12 @@ Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/R
 The user decided on 2026-12-03 that the agent works without check-ins, first until v0.2.0,
 then until v0.3.0, and again (same day) for the roadmap from 0.3.1 to v0.4.0: pushing to
 `master`, opening pull requests in this repository and cutting the 0.2.x, 0.3.x and 0.4.0
-releases are approved in advance. This covers this repository only. It does not cover anything
+releases are approved in advance. On 2026-12-03 the user also approved, for the roadmap from
+0.4.1 to v0.5.0, pushing to `master` and cutting the 0.4.1, 0.4.2, 0.4.3 and 0.5.0 releases
+without asking, under the same rules (no release with a failing or skipped check; confirm that
+installed copies on Linux and Windows update themselves), and the design change of milestone 2
+(`provider` becomes `providers` plus `defaultModel`, one `config.yaml` block per custom
+provider). This covers this repository only. It does not cover anything
 else that leaves the machine (other repositories, issues elsewhere, messages, paid services).
 
 Releases reach every installed copy automatically, so the bar is the checks, not a question:

@@ -21,15 +21,16 @@ with a key and the refs the chat already used, never the models of a custom endp
 before the chat's first run (`pkg/runtime/modelcatalog/catalog.go`). So for a custom endpoint the
 user has to type model names. There is one provider in `settings.json`.
 
-**Design change, to be approved by the user before milestone 2 starts:** `settings.json`
+**Design change, approved by the user on 2026-12-03:** `settings.json`
 `provider` (one) becomes `providers` (a list) plus `defaultModel`, and `config.yaml` gets one
 block per custom provider instead of the fixed `endpoint` block (architecture section 7).
 Everything else stays: one runtime per folder, keys only in `DAD_HOME/.env` through
 `dad-bridge write-private`, agent files say `model: auto` and are never rewritten for a model
 choice. Milestone 1 does not change the design beyond one new helper sub-command.
 
-**Releases:** the advance approval in `CLAUDE.md` ("Releasing") ends at v0.4.0. Ask the user
-before the first release of this roadmap whether it extends to 0.4.x and 0.5.0.
+**Releases:** approved in advance by the user on 2026-12-03 for 0.4.1, 0.4.2, 0.4.3 and 0.5.0
+(`CLAUDE.md` "Releasing"): no release with a failing or skipped check, then confirm that
+installed copies on Linux and Windows update themselves.
 
 | Milestone | Version | Status |
 |---|---|---|
@@ -107,8 +108,8 @@ Windows.
 Goal: the user adds several providers (catalog providers and custom endpoints), picks a default
 model among all of them, and switches a chat between providers from the model menu.
 
-Design (update architecture sections 4 and 7 in the first commit of this milestone, after the
-user approved the design change above):
+Design (update architecture sections 4 and 7 in the first commit of this milestone; the user
+approved the design change on 2026-12-03):
 
 - `settings.json`:
   ```json
