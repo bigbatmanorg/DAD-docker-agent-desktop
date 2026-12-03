@@ -8,7 +8,14 @@ import { useConversations } from '../../stores/conversations.ts';
 import { Badge, Kbd } from '../kit/badge.tsx';
 import { Button } from '../kit/button.tsx';
 import { Input } from '../kit/input.tsx';
+import { RowErrorBoundary } from '../ErrorBoundary.tsx';
 import { ToolArgs } from './TimelineItems.tsx';
+
+/** The approval panel that keyboard shortcuts act on: the one holding the focus, else the first. */
+function shortcutTarget(): Element | null {
+  const panels = [...document.querySelectorAll('[data-approval-panel]')];
+  return panels.find((p) => p.contains(document.activeElement)) ?? panels[0] ?? null;
+}
 
 export function ApprovalPanel({ sessionId, approval }: { sessionId: string; approval: PendingApproval }) {
   const approve = useConversations((s) => s.approve);
@@ -21,13 +28,21 @@ export function ApprovalPanel({ sessionId, approval }: { sessionId: string; appr
     await approve(sessionId, c, { ...opts, sessionId: approval.sessionId });
     setBusy(false);
   };
+  // The key handler is registered once; it reads the latest values through refs.
+  const latest = useRef({ busy, act });
+  latest.current = { busy, act };
+  // Focus once when the panel appears (review U1), unless another approval panel has it.
   useEffect(() => {
-    ref.current?.focus();
+    const other = shortcutTarget();
+    if (!other || other === ref.current || !other.contains(document.activeElement)) ref.current?.focus();
+  }, []);
+  // Alt+Y / Alt+N act on one panel only (review U13): one key press never answers two approvals.
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!e.altKey || busy) return;
+      if (!e.altKey || latest.current.busy || shortcutTarget() !== ref.current) return;
       if (e.key.toLowerCase() === 'y') {
         e.preventDefault();
-        void act('approve');
+        void latest.current.act('approve');
       } else if (e.key.toLowerCase() === 'n') {
         e.preventDefault();
         setRejecting(true);
@@ -35,13 +50,13 @@ export function ApprovalPanel({ sessionId, approval }: { sessionId: string; appr
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, []);
   // When the panel goes away (answered), typing continues in the message box.
   useEffect(() => () => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement | null)?.focus(), []);
   const ann = approval.definition?.annotations;
   const safety = approval.metadata?.safety_label;
   return (
-    <div ref={ref} tabIndex={-1} role="alertdialog" aria-label={`Approve tool call ${approval.toolName}`} className="mx-3 mb-2 max-h-[50vh] shrink-0 overflow-auto rounded-lg border-2 border-warning bg-card p-3 shadow-sm outline-none">
+    <div ref={ref} data-approval-panel="" tabIndex={-1} role="alertdialog" aria-label={`Approve tool call ${approval.toolName}`} className="mx-3 mb-2 max-h-[50vh] shrink-0 overflow-auto rounded-lg border-2 border-warning bg-card p-3 shadow-sm outline-none">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <ShieldAlert className="size-4 text-warning" />
         <span className="text-[13px] font-semibold">
@@ -55,7 +70,9 @@ export function ApprovalPanel({ sessionId, approval }: { sessionId: string; appr
       </div>
       {approval.definition?.description ? <div className="mb-2 text-xs text-muted-foreground">{approval.definition.description}</div> : null}
       <div className="mb-3 max-h-64 overflow-auto">
-        <ToolArgs item={{ name: approval.toolName, args: approval.args, argsText: approval.argsText, argsValid: approval.args !== undefined }} />
+        <RowErrorBoundary>
+          <ToolArgs item={{ name: approval.toolName, args: approval.args, argsText: approval.argsText, argsValid: approval.args !== undefined }} />
+        </RowErrorBoundary>
       </div>
       {rejecting ? (
         <form

@@ -1,5 +1,6 @@
 // Ported from apps/desktop/src/features/conversations/TimelineItems.tsx (old project, MIT).
 // Attachments, generated media, fork and edit actions removed (not in v0.2).
+import { RowErrorBoundary } from '../ErrorBoundary.tsx';
 import { AlertTriangle, Bot, Brain, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleSlash, CircleX, Copy, GitBranch, HelpCircle, Info, Link2Off, ShieldQuestion, Terminal, User, Wrench } from 'lucide-react';
 import { shownAttachments } from '../../client/attachments.ts';
 import { AttachmentChips } from './AttachmentChips.tsx';
@@ -144,9 +145,20 @@ const statusView: Record<ItemOf<'tool'>['status'], { label: string; variant: 'de
   blocked: { label: 'blocked by hook', variant: 'destructive', icon: <CircleAlert className="size-3" /> },
 };
 
+/** A value from tool arguments shown as text: strings as they are, anything else as JSON. */
+function asText(v: unknown): string {
+  if (typeof v === 'string') return v;
+  if (v === undefined || v === null) return '';
+  try {
+    return JSON.stringify(v);
+  } catch {
+    return String(v);
+  }
+}
+
 export function ToolArgs({ item }: { item: Pick<ItemOf<'tool'>, 'name' | 'args' | 'argsText' | 'argsValid'> }) {
   if (!item.argsValid) return item.argsText ? <Bounded text={item.argsText} /> : <div className="text-xs text-muted-foreground">No arguments yet.</div>;
-  const a = (item.args ?? {}) as Record<string, unknown>;
+  const a = (item.args && typeof item.args === 'object' ? item.args : {}) as Record<string, unknown>;
   if (item.name === 'shell' && typeof a.cmd === 'string') {
     return (
       <div className="flex flex-col gap-1">
@@ -164,12 +176,15 @@ export function ToolArgs({ item }: { item: Pick<ItemOf<'tool'>, 'name' | 'args' 
     );
   }
   if (item.name === 'edit_file' && typeof a.path === 'string' && Array.isArray(a.edits)) {
+    // Model output: any element may be of any type (review U4).
+    const edits = (a.edits as unknown[]).filter((ed): ed is Record<string, unknown> => !!ed && typeof ed === 'object' && !Array.isArray(ed));
     return (
       <div className="flex flex-col gap-1">
         <div className="font-mono text-xs">{a.path}</div>
-        {(a.edits as { oldText?: string; newText?: string; old_text?: string; new_text?: string }[]).map((ed, i) => (
-          <DiffView key={i} oldText={ed.oldText ?? ed.old_text ?? ''} newText={ed.newText ?? ed.new_text ?? ''} />
+        {edits.map((ed, i) => (
+          <DiffView key={i} oldText={asText(ed.oldText ?? ed.old_text)} newText={asText(ed.newText ?? ed.new_text)} />
         ))}
+        {edits.length !== a.edits.length ? <div className="text-[11px] text-muted-foreground">{a.edits.length - edits.length} malformed edit(s) not shown.</div> : null}
       </div>
     );
   }
@@ -177,8 +192,8 @@ export function ToolArgs({ item }: { item: Pick<ItemOf<'tool'>, 'name' | 'args' 
 }
 
 export function DiffView({ oldText, newText }: { oldText: string; newText: string }) {
-  const o = oldText.split('\n');
-  const n = newText.split('\n');
+  const o = asText(oldText).split('\n');
+  const n = asText(newText).split('\n');
   return (
     <pre className="overflow-x-auto rounded-md border bg-code p-2 font-mono text-xs">
       {o.map((l, i) => (
@@ -334,7 +349,16 @@ function GapItem({ item }: { item: ItemOf<'gap'> }) {
   );
 }
 
-export const TimelineRow = memo(function TimelineRow({ item, sessionId, groups }: { item: TimelineItem; sessionId: string; groups?: Map<string, TimelineItem[]> }) {
+/** One timeline row; a rendering error stays inside the row (review U4). */
+export const TimelineRow = memo(function TimelineRow(props: { item: TimelineItem; sessionId: string; groups?: Map<string, TimelineItem[]> }) {
+  return (
+    <RowErrorBoundary>
+      <TimelineRowInner {...props} />
+    </RowErrorBoundary>
+  );
+});
+
+function TimelineRowInner({ item, sessionId, groups }: { item: TimelineItem; sessionId: string; groups?: Map<string, TimelineItem[]> }) {
   switch (item.kind) {
     case 'user':
       return <UserItem item={item} chatId={sessionId} />;
@@ -355,4 +379,4 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId, groups }
     case 'gap':
       return <GapItem item={item} />;
   }
-});
+}
