@@ -1,8 +1,8 @@
 # DAD — Docker Agent Desktop
 
 A Neutralinojs + TypeScript desktop app for Linux x64 and Windows x64 that puts a chat window
-around the official `docker-agent` binary. v0.1.0 (self-updating shell) is released. The work now
-is the path to v0.2.0.
+around the official `docker-agent` binary. v0.1.0 (self-updating shell) is released. v0.2.0 is released. The work now
+is the path to v0.3.0.
 
 ## Read before you change anything
 
@@ -25,7 +25,7 @@ npm run build        # release assets in dist/release/
 npm run dev          # bundle and run the app
 ```
 
-Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/ROADMAP.md`.
+Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/ROADMAP-0.2.md`.
 
 ## Rules
 
@@ -82,9 +82,9 @@ Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/R
 
 ## Releasing
 
-The user decided on 2026-12-03 that the agent works without check-ins until v0.2.0 is published:
-pushing to `master`, opening pull requests in this repository and cutting the 0.1.x and 0.2.0
-releases are approved in advance. This covers this repository only. It does not cover anything
+The user decided on 2026-12-03 that the agent works without check-ins, first until v0.2.0 and
+then again until v0.3.0 is published: pushing to `master`, opening pull requests in this
+repository and cutting the 0.2.x and 0.3.0 releases are approved in advance. This covers this repository only. It does not cover anything
 else that leaves the machine (other repositories, issues elsewhere, messages, paid services).
 
 Releases reach every installed copy automatically, so the bar is the checks, not a question:

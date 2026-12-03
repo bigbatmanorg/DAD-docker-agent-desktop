@@ -144,7 +144,7 @@ npm run mock-model   # deterministic OpenAI-compatible mock model on port 18765
 - `node scripts/fetch-runtime.mjs` downloads the pinned docker-agent into `.work/runtime/` and
   prints its path (for `DAD_RUNTIME`).
 - `DAD_HOME`, `DAD_BRIDGE`, `DAD_RUNTIME`, `DAD_BRIDGE_BASE_URL`, `DAD_NO_UPDATE` and
-  `DAD_EXIT_AFTER_MS` are used by tests and checks; `docs/ROADMAP.md` shows the GUI check commands.
+  `DAD_EXIT_AFTER_MS` are used by tests and checks; `docs/ROADMAP-0.2.md` shows the GUI check commands.
 - Code: `src/` (TypeScript + React, bundled by esbuild), `bridge/` (Go helper), `test/` (vitest),
   `test/integration/` (against the real docker-agent and the mock model).
 - Scratch files go under `.work/`. Never put anything in `.tmp/`: `neu build` packs that folder
