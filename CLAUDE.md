@@ -1,8 +1,9 @@
 # DAD — Docker Agent Desktop
 
 A Neutralinojs + TypeScript desktop app for Linux x64 and Windows x64 that puts a chat window
-around the official `docker-agent` binary. v0.1.0 (self-updating shell) is released. v0.2.0 is released. The work now
-is the path to v0.3.0.
+around the official `docker-agent` binary. v0.1.0 (self-updating shell), v0.2.0 and v0.3.0 are released
+(2026-12-03; final report in `docs/PROGRESS.md`). No later roadmap is planned yet; candidates are
+listed under "After 0.3" in `docs/ROADMAP.md`.
 
 ## Read before you change anything
 
