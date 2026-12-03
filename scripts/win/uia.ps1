@@ -41,11 +41,23 @@ function Find-WithPattern($w, $prop, [string]$value, $pattern, [int]$sec = 10) {
   throw "no element $value with $($pattern.ProgrammaticName)"
 }
 
-# Buttons support Invoke; tabs (role=tab) support SelectionItem instead.
-function Invoke-Named($w, [string]$name) {
-  try { (Find-WithPattern $w $UIA::NameProperty $name ([System.Windows.Automation.InvokePattern]::Pattern) 2).Invoke() }
-  catch { (Find-WithPattern $w $UIA::NameProperty $name ([System.Windows.Automation.SelectionItemPattern]::Pattern) 2).Select() }
-  "invoked: $name"
+# Buttons support Invoke; tabs (role=tab) support SelectionItem; buttons with aria-expanded support
+# ExpandCollapse instead.
+function Invoke-Named($w, [string]$name, [int]$sec = 10) {
+  $cond = New-Object System.Windows.Automation.PropertyCondition($UIA::NameProperty, $name)
+  for ($i = 0; $i -lt $sec * 4; $i++) {
+    foreach ($e in $w.FindAll($TS::Descendants, $cond)) {
+      $pat = $null
+      if ($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pat)) { $pat.Invoke(); return "invoked: $name" }
+      if ($e.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pat)) { $pat.Select(); return "selected: $name" }
+      if ($e.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pat)) {
+        if ($pat.Current.ExpandCollapseState -eq 'Collapsed') { $pat.Expand() } else { $pat.Collapse() }
+        return "toggled: $name"
+      }
+    }
+    Start-Sleep -Milliseconds 250
+  }
+  throw "no element $name to invoke"
 }
 
 function Set-Field($w, [string]$id, [string]$value) {
@@ -55,4 +67,26 @@ function Set-Field($w, [string]$id, [string]$value) {
 
 function Test-Text($w, [string]$text, [int]$sec = 30) {
   try { $null = Find-Named $w $text $sec; return $true } catch { return $false }
+}
+
+# The first element whose name starts with $prefix and supports Invoke (menu items, buttons with a
+# keyboard hint in their name, ...).
+function Invoke-Like($w, [string]$prefix, [int]$sec = 10) {
+  for ($i = 0; $i -lt $sec * 4; $i++) {
+    foreach ($e in $w.FindAll($TS::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+      if ($e.Current.Name.StartsWith($prefix)) {
+        $pat = $null
+        if ($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pat)) { $pat.Invoke(); return "invoked: $($e.Current.Name)" }
+      }
+    }
+    Start-Sleep -Milliseconds 250
+  }
+  throw "no invokable element starting with: $prefix"
+}
+
+# Sets the value of the first element with that name that supports Value (for example a textarea
+# labelled with aria-label).
+function Set-Named($w, [string]$name, [string]$value) {
+  (Find-WithPattern $w $UIA::NameProperty $name ([System.Windows.Automation.ValuePattern]::Pattern)).SetValue($value)
+  "set: $name"
 }

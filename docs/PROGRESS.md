@@ -73,6 +73,17 @@ followed by one report per released milestone.
 - Also found: `GET /api/sessions/:id/status` answers 404 for a session that never ran on the
   current server; the turn controller treats that as "not streaming" (docs/DOCKER-AGENT-FACTS.md).
 
+### 2026-12-03 — Chat layout on Windows at 150 % scaling; "New chat" not reachable by UI Automation
+
+- Evidence: Windows screenshot with an approval pending: in the 900×600 window (about 600×400
+  CSS pixels at 150 % scaling) the approval panel pushed the composer and the Stop button out of
+  view. UI Automation could not open the "New chat" agent menu: the Radix dropdown trigger only
+  exposes Expand/Collapse and opens on pointer-down or keys, not on the accessibility click.
+- Change: the approval panel is capped at half the window height and scrolls; the default window
+  is 1100×760; "New chat" is a plain toggle button that shows the agent list inline. The mock
+  model takes the last `[[marker]]` of the last user message, because docker-agent merges
+  consecutive user messages after a cancelled turn.
+
 ## Milestone reports
 
 ### Milestone 1 — Fix the shell (0.1.1), released 2026-12-03

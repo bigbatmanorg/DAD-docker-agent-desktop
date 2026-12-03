@@ -7,7 +7,6 @@ import { useRuntime, type AgentInfo } from '../../stores/runtime.ts';
 import { useSettings } from '../../stores/settings.ts';
 import { Badge } from '../kit/badge.tsx';
 import { Button } from '../kit/button.tsx';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '../kit/menu.tsx';
 
 /** Default agent first, then the rest by name. */
 export function orderedAgents(agents: AgentInfo[], defaultAgent: string): AgentInfo[] {
@@ -31,22 +30,30 @@ export function NewChatButton() {
   const agents = useRuntime((s) => s.agents);
   const defaultAgent = useSettings((s) => s.settings.defaultAgent);
   const create = useConversations((s) => s.createSession);
+  const [open, setOpen] = useState(false);
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button className="w-full" disabled={!agents.length}>
-          <Plus /> New chat
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-80">
-        <DropdownMenuLabel>Choose the agent for the new chat</DropdownMenuLabel>
-        {orderedAgents(agents, defaultAgent).map((a) => (
-          <DropdownMenuItem key={a.name} onSelect={() => void create(a.name)}>
-            <AgentRow a={a} isDefault={a.name === defaultAgent} />
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <div className="flex flex-col gap-1">
+      <Button className="w-full" disabled={!agents.length} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <Plus /> New chat
+      </Button>
+      {open ? (
+        <div role="group" aria-label="Choose the agent for the new chat" className="flex flex-col gap-0.5 rounded-md border bg-popover p-1">
+          <div className="px-2 py-1 text-[11px] font-medium text-muted-foreground">Choose the agent for the new chat</div>
+          {orderedAgents(agents, defaultAgent).map((a) => (
+            <button
+              key={a.name}
+              className="rounded-sm px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent"
+              onClick={() => {
+                setOpen(false);
+                void create(a.name);
+              }}
+            >
+              <AgentRow a={a} isDefault={a.name === defaultAgent} />
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

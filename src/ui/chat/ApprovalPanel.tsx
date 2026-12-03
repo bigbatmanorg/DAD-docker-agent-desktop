@@ -39,7 +39,7 @@ export function ApprovalPanel({ sessionId, approval }: { sessionId: string; appr
   const ann = approval.definition?.annotations;
   const safety = approval.metadata?.safety_label;
   return (
-    <div ref={ref} tabIndex={-1} role="alertdialog" aria-label={`Approve tool call ${approval.toolName}`} className="mx-3 mb-2 rounded-lg border-2 border-warning bg-card p-3 shadow-sm outline-none">
+    <div ref={ref} tabIndex={-1} role="alertdialog" aria-label={`Approve tool call ${approval.toolName}`} className="mx-3 mb-2 max-h-[50vh] shrink-0 overflow-auto rounded-lg border-2 border-warning bg-card p-3 shadow-sm outline-none">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <ShieldAlert className="size-4 text-warning" />
         <span className="text-[13px] font-semibold">
