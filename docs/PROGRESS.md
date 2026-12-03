@@ -1099,3 +1099,5 @@ approval.
   history, the mock saw the model, the attachment, the steer and the queue).
 - Checks: typecheck, `npm test`, `go vet`/`go test`, `npm run build`, integration suite on both CI
   systems. Not verified: window layout on Windows.
+- Release: `update.json` reports 0.3.4; the sandbox-installed copy on Linux and the installed copy
+  on the lab machine updated from 0.3.3 to 0.3.4 and reached `agents:`.
