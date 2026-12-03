@@ -230,7 +230,7 @@ const ToolItem = memo(function ToolItem({ item }: { item: ItemOf<'tool'> }) {
             <div className="mb-1 text-[11px] font-medium text-muted-foreground">Arguments</div>
             <ToolArgs item={item} />
           </div>
-          {item.blockedMessage ? <div className="text-xs text-destructive">Blocked: {item.blockedMessage}</div> : null}
+          {item.blockedMessage ? <div className="text-xs text-destructive">{item.status === 'blocked' ? 'Blocked: ' : ''}{item.blockedMessage}</div> : null}
           {item.output ? (
             <div>
               <div className="mb-1 text-[11px] font-medium text-muted-foreground">Live output{item.outputTruncated ? ' (oldest output dropped)' : ''}</div>
