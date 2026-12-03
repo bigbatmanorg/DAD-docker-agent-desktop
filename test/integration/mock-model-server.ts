@@ -1,0 +1,191 @@
+// Ported from packages/test-fixtures/src/mock-model-server.ts (old project, MIT).
+// DEV/CI ONLY. A deterministic OpenAI-compatible /v1/chat/completions server
+// used as the model backend for real docker-agent integration tests (spec 06
+// §3: "local mock model endpoint implementing verified provider contract").
+// docker-agent talks to it through a `providers:` entry with `base_url`
+// (api_type openai_chatcompletions). It is never shipped in the desktop app.
+//
+// Scenario selection: the LAST user message is matched against `[[scenario]]`
+// markers; tool results after a scripted tool call continue the same script.
+
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+export interface MockToolCall {
+  name: string;
+  args: Record<string, unknown>;
+}
+
+export type MockStep =
+  | { kind: 'text'; chunks: string[]; delayMs?: number; reasoning?: string[] }
+  | { kind: 'tools'; calls: MockToolCall[]; preText?: string };
+
+export interface MockScenario {
+  /** Steps keyed by number of tool-result rounds already seen in this turn (0 = first response). */
+  steps: MockStep[];
+}
+
+export const DEFAULT_SCENARIOS: Record<string, MockScenario> = {
+  // Incremental streaming with multibyte content.
+  hello: { steps: [{ kind: 'text', reasoning: ['Thinking ', 'about ', 'it.'], chunks: ['Hello', ', ', 'naïve ', 'wörld ', '🚀', '!'], delayMs: 40 }] },
+  // A write_file call that needs approval, then a final answer.
+  write: {
+    steps: [
+      { kind: 'tools', calls: [{ name: 'write_file', args: { path: 'approved.txt', content: 'written after approval' } }] },
+      { kind: 'text', chunks: ['File ', 'written.'] },
+    ],
+  },
+  // The user_prompt tool triggers an elicitation request.
+  ask: {
+    steps: [
+      { kind: 'tools', calls: [{ name: 'user_prompt', args: { message: 'What is your favourite colour?', title: 'Colour', schema: { type: 'object', properties: { colour: { type: 'string', enum: ['red', 'green', 'blue'] } }, required: ['colour'] } } }] },
+      { kind: 'text', chunks: ['Thanks ', 'for answering.'] },
+    ],
+  },
+  // A slow stream (cancellation target): 200 chunks, 100 ms apart.
+  slow: { steps: [{ kind: 'text', chunks: Array.from({ length: 200 }, (_, i) => `tick${i} `), delayMs: 100 }] },
+  // Shell command needing approval; the command works in sh, cmd and PowerShell.
+  shell: {
+    steps: [
+      { kind: 'tools', calls: [{ name: 'shell', args: { cmd: 'echo shell-ran > shell-marker.txt' } }] },
+      { kind: 'text', chunks: ['Shell ', 'done.'] },
+    ],
+  },
+  // Delegation to a sub-agent named "helper".
+  delegate: {
+    steps: [
+      { kind: 'tools', calls: [{ name: 'transfer_task', args: { agent: 'helper', task: '[[hello]] say hello', expected_output: 'a greeting' } }] },
+      { kind: 'text', chunks: ['Delegation ', 'complete.'] },
+    ],
+  },
+  // Long stream: 1000 small deltas at 10 ms.
+  flood: { steps: [{ kind: 'text', chunks: Array.from({ length: 1000 }, (_, i) => `w${i} `), delayMs: 10 }] },
+  // Markup that must not execute: rendered as text or removed by the sanitizer.
+  xss: {
+    steps: [{ kind: 'text', chunks: ['Before <script>window.__dadXss = 1</script> ', 'and <img src=x onerror="window.__dadXss = 2"> ', '[link](javascript:window.__dadXss=3) after.'] }],
+  },
+};
+
+interface ChatMessage {
+  role: string;
+  content?: unknown;
+  tool_calls?: unknown[];
+}
+
+export interface MockModelServer {
+  url: string;
+  port: number;
+  requests: { path: string; body: unknown }[];
+  close(): Promise<void>;
+}
+
+function lastUserText(messages: ChatMessage[]): string {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role === 'user') return typeof m.content === 'string' ? m.content : JSON.stringify(m.content);
+  }
+  return '';
+}
+
+/** Number of tool-result messages after the last user message. */
+function toolRounds(messages: ChatMessage[]): number {
+  let rounds = 0;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role === 'user') break;
+    if (m.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length) rounds++;
+  }
+  return rounds;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function startMockModelServer(opts: { scenarios?: Record<string, MockScenario>; port?: number } = {}): Promise<MockModelServer> {
+  const scenarios = { ...DEFAULT_SCENARIOS, ...(opts.scenarios ?? {}) };
+  const requests: { path: string; body: unknown }[] = [];
+  let callSeq = 0;
+  const server = http.createServer((req, res) => {
+    let raw = '';
+    req.setEncoding('utf8');
+    req.on('data', (d) => (raw += d));
+    req.on('end', () => {
+      void (async () => {
+        const url = req.url ?? '';
+        let body: { model?: string; messages?: ChatMessage[]; stream?: boolean } = {};
+        try {
+          body = raw ? JSON.parse(raw) : {};
+        } catch {
+          res.writeHead(400).end('bad json');
+          return;
+        }
+        requests.push({ path: url, body });
+        if (req.method === 'GET' && url.endsWith('/models')) {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ object: 'list', data: [{ id: 'mock-model', object: 'model', owned_by: 'dad-tests' }] }));
+          return;
+        }
+        if (!url.endsWith('/chat/completions')) {
+          res.writeHead(404).end('not found');
+          return;
+        }
+        const messages = body.messages ?? [];
+        const text = lastUserText(messages);
+        const name = /\[\[(\w+)\]\]/.exec(text)?.[1];
+        // The runtime's title generator (pkg/sessiontitle) sends the user text too; answer it with plain text.
+        const isTitle = messages.some((m) => m.role === 'system' && typeof m.content === 'string' && /generates concise, descriptive titles/.test(m.content));
+        const scenario: MockScenario = isTitle
+          ? { steps: [{ kind: 'text', chunks: [`Mock title ${name ?? ''}`.trim()] }] }
+          : name && scenarios[name] ? scenarios[name]! : { steps: [{ kind: 'text', chunks: ['OK'] }] };
+        const step = scenario.steps[Math.min(toolRounds(messages), scenario.steps.length - 1)]!;
+        const id = `chatcmpl-mock-${++callSeq}`;
+        const created = Math.floor(Date.now() / 1000);
+        const model = body.model ?? 'mock-model';
+        const frame = (delta: Record<string, unknown>, finish: string | null = null) =>
+          `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+        let closed = false;
+        res.on('close', () => (closed = true));
+        res.write(frame({ role: 'assistant', content: '' }));
+        let outTokens = 0;
+        if (step.kind === 'text') {
+          for (const r of step.reasoning ?? []) {
+            if (closed) return;
+            res.write(frame({ reasoning_content: r }));
+            if (step.delayMs) await sleep(step.delayMs);
+          }
+          for (const c of step.chunks) {
+            if (closed) return;
+            res.write(frame({ content: c }));
+            outTokens++;
+            if (step.delayMs) await sleep(step.delayMs);
+          }
+          res.write(frame({}, 'stop'));
+        } else {
+          if (step.preText) res.write(frame({ content: step.preText }));
+          step.calls.forEach((c, i) => {
+            const argText = JSON.stringify(c.args);
+            const callId = `call_mock${callSeq}x${i}`;
+            res.write(frame({ tool_calls: [{ index: i, id: callId, type: 'function', function: { name: c.name, arguments: '' } }] }));
+            // Split arguments to exercise partial_tool_call events.
+            const mid = Math.floor(argText.length / 2);
+            res.write(frame({ tool_calls: [{ index: i, function: { arguments: argText.slice(0, mid) } }] }));
+            res.write(frame({ tool_calls: [{ index: i, function: { arguments: argText.slice(mid) } }] }));
+            outTokens += 5;
+          });
+          res.write(frame({}, 'tool_calls'));
+        }
+        res.write(`data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [], usage: { prompt_tokens: 100 + messages.length, completion_tokens: outTokens, total_tokens: 100 + messages.length + outTokens } })}\n\n`);
+        res.write('data: [DONE]\n\n');
+        res.end();
+      })();
+    });
+  });
+  await new Promise<void>((r) => server.listen(opts.port ?? 0, '127.0.0.1', r));
+  const port = (server.address() as AddressInfo).port;
+  return {
+    url: `http://127.0.0.1:${port}/v1`,
+    port,
+    requests,
+    close: () => new Promise<void>((r) => { server.closeAllConnections(); server.close(() => r()); }),
+  };
+}
