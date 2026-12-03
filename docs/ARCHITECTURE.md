@@ -180,6 +180,17 @@ configuration (`git config --get-regexp ^filter\.`, which only reads) `-c filter
 `{"event":"error","message":"not a git repository"}` outside a repository. The chat header shows
 "N files changed" after each turn from these two outputs; there is no diff viewer.
 
+### 3.4c `dad-bridge list-models`
+
+Reads one JSON line `{"baseUrl": "<url>", "keyVar": "<name>" | null, "envFile": "<DAD_HOME/.env>" | ""}`
+and calls `GET <baseUrl>/models` (OpenAI-compatible). Prints
+`{"event":"models","ids":["…"]}` (sorted, without duplicates) or `{"event":"error","message":"…"}`.
+With `keyVar` the helper reads that one variable from `envFile` itself and sends it as
+`Authorization: Bearer`; the key never reaches the UI, stdout, a log or a command line. http and
+https are allowed (local endpoints are http); a redirect to another scheme, host or port is
+refused, so the key only goes to `baseUrl`. 10 s timeout, 1 MB response limit. The model menu
+uses it for custom endpoints (roadmap 0.5 milestone 1).
+
 ### 3.5 `dad-bridge check-agent`
 
 Reads one JSON line `{"runtime","file","configDir","dataDir","cacheDir"}` from stdin and runs
