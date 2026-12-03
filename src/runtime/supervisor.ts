@@ -16,13 +16,19 @@ export interface SupervisorOptions {
   projectDir: string;
   /** canonical folder string */
   folder: string;
+  /** The staged agents folder of this window (projects/<key>/agents-<host pid>). */
+  agentsDir: string;
   env: Record<string, string>;
   /** DAD_HOME/.env when it exists, else '' */
   envFile: string;
   onChange?: (s: Supervisor) => void;
+  /** How long stop() waits for the helper before killing it (tests shorten it). */
+  stopLimitMs?: number;
 }
 
 const STOP_LIMIT_MS = 8000;
+/** After a kill: how long stop() waits for the exit event (review B7). */
+const KILL_WAIT_MS = 3000;
 const READY_LIMIT_MS = 45_000; // helper waits 30 s for docker-agent; leave room for its own start
 
 export class Supervisor {
@@ -48,7 +54,7 @@ export class Supervisor {
     const { home, projectDir } = this.opts;
     return {
       runtime: this.opts.runtime,
-      agentsDir: join(projectDir, 'agents'),
+      agentsDir: this.opts.agentsDir,
       workingDir: this.opts.folder,
       sessionDb: join(projectDir, 'sessions.db'),
       configDir: join(home, 'engine', 'config'),
@@ -153,10 +159,13 @@ export class Supervisor {
     }
     this.set('stopping');
     await proc.closeStdin().catch(() => {});
-    const timeout = new Promise<'timeout'>((r) => setTimeout(() => r('timeout'), STOP_LIMIT_MS));
-    if ((await Promise.race([proc.exited, timeout])) === 'timeout') {
-      await log('bridge: did not stop within 8 s, killing it');
+    const limit = this.opts.stopLimitMs ?? STOP_LIMIT_MS;
+    const wait = (ms: number) => new Promise<'timeout'>((r) => setTimeout(() => r('timeout'), ms));
+    if ((await Promise.race([proc.exited, wait(limit)])) === 'timeout') {
+      await log(`bridge: did not stop within ${limit / 1000} s, killing it`);
       await proc.kill().catch(() => {});
+      // A new helper must not start while the old docker-agent still holds sessions.db (review B7).
+      if ((await Promise.race([proc.exited, wait(KILL_WAIT_MS)])) === 'timeout') await log('bridge: no exit event within 3 s after the kill');
     }
     this.proc = null;
     this.endpoint = null;

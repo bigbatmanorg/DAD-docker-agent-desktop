@@ -44,10 +44,12 @@ func ignoreBrokenPipe() {
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 }
 
-// procInfo is the parent pid and state of one process, read from /proc/<pid>/stat.
+// procInfo is the parent pid, state and start time (clock ticks after boot, field 22) of one
+// process, read from /proc/<pid>/stat.
 type procInfo struct {
 	ppid  int
 	state byte
+	start uint64
 }
 
 func readProc(pid int) (procInfo, bool) {
@@ -60,12 +62,16 @@ func readProc(pid int) (procInfo, bool) {
 	if i < 0 || i+4 >= len(s) {
 		return procInfo{}, false
 	}
-	f := strings.Fields(s[i+2:])
+	f := strings.Fields(s[i+2:]) // f[0] is field 3 (state)
 	if len(f) < 2 {
 		return procInfo{}, false
 	}
 	ppid, _ := strconv.Atoi(f[1])
-	return procInfo{ppid: ppid, state: f[0][0]}, true
+	var start uint64
+	if len(f) > 19 {
+		start, _ = strconv.ParseUint(f[19], 10, 64)
+	}
+	return procInfo{ppid: ppid, state: f[0][0], start: start}, true
 }
 
 // descendants returns every process below root (not root itself), found by following parent pids.
@@ -121,6 +127,13 @@ func reapOrphans(keep int) {
 func stopTree(p *runtimeProc) {
 	self := os.Getpid()
 	pids := descendants(self)
+	// Start times as collected: a pid that ends during the grace period may be reused (review B8).
+	starts := map[int]uint64{}
+	for _, pid := range pids {
+		if info, ok := readProc(pid); ok {
+			starts[pid] = info.start
+		}
+	}
 	_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGTERM)
 	for _, pid := range pids {
 		_ = syscall.Kill(pid, syscall.SIGTERM)
@@ -140,13 +153,17 @@ func stopTree(p *runtimeProc) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	// Processes started during the grace period are collected again.
-	seen := map[int]bool{}
-	for _, pid := range append(pids, descendants(self)...) {
-		if !seen[pid] {
-			seen[pid] = true
-			_ = syscall.Kill(pid, syscall.SIGKILL)
+	// Processes started during the grace period are collected again; they are still below the
+	// helper now, so their start time is read now.
+	for _, pid := range descendants(self) {
+		if _, ok := starts[pid]; !ok {
+			if info, ok := readProc(pid); ok {
+				starts[pid] = info.start
+			}
 		}
+	}
+	for pid, start := range starts {
+		killSame(pid, start, syscall.SIGKILL)
 	}
 	_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL)
 	select {
@@ -154,6 +171,15 @@ func stopTree(p *runtimeProc) {
 	case <-time.After(2 * time.Second):
 	}
 	reapOrphans(p.cmd.Process.Pid)
+}
+
+// killSame signals pid only if it is still the process that was collected (same start time).
+func killSame(pid int, start uint64, sig syscall.Signal) bool {
+	info, ok := readProc(pid)
+	if !ok || info.start != start {
+		return false
+	}
+	return syscall.Kill(pid, sig) == nil
 }
 
 func processAlive(pid int) bool {

@@ -1,7 +1,7 @@
 // Stages the agent files the runtime is started on (architecture section 5): built-in, then
 // DAD_HOME/agents, then <folder>/.dad/agents; a later layer wins for the same name.
 import { copyFile, isDirectory, list, mkdirp, move, remove, writeText } from '../platform/fs.ts';
-import { join } from '../platform/paths.ts';
+import { isWindows, join } from '../platform/paths.ts';
 import { agentNamesOf } from './agent-files.ts';
 
 /** Built-in agents shipped in resources/agents/. */
@@ -13,17 +13,48 @@ export interface LayerFile { file: string; path: string }
 
 const AGENT_FILE = /^(.+)\.(ya?ml)$/i;
 
-/** Pure merge of the three layers. `files` are file names in each layer folder. */
-export function mergeAgentLayers(layers: { source: AgentSource; files: LayerFile[] }[]): StagedAgent[] {
+/**
+ * Pure merge of the three layers. `files` are file names in each layer folder. On Windows
+ * `Assistant.yaml` and `assistant.yaml` are one file in the staged folder, so names are compared
+ * without case there (review B5); the later layer wins as for equal names.
+ */
+export function mergeAgentLayers(layers: { source: AgentSource; files: LayerFile[] }[], ignoreCase = isWindows()): StagedAgent[] {
   const byName = new Map<string, StagedAgent>();
   for (const layer of layers) {
     for (const f of layer.files) {
       const m = AGENT_FILE.exec(f.file);
       if (!m) continue;
-      byName.set(m[1]!, { name: m[1]!, source: layer.source, path: f.path });
+      byName.set(ignoreCase ? m[1]!.toLowerCase() : m[1]!, { name: m[1]!, source: layer.source, path: f.path });
     }
   }
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The staged agents folder of one window: `projects/<key>/agents-<host pid>` (review B6). */
+export const stagedAgentsDir = (projectDir: string, pid: number) => join(projectDir, `agents-${pid}`);
+
+/**
+ * Names in `projects/<key>/` to delete at start: staged folders (and unfinished staging copies) of
+ * windows that no longer run, and the shared `agents` folder and its copies from before 0.3.3.
+ */
+export function stagedFoldersToRemove(names: string[], ownPid: number, running: Set<number>): string[] {
+  return names.filter((n) => {
+    if (n === 'agents' || /^agents\.new-/.test(n)) return true;
+    const m = /^agents-(\d+)(\.new-.+)?$/.exec(n);
+    if (!m) return false;
+    const pid = Number(m[1]);
+    return pid !== ownPid && !running.has(pid);
+  });
+}
+
+/** Process ids from `tasklist /FO CSV /NH` output (second column). */
+export function parsePidList(csv: string): Set<number> {
+  const out = new Set<number>();
+  for (const line of csv.split(/\r?\n/)) {
+    const m = /^"[^"]*","(\d+)"/.exec(line);
+    if (m) out.add(Number(m[1]));
+  }
+  return out;
 }
 
 export interface SwapOps {
@@ -79,15 +110,21 @@ export async function stageAgents(stageDir: string, globalDir: string, projectDi
   ]);
   const staged = `${stageDir}.new-${Math.random().toString(36).slice(2, 10)}`;
   await mkdirp(staged);
-  for (const a of merged) {
-    const target = join(staged, `${a.name}.yaml`);
-    if (a.source === 'built-in') {
-      const r = await fetch(a.path);
-      if (!r.ok) throw new Error(`built-in agent ${a.name} is missing from this build (HTTP ${r.status})`);
-      await writeText(target, await r.text());
-    } else {
-      await copyFile(a.path, target);
+  try {
+    for (const a of merged) {
+      const target = join(staged, `${a.name}.yaml`);
+      if (a.source === 'built-in') {
+        const r = await fetch(a.path);
+        if (!r.ok) throw new Error(`built-in agent ${a.name} is missing from this build (HTTP ${r.status})`);
+        await writeText(target, await r.text());
+      } else {
+        await copyFile(a.path, target);
+      }
     }
+  } catch (e) {
+    // A failed staging run leaves no partial folder behind (review B10).
+    await remove(staged).catch(() => {});
+    throw e;
   }
   await swapIntoPlace(fsOps, staged, stageDir);
   return merged;

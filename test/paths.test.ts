@@ -93,3 +93,22 @@ describe('quotePath', () => {
     expect(quotePath("C:\\it's", true)).toBe("\"C:\\it's\"");
   });
 });
+
+describe('Linux treats only / as a separator (B9)', () => {
+  test('a backslash is part of a name', () => {
+    asLinux();
+    expect(canonicalFolder('/home/u/a\\b')).toBe('/home/u/a\\b');
+    expect(join('/home/u', 'a\\b', 'c')).toBe('/home/u/a\\b/c');
+    expect(basename('/home/u/a\\b')).toBe('a\\b');
+    expect(dirname('/home/u/a\\b')).toBe('/home/u');
+    expect(isAbsolute('\\x')).toBe(false);
+  });
+  test('the project key keeps a\\b and a/b apart', async () => {
+    asLinux();
+    expect(await projectKey('/home/u/a\\b')).not.toBe(await projectKey('/home/u/a/b'));
+  });
+  test('Windows still accepts both', () => {
+    asWindows();
+    expect(canonicalFolder('C:/Users/u\\proj/')).toBe('C:\\Users\\u\\proj');
+  });
+});

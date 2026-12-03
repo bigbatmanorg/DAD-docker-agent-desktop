@@ -1,6 +1,8 @@
 // Spawning the helper through Neutralino (architecture section 3.5).
 // Reference: packages/platform-neutralino/src/process.ts (old project, ProcessRouter).
-import { events, os } from '@neutralinojs/lib';
+import { events, filesystem, os } from '@neutralinojs/lib';
+import { parsePidList } from '../runtime/staging.ts';
+import { isWindows } from './paths.ts';
 import { quotePath } from './shell.ts';
 
 type ProcEvent = { id: number; action: 'stdOut' | 'stdErr' | 'exit'; data: string | number };
@@ -134,6 +136,23 @@ export async function runningCommandLines(): Promise<string[] | null> {
   try {
     const r = await os.execCommand('ps -eo args');
     return r.exitCode === 0 ? r.stdOut.split('\n') : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Ids of the running processes: /proc on Linux, `tasklist` on Windows (a fixed command, nothing
+ * spliced in). Null when they cannot be listed.
+ */
+export async function runningPids(): Promise<Set<number> | null> {
+  try {
+    if (isWindows()) {
+      const r = await os.execCommand('tasklist /FO CSV /NH');
+      return r.exitCode === 0 ? parsePidList(r.stdOut) : null;
+    }
+    const entries = await filesystem.readDirectory('/proc');
+    return new Set(entries.filter((e) => /^\d+$/.test(e.entry)).map((e) => Number(e.entry)));
   } catch {
     return null;
   }

@@ -1,5 +1,6 @@
-// Path helpers for both systems (architecture section 4). Pure string functions accept `/` and
-// `\`; output uses the native separator of the running system (`\` on Windows, where Neutralino
+// Path helpers for both systems (architecture section 4). On Windows the pure string functions
+// accept `/` and `\`; on Linux only `/` separates (a `\` is part of a name, review B9). Output
+// uses the native separator of the running system (`\` on Windows, where Neutralino
 // itself returns `/`).
 import { os } from '@neutralinojs/lib';
 
@@ -8,37 +9,40 @@ export function isWindows(): boolean {
 }
 
 const sep = () => (isWindows() ? '\\' : '/');
-const SPLIT = /[\\/]+/;
+const SPLIT_WIN = /[\\/]+/;
+const SPLIT_LINUX = /\/+/;
+const split = (p: string) => p.split(isWindows() ? SPLIT_WIN : SPLIT_LINUX);
 
 /** Splits an absolute path into its root (`/`, `C:\`, `\\server\`) and the rest. */
 function splitRoot(p: string): { root: string; rest: string } {
+  if (!isWindows()) return p.startsWith('/') ? { root: '/', rest: p.replace(/^\/+/, '') } : { root: '', rest: p };
   const drive = /^([a-zA-Z]):(?:[\\/]|$)/.exec(p);
   if (drive) return { root: `${drive[1]!.toUpperCase()}:${sep()}`, rest: p.slice(drive[0].length) };
-  if (/^[\\/]{2}[^\\/]/.test(p) && isWindows()) return { root: '\\\\', rest: p.slice(2) };
+  if (/^[\\/]{2}[^\\/]/.test(p)) return { root: '\\\\', rest: p.slice(2) };
   if (/^[\\/]/.test(p)) return { root: sep(), rest: p.replace(/^[\\/]+/, '') };
   return { root: '', rest: p };
 }
 
 export function isAbsolute(p: string): boolean {
-  return /^[a-zA-Z]:[\\/]/.test(p) || /^[\\/]/.test(p);
+  return isWindows() ? /^[a-zA-Z]:[\\/]/.test(p) || /^[\\/]/.test(p) : p.startsWith('/');
 }
 
 export function join(...parts: string[]): string {
   const nonEmpty = parts.filter((x) => x !== '');
   if (nonEmpty.length === 0) return '.';
   const { root, rest } = splitRoot(nonEmpty[0]!);
-  const segs = [rest, ...nonEmpty.slice(1)].flatMap((x) => x.split(SPLIT)).filter((x) => x !== '');
+  const segs = [rest, ...nonEmpty.slice(1)].flatMap((x) => split(x)).filter((x) => x !== '');
   return root + segs.join(sep());
 }
 
 export function basename(p: string): string {
-  const segs = splitRoot(p).rest.split(SPLIT).filter((x) => x !== '');
+  const segs = split(splitRoot(p).rest).filter((x) => x !== '');
   return segs[segs.length - 1] ?? '';
 }
 
 export function dirname(p: string): string {
   const { root, rest } = splitRoot(p);
-  const segs = rest.split(SPLIT).filter((x) => x !== '');
+  const segs = split(rest).filter((x) => x !== '');
   segs.pop();
   if (segs.length === 0) return root || '.';
   return root + segs.join(sep());
@@ -52,7 +56,7 @@ export function canonicalFolder(p: string): string {
   if (!isAbsolute(p)) throw new Error(`not an absolute path: ${p}`);
   const { root, rest } = splitRoot(p);
   const out: string[] = [];
-  for (const s of rest.split(SPLIT)) {
+  for (const s of split(rest)) {
     if (s === '' || s === '.') continue;
     if (s === '..') out.pop();
     else out.push(s);

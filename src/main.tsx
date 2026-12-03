@@ -4,13 +4,14 @@ import { createRoot } from 'react-dom/client';
 import { log, rotateLog } from './log.ts';
 import { onWindowClose, exitApp } from './platform/app.ts';
 import { pickFolder } from './platform/dialogs.ts';
-import { getEnv } from './platform/env.ts';
-import { isDirectory } from './platform/fs.ts';
-import { canonicalFolder, dadHome, join, projectKey } from './platform/paths.ts';
+import { isDirectory, list, remove } from './platform/fs.ts';
+import { canonicalFolder, dadHome, isAbsolute, join, projectKey } from './platform/paths.ts';
 import { errText, pruneOldHelpers, resolveBridge } from './provision/bridge.ts';
 import { resolveRuntime } from './provision/runtime.ts';
 import { writeEngineConfig } from './runtime/engine-config.ts';
-import { layerAgentNames, stageAgents } from './runtime/staging.ts';
+import { layerAgentNames, stageAgents, stagedAgentsDir, stagedFoldersToRemove } from './runtime/staging.ts';
+import { runningPids } from './platform/proc.ts';
+import { getEnv, hostPid } from './platform/env.ts';
 import { runtimeLogTail, stripAnsi } from './runtime/diagnostics.ts';
 import { savedKeyNames, saveKey } from './runtime/secrets.ts';
 import { Supervisor } from './runtime/supervisor.ts';
@@ -42,7 +43,7 @@ const ui = () => useStartup.getState();
 async function resolveTargetPath(): Promise<string | null> {
   const arg = window.NL_ARGS.slice(1).find((a) => !a.startsWith('--')) ?? ((await getEnv('DAD_OPEN_FOLDER')) || null);
   if (!arg) return null;
-  const isAbs = /^([a-zA-Z]:[\\/]|[\\/])/.test(arg);
+  const isAbs = isAbsolute(arg);
   const joined = isAbs ? arg : await filesystem.getJoinedPath(window.NL_CWD, arg);
   return filesystem.getNormalizedPath(joined);
 }
@@ -178,11 +179,17 @@ async function launch(opts: { tolerateAgentErrors?: boolean; keepScreen?: boolea
     projectDir = join(home, 'projects', await projectKey(folder));
     const folderAgents = join(folder, '.dad', 'agents');
     const useFolderAgents = await folderAgentsAllowed(projectDir, folderAgents);
-    const staged = await stageAgents(join(projectDir, 'agents'), join(home, 'agents'), useFolderAgents ? folderAgents : null);
+    if (!pruned.has(projectDir)) {
+      pruned.add(projectDir);
+      await pruneStagedFolders(projectDir);
+    }
+    const stageDir = stagedAgentsDir(projectDir, hostPid());
+    stagedDirs.add(stageDir);
+    const staged = await stageAgents(stageDir, join(home, 'agents'), useFolderAgents ? folderAgents : null);
     const { env, envFile } = await writeEngineConfig(home, useSettings.getState().settings.provider);
     await supervisor?.stop();
     supervisor = new Supervisor({
-      bridge, runtime, home, projectDir, folder, env, envFile,
+      bridge, runtime, home, projectDir, folder, env, envFile, agentsDir: stageDir,
       onChange: (sv) => useRuntime.getState().setState(sv.state, sv.error),
     });
     await supervisor.start();
@@ -217,6 +224,26 @@ async function launch(opts: { tolerateAgentErrors?: boolean; keepScreen?: boolea
     return errText(e);
   } finally {
     busy = false;
+  }
+}
+
+/** projects/<key> folders already cleaned up in this window, and the staged folders it made. */
+const pruned = new Set<string>();
+const stagedDirs = new Set<string>();
+
+/** Removes staged agent folders of windows that no longer run (review B6, B10). */
+async function pruneStagedFolders(projectDir: string): Promise<void> {
+  try {
+    const names = (await list(projectDir)).map((e) => e.name);
+    if (!names.some((n) => n === 'agents' || n.startsWith('agents.') || n.startsWith('agents-'))) return;
+    const running = await runningPids();
+    if (!running) return;
+    for (const n of stagedFoldersToRemove(names, hostPid(), running)) {
+      await remove(join(projectDir, n)).catch(() => {});
+      await log(`agents: removed the staged folder ${n} of a window that is gone`);
+    }
+  } catch (e) {
+    await log(`agents: cleanup failed ${errText(e)}`);
   }
 }
 
@@ -443,6 +470,7 @@ async function closeWindow(force = false): Promise<void> {
   } catch (e) {
     await log(`shutdown: stopping the helper failed: ${errText(e)}`);
   }
+  for (const d of stagedDirs) await remove(d).catch(() => {});
   await applyOnClose();
   await log('shutdown: clean');
   await exitApp();

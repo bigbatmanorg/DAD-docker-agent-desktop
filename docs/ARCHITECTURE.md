@@ -94,7 +94,8 @@ What it does, in order:
    Windows: Job Object with kill-on-close. Linux: the helper is a child subreaper (so orphaned
    background jobs are re-parented to it); it collects every descendant by walking `/proc`
    (parent pid chain), sends SIGTERM to all of them and docker-agent's group, waits up to 5 s,
-   then sends SIGKILL to every collected pid still there. Exited orphans are reaped every 10 s. Before exiting because docker-agent died it prints
+   then sends SIGKILL to every collected pid still there whose start time (`/proc/<pid>/stat` field
+   22, read when it was collected) is unchanged, so a reused pid is never hit. Exited orphans are reaped every 10 s. Before exiting because docker-agent died it prints
    `{"event":"runtime-exit","code":<n>}`. On any startup failure it prints
    `{"event":"error","message":"..."}` and exits with code 1.
 
@@ -219,7 +220,10 @@ DAD_HOME/
     chats.json                agent and model of each chat:
                               { "<session id>": { "agent": "<name>", "model": "<provider/name>" | null } }
                               (v0.2 wrote "<session id>": "<agent name>"; still read)
-    agents/                   staged agent files the runtime is started on (rebuilt each start)
+    agents-<host pid>/        staged agent files one window's runtime is started on (rebuilt each
+                              start, removed when the window closes; folders of windows that no
+                              longer run, and the shared `agents/` of 0.3.2 and older, are removed
+                              at start)
     runtime.log               docker-agent output for this folder
     project.json              this folder's settings (both optional): { "defaultAgent": "<name>",
                               "projectAgents": "allow" | "deny" } (section 5)
@@ -269,8 +273,12 @@ Three layers, later ones win when the file name (without extension) is the same:
    The Agents screen shows the choice and can change it (restart). Creating or customizing an
    agent for this folder on the Agents screen sets `"allow"`.
 
-On every runtime start the app deletes `projects/<key>/agents/`, recreates it, and copies the
-winning file of each name into it (built-ins are read with `fetch('/agents/<name>.yaml')`).
+On every runtime start the app builds `projects/<key>/agents-<host pid>.new-<random>/` with the
+winning file of each name (built-ins are read with `fetch('/agents/<name>.yaml')`) and swaps it
+into place as `agents-<host pid>/`; each window has its own folder, so two windows on one folder
+never change the files the other's runtime reads. A staging run that fails removes its copy. On
+Windows names are compared without case (`Assistant.yaml` replaces `assistant.yaml`), because
+they are one file there.
 The app remembers which layer each name came from and shows it as a small label.
 
 - Only `.yaml` and `.yml` are staged.
