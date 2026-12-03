@@ -4,6 +4,8 @@
 //	dad-bridge serve                       one JSON config line on stdin, then proxy until stopped
 //	dad-bridge fetch --url --sha256 --out  download and verify a file
 //	dad-bridge write-private --out <path>  write stdin to a file with mode 0600
+//	dad-bridge open                        one JSON line {"path"} on stdin: open an agent file or folder
+//	dad-bridge check-agent                 one JSON line on stdin: validate an agent file with docker-agent
 //	dad-bridge version                     print {"version":"..."}
 //
 // Every line printed on stdout is one ASCII-only JSON object.
@@ -28,7 +30,7 @@ var version = "dev"
 func main() {
 	out := newEmitter(os.Stdout)
 	if len(os.Args) < 2 {
-		out.emit(map[string]any{"event": "error", "message": "usage: dad-bridge serve|fetch|write-private|version"})
+		out.emit(map[string]any{"event": "error", "message": "usage: dad-bridge serve|fetch|write-private|open|check-agent|version"})
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -38,6 +40,10 @@ func main() {
 		os.Exit(runFetch(os.Args[2:], os.Stdin, out))
 	case "write-private":
 		os.Exit(runWritePrivate(os.Args[2:], os.Stdin, out))
+	case "open":
+		os.Exit(runOpen(os.Stdin, out))
+	case "check-agent":
+		os.Exit(runCheckAgent(os.Stdin, out))
 	case "version":
 		out.emit(map[string]any{"version": version})
 	default:

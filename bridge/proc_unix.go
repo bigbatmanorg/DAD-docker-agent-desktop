@@ -164,3 +164,6 @@ func processAlive(pid int) bool {
 func stopSignals() []os.Signal {
 	return []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP}
 }
+
+// hideWindow: nothing to do on Linux.
+func hideWindow(cmd *exec.Cmd) {}

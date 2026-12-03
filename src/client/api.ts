@@ -22,6 +22,12 @@ import { AgentClientError, errorFromResponse, fromPlatformError } from './errors
 import { EventDecoder, type DecodedEvent } from './decode.ts';
 import { SseParser } from './sse.ts';
 
+/** The parts of GET /api/agents/:id DAD shows (upstream config.Config; `Name` has no JSON tag). */
+export interface AgentFileConfig {
+  agents?: { Name?: string; name?: string; model?: string; description?: string; sub_agents?: string[]; toolsets?: { type?: string }[] }[];
+  models?: Record<string, { provider?: string; model?: string }>;
+}
+
 export type ResumeConfirmation = 'approve' | 'approve-tool' | 'reject';
 export type ElicitationAction = 'accept' | 'decline' | 'cancel';
 
@@ -105,6 +111,11 @@ export class DockerAgentApi {
   /** GET /api/agents */
   listAgents(): Promise<Agent[]> {
     return this.call<Agent[] | null>('listAgents', 'GET', '/api/agents').then((r) => r.data ?? []);
+  }
+
+  /** GET /api/agents/:id: the loaded agent file as JSON (agents[].Name, model, description, sub_agents, …). */
+  getAgentConfig(name: string): Promise<AgentFileConfig> {
+    return this.call<AgentFileConfig>('getAgentConfig', 'GET', `/api/agents/${enc(name)}`).then((r) => r.data);
   }
 
   // ---- sessions ----------------------------------------------------------

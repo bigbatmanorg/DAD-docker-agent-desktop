@@ -6,7 +6,8 @@ import type { AgentSource } from '../runtime/staging.ts';
 import type { SupervisorState } from '../runtime/supervisor.ts';
 import { isWindows } from '../platform/paths.ts';
 
-export interface AgentInfo { name: string; description: string; source: AgentSource }
+/** path: the file the agent was staged from ('/agents/<name>.yaml' for a built-in). */
+export interface AgentInfo { name: string; description: string; source: AgentSource; path: string }
 
 interface RuntimeStore {
   state: SupervisorState;

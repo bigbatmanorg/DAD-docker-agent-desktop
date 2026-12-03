@@ -184,9 +184,9 @@ describe('agent picker', () => {
   beforeEach(() => {
     useRuntime.setState({
       agents: [
-        { name: 'team', description: 'A team', source: 'built-in' },
-        { name: 'assistant', description: 'The default', source: 'built-in' },
-        { name: 'mine', description: 'Project agent', source: 'project' },
+        { name: 'team', description: 'A team', source: 'built-in', path: '/agents/team.yaml' },
+        { name: 'assistant', description: 'The default', source: 'built-in', path: '/agents/assistant.yaml' },
+        { name: 'mine', description: 'Project agent', source: 'project', path: '/p/.dad/agents/mine.yaml' },
       ],
     });
     useSettings.setState({ settings: { ...DEFAULT_SETTINGS, defaultAgent: 'assistant' } });

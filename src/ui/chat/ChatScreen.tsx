@@ -1,5 +1,7 @@
 // Chat screen: this folder's chats on the left, the selected conversation on the right.
-import { AlertTriangle, MessagesSquare, RefreshCw, Settings as Gear } from 'lucide-react';
+import { AlertTriangle, Bot, MessagesSquare, RefreshCw, Settings as Gear } from 'lucide-react';
+import { useAgents } from '../../stores/agents.ts';
+import { AgentsScreen } from '../agents/AgentsScreen.tsx';
 import { basename } from '../../platform/paths.ts';
 import { useConversations } from '../../stores/conversations.ts';
 import { useRuntime } from '../../stores/runtime.ts';
@@ -29,6 +31,8 @@ export function ChatScreen(props: ChatScreenProps) {
   const setupOpen = useStartup((s) => s.setupOpen);
   const savedKeys = useStartup((s) => s.savedKeys);
   const provider = useSettings((s) => s.settings.provider);
+  const view = useAgents((s) => s.view);
+  const setView = useAgents((s) => s.setView);
   return (
     <TooltipProvider delayDuration={400}>
       <div className="flex h-full">
@@ -38,6 +42,9 @@ export function ChatScreen(props: ChatScreenProps) {
               <div className="truncate text-[13px] font-semibold" title={folder ?? ''}>{folder ? basename(folder) || folder : ''}</div>
               <div className="truncate font-mono text-[10px] text-muted-foreground" title={folder ?? ''}>{folder}</div>
             </div>
+            <Button size="icon-sm" variant={view === 'agents' ? 'secondary' : 'ghost'} aria-label="Agents" title="Agents" aria-pressed={view === 'agents'} onClick={() => setView(view === 'agents' ? 'chats' : 'agents')}>
+              <Bot />
+            </Button>
             <Button size="icon-sm" variant="ghost" aria-label="Reload agents" title="Reload agents" onClick={props.onReloadAgents}>
               <RefreshCw />
             </Button>
@@ -62,7 +69,9 @@ export function ChatScreen(props: ChatScreenProps) {
             </div>
           ) : null}
           <div className="min-h-0 flex-1">
-          {selected ? (
+          {view === 'agents' ? (
+            <AgentsScreen />
+          ) : selected ? (
             <ConversationView key={selected} sessionId={selected} />
           ) : (
             <EmptyState icon={<MessagesSquare />} title="No chat selected">

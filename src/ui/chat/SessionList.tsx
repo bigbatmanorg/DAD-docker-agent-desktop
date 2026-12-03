@@ -4,6 +4,7 @@
 import { Check, MessageSquare, Pencil, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { SessionsResponse } from '../../sdk/index.ts';
+import { useAgents } from '../../stores/agents.ts';
 import { useConversations } from '../../stores/conversations.ts';
 import { Button } from '../kit/button.tsx';
 import { confirmAction } from '../kit/confirm.tsx';
@@ -69,7 +70,7 @@ function Row({ s }: { s: SessionsResponse }) {
   }
   return (
     <div className={cn('group flex items-center rounded-md hover:bg-accent', selected && 'bg-accent')}>
-      <button className="flex min-w-0 flex-1 flex-col items-start px-2 py-1.5 text-left" aria-current={selected ? 'page' : undefined} onClick={() => select(s.id)}>
+      <button className="flex min-w-0 flex-1 flex-col items-start px-2 py-1.5 text-left" aria-current={selected ? 'page' : undefined} onClick={() => { useAgents.getState().setView('chats'); select(s.id); }}>
         <span className="flex w-full items-center gap-1.5">
           <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate text-[13px]">{title0}</span>

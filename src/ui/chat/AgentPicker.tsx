@@ -4,6 +4,8 @@ import { Bot, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useConversations } from '../../stores/conversations.ts';
 import { useRuntime, type AgentInfo } from '../../stores/runtime.ts';
+import { effectiveDefault } from '../../runtime/agent-files.ts';
+import { useAgents } from '../../stores/agents.ts';
 import { useSettings } from '../../stores/settings.ts';
 import { Badge } from '../kit/badge.tsx';
 import { Button } from '../kit/button.tsx';
@@ -26,9 +28,17 @@ function AgentRow({ a, isDefault }: { a: AgentInfo; isDefault: boolean }) {
   );
 }
 
+/** The default agent of this folder (project.json), else the global one (settings). */
+export function useDefaultAgent(): string {
+  const agents = useRuntime((s) => s.agents);
+  const global = useSettings((s) => s.settings.defaultAgent);
+  const folder = useAgents((s) => s.folderDefault);
+  return effectiveDefault(folder, global, agents.map((a) => a.name));
+}
+
 export function NewChatButton() {
   const agents = useRuntime((s) => s.agents);
-  const defaultAgent = useSettings((s) => s.settings.defaultAgent);
+  const defaultAgent = useDefaultAgent();
   const create = useConversations((s) => s.createSession);
   const [open, setOpen] = useState(false);
   return (
@@ -45,6 +55,7 @@ export function NewChatButton() {
               className="rounded-sm px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent"
               onClick={() => {
                 setOpen(false);
+                useAgents.getState().setView('chats');
                 void create(a.name);
               }}
             >
@@ -60,7 +71,7 @@ export function NewChatButton() {
 /** Shown in place of the composer while the chat has no agent (or its agent is gone). */
 export function ChooseAgent({ sessionId }: { sessionId: string }) {
   const agents = useRuntime((s) => s.agents);
-  const defaultAgent = useSettings((s) => s.settings.defaultAgent);
+  const defaultAgent = useDefaultAgent();
   const recorded = useConversations((s) => s.chatAgents[sessionId]);
   const setAgent = useConversations((s) => s.setAgent);
   const [busy, setBusy] = useState(false);

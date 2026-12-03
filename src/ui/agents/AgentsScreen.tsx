@@ -1,0 +1,363 @@
+// The Agents view (roadmap 0.3 milestone 3): a manager for agent files, not a visual editor. YAML
+// stays the format and is edited as text. Actions: customize a built-in or global agent into a
+// writable layer, create one from a template, edit, open in the system editor, delete, reveal the
+// folder, and choose the default agent (global or for this folder). Every change restarts the
+// runtime, because docker-agent reads agent files once at start.
+import { Bot, Copy, FolderOpen, Pencil, Plus, Save, Star, Trash2, X, ExternalLink } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { AgentFileConfig } from '../../client/api.ts';
+import { log } from '../../log.ts';
+import { exists, readText, remove, writeText } from '../../platform/fs.ts';
+import { dirname, join } from '../../platform/paths.ts';
+import { agentNameProblem, agentsDir, agentTemplate, customizeTargets, type AgentKind, type AgentLocation } from '../../runtime/agent-files.ts';
+import { checkAgentText, openWithSystem, saveFolderDefault } from '../../runtime/agent-ops.ts';
+import { useAgents } from '../../stores/agents.ts';
+import { useRuntime, type AgentInfo } from '../../stores/runtime.ts';
+import { useSettings } from '../../stores/settings.ts';
+import { useToasts } from '../../stores/toasts.ts';
+import { useDefaultAgent } from '../chat/AgentPicker.tsx';
+import { Badge } from '../kit/badge.tsx';
+import { Button } from '../kit/button.tsx';
+import { confirmAction } from '../kit/confirm.tsx';
+import { Input, Textarea } from '../kit/input.tsx';
+import { CodeBlock } from '../Markdown.tsx';
+import { cn } from '../utils.ts';
+
+const LOCATION_LABEL: Record<AgentLocation, string> = { project: 'this folder', global: 'all folders (global)' };
+
+async function readAgentText(a: AgentInfo): Promise<string> {
+  if (a.source === 'built-in') {
+    const r = await fetch(a.path);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.text();
+  }
+  return readText(a.path);
+}
+
+/** Restart after a change; returns the rejection text for `file` (or null) and tells the user. */
+async function restartAfter(reason: string, file: string | null): Promise<string | null | 'cancelled'> {
+  const control = useAgents.getState().control;
+  if (!control) return 'The runtime is not running.';
+  const r = await control.restart(reason);
+  if (r === 'cancelled') return r;
+  if (r && file && r.includes(file)) return r;
+  useToasts.getState().push({ level: 'success', title: 'Runtime restarted', body: `${reason} Chats now use the new agent definitions.` });
+  if (r) useToasts.getState().push({ level: 'warning', title: 'Some agent files were not loaded', body: r.slice(0, 400) });
+  return null;
+}
+
+function NewAgentForm({ onDone }: { onDone: () => void }) {
+  const agents = useRuntime((s) => s.agents);
+  const control = useAgents((s) => s.control);
+  const select = useAgents((s) => s.select);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [kind, setKind] = useState<AgentKind>('single');
+  const [location, setLocation] = useState<AgentLocation>('project');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const create = async () => {
+    if (!control) return;
+    const n = name.trim();
+    const p = agentNameProblem(n, agents.map((a) => a.name));
+    if (p) return setProblem(p);
+    const dir = agentsDir(location, control.home, control.folder, join);
+    const file = join(dir, `${n}.yaml`);
+    if (await exists(file)) return setProblem(`${file} already exists.`);
+    if (location === 'project') {
+      const ok = await confirmAction({
+        title: 'Create the agent in this folder?',
+        body: `DAD writes ${file}. It creates the .dad folder in your project only when you add a project agent like this.`,
+        confirmLabel: 'Create',
+      });
+      if (!ok) return;
+    }
+    setBusy(true);
+    setProblem(null);
+    const text = agentTemplate(n, description, kind);
+    const err = await checkAgentText(control.bridge, control.runtime, control.home, n, text);
+    if (err) {
+      setBusy(false);
+      return setProblem(err);
+    }
+    await writeText(file, text);
+    await log(`agents: created ${file}`);
+    const r = await restartAfter(`Added the agent “${n}”.`, file);
+    setBusy(false);
+    if (r && r !== 'cancelled') return setProblem(r);
+    select(n);
+    onDone();
+  };
+  return (
+    <section aria-label="New agent" className="flex max-w-xl flex-col gap-3">
+      <h3 className="text-[13px] font-semibold">New agent</h3>
+      <label className="flex flex-col gap-1 text-xs">
+        Name (file name)
+        <Input id="agentName" value={name} onChange={(e) => setName(e.target.value)} placeholder="my-agent" autoFocus />
+      </label>
+      <label className="flex flex-col gap-1 text-xs">
+        Description (one line)
+        <Input id="agentDescription" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What this agent is for" />
+      </label>
+      <fieldset className="flex flex-wrap gap-4 text-xs">
+        <legend className="mb-1">Kind</legend>
+        {(['single', 'team'] as const).map((k) => (
+          <label key={k} className="flex items-center gap-1.5">
+            <input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} aria-label={k === 'single' ? 'Single agent' : 'Team'} />
+            {k === 'single' ? 'Single agent' : 'Team (a lead with a worker and a reviewer)'}
+          </label>
+        ))}
+      </fieldset>
+      <fieldset className="flex flex-wrap gap-4 text-xs">
+        <legend className="mb-1">Where</legend>
+        {(['project', 'global'] as const).map((l) => (
+          <label key={l} className="flex items-center gap-1.5">
+            <input type="radio" name="location" checked={location === l} onChange={() => setLocation(l)} aria-label={l === 'project' ? 'This folder' : 'All folders'} />
+            {l === 'project' ? 'This folder (.dad/agents)' : 'All folders (~/.dad/agents)'}
+          </label>
+        ))}
+      </fieldset>
+      {problem ? <pre className="whitespace-pre-wrap rounded-md bg-destructive/10 p-2 text-xs text-destructive" role="alert">{problem}</pre> : null}
+      <div className="flex gap-2">
+        <Button onClick={() => void create()} disabled={busy || !name.trim()}>
+          <Plus /> Create
+        </Button>
+        <Button variant="ghost" onClick={onDone} disabled={busy}>
+          Cancel
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function AgentDetail({ agent }: { agent: AgentInfo }) {
+  const api = useRuntime((s) => s.api);
+  const control = useAgents((s) => s.control);
+  const folderDefault = useAgents((s) => s.folderDefault);
+  const select = useAgents((s) => s.select);
+  const globalDefault = useSettings((s) => s.settings.defaultAgent);
+  const updateSettings = useSettings((s) => s.update);
+  const [text, setText] = useState<string | null>(null);
+  const [config, setConfig] = useState<AgentFileConfig | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const writable = agent.source !== 'built-in';
+
+  // A restart replaces the api object: reload only the parsed config then, never the editor text.
+  useEffect(() => {
+    setText(null);
+    setEditing(null);
+    setProblem(null);
+    readAgentText(agent).then(setText, (e) => setProblem(`Could not read the file: ${String(e)}`));
+  }, [agent.name, agent.path]);
+  useEffect(() => {
+    api?.getAgentConfig(agent.name).then(setConfig, () => setConfig(null));
+  }, [agent.name, api]);
+
+  const toast = (title: string, body?: string) => useToasts.getState().push({ level: 'info', title, ...(body ? { body } : {}) });
+  const guard = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await fn();
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const customize = (to: AgentLocation) => guard(async () => {
+    if (!control || text === null) return;
+    const file = join(agentsDir(to, control.home, control.folder, join), `${agent.name}.yaml`);
+    if (await exists(file)) throw new Error(`${file} already exists.`);
+    const ok = await confirmAction({
+      title: `Customize “${agent.name}”?`,
+      body: to === 'project'
+        ? `DAD copies it to ${file}; the copy is used in this folder instead of the ${agent.source} agent. This is the only case where DAD creates a .dad folder in your project.`
+        : `DAD copies it to ${file}; the copy is used in every folder instead of the built-in agent.`,
+      confirmLabel: 'Customize',
+    });
+    if (!ok) return;
+    await writeText(file, text);
+    await log(`agents: customized ${agent.name} into ${file}`);
+    const r = await restartAfter(`Customized “${agent.name}” for ${LOCATION_LABEL[to]}.`, file);
+    if (r && r !== 'cancelled') throw new Error(r);
+    select(agent.name);
+  });
+
+  const save = () => guard(async () => {
+    if (!control || editing === null || text === null) return;
+    // 1. docker-agent checks the new text without touching the running runtime.
+    const err = await checkAgentText(control.bridge, control.runtime, control.home, agent.name, editing);
+    if (err) throw new Error(err);
+    // 2. Replace the file and restart; if docker-agent still rejects it, put the old file back.
+    await writeText(agent.path, editing);
+    await log(`agents: saved ${agent.path}`);
+    const r = await restartAfter(`Saved “${agent.name}”.`, agent.path);
+    if (r === 'cancelled') {
+      await writeText(agent.path, text);
+      throw new Error('Not saved: the restart was cancelled, so the previous file was put back.');
+    }
+    if (r) {
+      await writeText(agent.path, text);
+      await restartAfter(`Put the previous “${agent.name}” back.`, null);
+      throw new Error(`docker-agent rejected the file; the previous version is back in place.\n\n${r}`);
+    }
+    setText(editing);
+    setEditing(null);
+  });
+
+  const del = () => guard(async () => {
+    const ok = await confirmAction({
+      title: `Delete “${agent.name}”?`,
+      body: `${agent.path} is deleted.${agent.source === 'project' || agent.source === 'global' ? ' A built-in or global agent of the same name is used again, if there is one.' : ''} Chats that use this agent need another agent before their next message.`,
+      confirmLabel: 'Delete',
+      destructive: true,
+    });
+    if (!ok) return;
+    await remove(agent.path);
+    await log(`agents: deleted ${agent.path}`);
+    select(null);
+    await restartAfter(`Deleted “${agent.name}”.`, null);
+  });
+
+  const open = (path: string) => guard(async () => {
+    if (!control) return;
+    await openWithSystem(control.bridge, path);
+    await log(`agents: opened ${path}`);
+  });
+
+  const setGlobalDefault = () => guard(async () => {
+    await updateSettings({ defaultAgent: agent.name });
+    toast(`“${agent.name}” is the default agent`, 'New chats in every folder start with it, unless a folder has its own default.');
+  });
+  const toggleFolderDefault = () => guard(async () => {
+    if (!control) return;
+    const next = folderDefault === agent.name ? null : agent.name;
+    await saveFolderDefault(control.projectDir, next);
+    useAgents.setState({ folderDefault: next });
+    toast(next ? `“${agent.name}” is this folder's default agent` : 'This folder uses the global default agent again');
+  });
+
+  const members = (config?.agents ?? []).map((a) => ({ name: a.Name ?? a.name ?? '?', model: a.model ?? '', subs: a.sub_agents ?? [] }));
+  const root = members.find((m) => m.name === 'root') ?? members[0];
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4" aria-label={`Agent ${agent.name}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Bot className="size-5 text-muted-foreground" />
+        <h2 className="text-[15px] font-semibold">{agent.name}</h2>
+        <Badge variant={agent.source === 'built-in' ? 'default' : 'primary'}>{agent.source}</Badge>
+        {globalDefault === agent.name ? <Badge variant="outline">default</Badge> : null}
+        {folderDefault === agent.name ? <Badge variant="outline">default in this folder</Badge> : null}
+      </div>
+      <p className="text-[13px]">{agent.description}</p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+        {agent.source !== 'built-in' ? (<><dt className="text-muted-foreground">File</dt><dd className="break-all font-mono">{agent.path}</dd></>) : null}
+        {root ? (<><dt className="text-muted-foreground">Model</dt><dd className="font-mono">{root.model || 'auto'}{root.model === 'auto' || !root.model ? ' (the provider and model from settings)' : ''}</dd></>) : null}
+        {root?.subs.length ? (<><dt className="text-muted-foreground">Sub-agents</dt><dd>{members.filter((m) => m !== root).map((m) => `${m.name} (${m.model || 'auto'})`).join(', ')}</dd></>) : null}
+      </dl>
+      <div className="flex flex-wrap gap-2">
+        {customizeTargets(agent.source).map((to) => (
+          <Button key={to} size="sm" variant="outline" disabled={busy || text === null} onClick={() => void customize(to)}>
+            <Copy /> {to === 'project' ? 'Customize for this folder' : 'Customize for all folders'}
+          </Button>
+        ))}
+        {writable && editing === null ? (
+          <Button size="sm" variant="outline" disabled={busy || text === null} onClick={() => setEditing(text)}>
+            <Pencil /> Edit
+          </Button>
+        ) : null}
+        {writable ? (
+          <>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => void open(agent.path)}>
+              <ExternalLink /> Open in editor
+            </Button>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => void open(dirname(agent.path))}>
+              <FolderOpen /> Reveal folder
+            </Button>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => void del()} aria-label={`Delete ${agent.name}`}>
+              <Trash2 /> Delete
+            </Button>
+          </>
+        ) : null}
+        {globalDefault !== agent.name ? (
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void setGlobalDefault()}>
+            <Star /> Make default
+          </Button>
+        ) : null}
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void toggleFolderDefault()}>
+          <Star /> {folderDefault === agent.name ? 'Stop being the default in this folder' : 'Default in this folder'}
+        </Button>
+      </div>
+      {problem ? <pre className="max-h-40 shrink-0 overflow-auto whitespace-pre-wrap rounded-md bg-destructive/10 p-2 text-xs text-destructive" role="alert">{problem}</pre> : null}
+      {editing !== null ? (
+        <div className="flex min-h-80 flex-1 flex-col gap-2">
+          <Textarea aria-label="Agent YAML" spellCheck={false} wrap="off" className="min-h-80 flex-1 whitespace-pre font-mono text-xs" value={editing} onChange={(e) => setEditing(e.target.value)} />
+          <div className="flex gap-2">
+            <Button size="sm" disabled={busy} onClick={() => void save()}>
+              <Save /> Save
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setEditing(null); setProblem(null); }}>
+              <X /> Cancel
+            </Button>
+            <span className="self-center text-[11px] text-muted-foreground">Saving checks the file with docker-agent, then restarts the runtime.</span>
+          </div>
+        </div>
+      ) : text !== null ? (
+        <div className="min-h-0 text-xs" aria-label="Agent file">
+          <CodeBlock code={text} lang="yaml" />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function AgentsScreen() {
+  const agents = useRuntime((s) => s.agents);
+  const selected = useAgents((s) => s.selected);
+  const select = useAgents((s) => s.select);
+  const defaultAgent = useDefaultAgent();
+  const [creating, setCreating] = useState(false);
+  const agent = agents.find((a) => a.name === selected) ?? null;
+  return (
+    <div className="flex h-full min-h-0">
+      <div className="flex w-60 shrink-0 flex-col gap-1 border-r p-2">
+        <div className="flex items-center justify-between px-1">
+          <h2 className="text-[13px] font-semibold">Agents</h2>
+          <Button size="sm" variant="outline" onClick={() => { setCreating(true); select(null); }}>
+            <Plus /> New agent
+          </Button>
+        </div>
+        <nav aria-label="Agent list" className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
+          {agents.map((a) => (
+            <button
+              key={a.name}
+              className={cn('flex flex-col items-start rounded-md px-2 py-1.5 text-left hover:bg-accent', a.name === selected && !creating && 'bg-accent')}
+              aria-current={a.name === selected ? 'page' : undefined}
+              onClick={() => { setCreating(false); select(a.name); }}
+            >
+              <span className="flex items-center gap-1.5 text-[13px] font-medium">
+                {a.name}
+                <Badge variant={a.source === 'built-in' ? 'default' : 'primary'}>{a.source}</Badge>
+                {a.name === defaultAgent ? <Badge variant="outline">default</Badge> : null}
+              </span>
+              <span className="line-clamp-2 text-[11px] text-muted-foreground">{a.description}</span>
+            </button>
+          ))}
+        </nav>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        {creating ? (
+          <div className="overflow-y-auto p-4"><NewAgentForm onDone={() => setCreating(false)} /></div>
+        ) : agent ? (
+          <AgentDetail key={agent.name + agent.path} agent={agent} />
+        ) : (
+          <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">Choose an agent on the left, or create one.</div>
+        )}
+      </div>
+    </div>
+  );
+}

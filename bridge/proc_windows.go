@@ -76,3 +76,8 @@ func ignoreBrokenPipe() {}
 
 // reapOrphans: nothing to do on Windows (no zombies; the Job Object holds the tree).
 func reapOrphans(keep int) {}
+
+// hideWindow keeps a console program from opening a console window.
+func hideWindow(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+}
