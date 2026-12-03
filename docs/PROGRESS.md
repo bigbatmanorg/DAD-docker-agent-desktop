@@ -1205,3 +1205,6 @@ held again in the integration test below.
   listed it too; the key is in neither `dad.log` nor `runtime.log`; clean shutdown, nothing left.
 
 **Not verified**: window layout on Windows.
+- Release: CI green on both systems (integration suite included); `update.json` reports 0.4.1;
+  the sandbox-installed copy on Linux and the installed copy on the lab machine updated from
+  0.4.0 to 0.4.1 and reached `agents:` (`dad.log`).
