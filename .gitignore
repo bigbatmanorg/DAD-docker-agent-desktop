@@ -6,3 +6,4 @@ node_modules/
 .storage/
 *.log
 .tmp/
+.work/
