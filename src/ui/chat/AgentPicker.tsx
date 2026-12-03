@@ -3,7 +3,7 @@
 import { Bot, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useConversations } from '../../stores/conversations.ts';
-import { useRuntime, type AgentInfo } from '../../stores/runtime.ts';
+import { useCurrentFolder, useFolderAgents, type AgentInfo } from '../../stores/runtime.ts';
 import { effectiveDefault } from '../../runtime/agent-files.ts';
 import { useAgents } from '../../stores/agents.ts';
 import { useSettings } from '../../stores/settings.ts';
@@ -28,17 +28,20 @@ function AgentRow({ a, isDefault }: { a: AgentInfo; isDefault: boolean }) {
   );
 }
 
-/** The default agent of this folder (project.json), else the global one (settings). */
-export function useDefaultAgent(): string {
-  const agents = useRuntime((s) => s.agents);
+/** The default agent of a folder (project.json), else the global one (settings). */
+export function useDefaultAgent(folderPath?: string | null): string {
+  const current = useCurrentFolder();
+  const agents = useFolderAgents(folderPath ?? current);
   const global = useSettings((s) => s.settings.defaultAgent);
   const folder = useAgents((s) => s.folderDefault);
   return effectiveDefault(folder, global, agents.map((a) => a.name));
 }
 
-export function NewChatButton() {
-  const agents = useRuntime((s) => s.agents);
-  const defaultAgent = useDefaultAgent();
+export function NewChatButton({ folder: folderProp }: { folder?: string } = {}) {
+  const current = useCurrentFolder();
+  const folder = folderProp ?? current;
+  const agents = useFolderAgents(folder);
+  const defaultAgent = useDefaultAgent(folder);
   const create = useConversations((s) => s.createSession);
   const [open, setOpen] = useState(false);
   return (
@@ -56,7 +59,7 @@ export function NewChatButton() {
               onClick={() => {
                 setOpen(false);
                 useAgents.getState().setView('chats');
-                void create(a.name);
+                if (folder) void create(folder, a.name);
               }}
             >
               <AgentRow a={a} isDefault={a.name === defaultAgent} />
@@ -69,10 +72,10 @@ export function NewChatButton() {
 }
 
 /** Shown in place of the composer while the chat has no agent (or its agent is gone). */
-export function ChooseAgent({ sessionId }: { sessionId: string }) {
-  const agents = useRuntime((s) => s.agents);
-  const defaultAgent = useDefaultAgent();
-  const recorded = useConversations((s) => s.chatAgents[sessionId]);
+export function ChooseAgent({ sessionId, folder }: { sessionId: string; folder: string }) {
+  const agents = useFolderAgents(folder);
+  const defaultAgent = useDefaultAgent(folder);
+  const recorded = useConversations((s) => s.folders[folder]?.chats[sessionId]?.agent);
   const setAgent = useConversations((s) => s.setAgent);
   const [busy, setBusy] = useState(false);
   return (

@@ -24,7 +24,7 @@ import { Composer } from '../src/ui/chat/Composer.tsx';
 import { confirmAction, ConfirmHost } from '../src/ui/kit/confirm.tsx';
 
 afterEach(cleanup);
-const entry = (id: string): ConversationEntry => ({ sessionId: id, history: [], historyLoaded: true, historyError: null, session: null, turn: null, pastStates: [], version: 0, lastError: null, pending: [], resetModel: null });
+const entry = (id: string): ConversationEntry => ({ sessionId: id, folder: '/f', history: [], historyLoaded: true, historyError: null, session: null, turn: null, pastStates: [], version: 0, lastError: null, pending: [], resetModel: null });
 
 describe('drafts per chat (U7)', () => {
   test('unsent text survives a switch to another chat and back', async () => {
@@ -42,7 +42,7 @@ describe('New agent form (U14)', () => {
   test('leaves the busy state when the check fails, and reports no restart', async () => {
     const user = userEvent.setup();
     useToasts.setState({ toasts: [] } as never);
-    useRuntime.setState({ agents: [] });
+    useRuntime.setState({ folder: '/f', projects: { '/f': { state: 'running', api: null, agents: [], projectDir: '/p', stopped: null } } });
     const restart = vi.fn(async () => 'busy' as const);
     useAgents.setState({ control: { home: '/h', folder: '/f', projectDir: '/p', bridge: 'b', runtime: 'r', restart }, projectAgents: { names: [], choice: null } });
     render(<><AgentsScreen /><ConfirmHost /></>);

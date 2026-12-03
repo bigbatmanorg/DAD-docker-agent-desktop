@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { defaultModelName, defaultModelRef, modelLabel, modelRefFromInput, POLICIES, sessionPolicy } from '../../runtime/models.ts';
 import type { ModelChoice, SafetyPolicy } from '../../sdk/index.ts';
 import { useConversations, type ConversationEntry } from '../../stores/conversations.ts';
-import { useRuntime } from '../../stores/runtime.ts';
+import { useFolderApi } from '../../stores/runtime.ts';
 import { useSettings } from '../../stores/settings.ts';
 import { Input } from '../kit/input.tsx';
 import { cn } from '../utils.ts';
@@ -36,9 +36,9 @@ const itemClass = 'flex w-full items-start gap-2 rounded-sm px-2 py-1.5 text-lef
 
 export function ModelMenu({ entry }: { entry: ConversationEntry }) {
   const id = entry.sessionId;
-  const chosen = useConversations((s) => s.chatModels[id] ?? null);
+  const chosen = useConversations((s) => s.folders[entry.folder]?.chats[id]?.model ?? null);
   const setModel = useConversations((s) => s.setModel);
-  const api = useRuntime((s) => s.api);
+  const api = useFolderApi(entry.folder);
   const provider = useSettings((s) => s.settings.provider);
   const [open, setOpen, ref] = usePopover();
   const [query, setQuery] = useState('');

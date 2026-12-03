@@ -217,9 +217,13 @@ DAD_HOME/
   engine/data/  engine/cache/ docker-agent's own state, isolated from any CLI install
   projects/<key>/
     sessions.db               this folder's chat history
-    chats.json                agent and model of each chat:
-                              { "<session id>": { "agent": "<name>", "model": "<provider/name>" | null } }
-                              (v0.2 wrote "<session id>": "<agent name>"; still read)
+    chats.json                agent, model, title and last change of each chat:
+                              { "<session id>": { "agent": "<name>", "model": "<provider/name>" | null,
+                                "title": "<title>" | null, "updated": "<ISO time>" | null } }
+                              written when a chat is created, renamed or finishes a turn, and titles
+                              docker-agent knows are copied in when the list is refreshed; read
+                              without a running runtime (v0.2 wrote "<session id>": "<agent name>",
+                              v0.3 { agent, model }; both still read)
     agents-<host pid>/        staged agent files one window's runtime is started on (rebuilt each
                               start, removed when the window closes; folders of windows that no
                               longer run, and the shared `agents/` of 0.3.2 and older, are removed
@@ -414,10 +418,13 @@ src/
   updater.ts, log.ts    existing self-updater and log (unchanged location)
   platform/             everything that touches Neutralino: paths, fs, spawn, env, dialogs
   provision/            helper and runtime download + verification
-  runtime/              staging agents, engine config, starting/stopping the helper
+  runtime/              staging agents, engine config, starting/stopping the helper;
+                        project-runtime.ts: one folder's runtime (supervisor, staged agents,
+                        API client, state) with start/restart/stop, testable with fakes
   client/               ported API client, SSE parser, event reducer, turn controller
   sdk/                  ported docker-agent TypeScript types (generated upstream, do not edit)
-  stores/               zustand stores: settings, runtime, conversations
+  stores/               zustand stores: settings, runtime (per folder), conversations (sessions,
+                        chats.json and changed files per folder; selection = folder + chat)
   ui/                   React components
 resources/agents/       built-in agent files
 bridge/                 Go helper

@@ -55,16 +55,16 @@ function fakeApi(opts: { holdMs?: number; failRun?: boolean } = {}) {
 
 const initial = useConversations.getState();
 const entry = (p: Partial<ConversationEntry> = {}): ConversationEntry => ({
-  sessionId: 's1', history: [], historyLoaded: true, historyError: null, session: null, turn: null,
+  sessionId: 's1', folder: '/f', history: [], historyLoaded: true, historyError: null, session: null, turn: null,
   pastStates: [], version: 0, lastError: null, pending: [], resetModel: null, ...p,
 });
 
 function setup(api: DockerAgentApi, e: ConversationEntry = entry()) {
-  useRuntime.setState({ api, agents: [{ name: 'a', description: '', source: 'built-in', path: '/agents/a.yaml' }], folder: '/f', projectDir: '/p' });
-  useConversations.setState({ ...initial, open: { s1: e }, selected: 's1', chatAgents: { s1: 'a' }, chatModels: {} });
+  useRuntime.setState({ folder: '/f', projects: { '/f': { state: 'running', api, agents: [{ name: 'a', description: '', source: 'built-in', path: '/agents/a.yaml' }], projectDir: '/p', stopped: null } } });
+  useConversations.setState({ ...initial, open: { s1: e }, selected: { folder: '/f', sessionId: 's1' }, folders: { '/f': { sessions: [], sessionsError: null, chats: { s1: { agent: 'a', model: null } }, changes: null } } });
 }
 beforeEach(() => useConversations.setState({ ...initial }));
-afterEach(() => useRuntime.setState({ api: null, agents: [] }));
+afterEach(() => useRuntime.setState({ folder: null, projects: {} }));
 
 describe('a turn from before reset() cannot come back (U10)', () => {
   test('the chat entry stays gone after the old turn ends', async () => {
@@ -72,7 +72,7 @@ describe('a turn from before reset() cannot come back (U10)', () => {
     setup(api);
     await useConversations.getState().send('s1', 'go');
     expect(useConversations.getState().open.s1?.turn?.active).toBe(true);
-    useConversations.getState().reset();
+    useConversations.getState().reset('/f');
     await sleep(400);
     expect(useConversations.getState().open.s1).toBeUndefined();
   });
@@ -87,7 +87,7 @@ describe('the Default model reset is kept until a run opens (U11)', () => {
     expect(useConversations.getState().open.s1?.resetModel).toBe('endpoint/brain');
 
     const ok = fakeApi();
-    useRuntime.setState({ api: ok.api });
+    useRuntime.getState().setProject('/f', { api: ok.api });
     useConversations.setState({ open: { s1: { ...useConversations.getState().open.s1!, turn: null } } });
     await useConversations.getState().send('s1', 'two');
     expect(ok.runs[0]?.model).toBe('endpoint/brain');
@@ -169,8 +169,8 @@ describe('memory over a long day (U16)', () => {
     const old = Date.now() - 60 * 60_000;
     const open: Record<string, ConversationEntry> = {};
     for (const id of ['a', 'b', 'c']) open[id] = { ...entry({ sessionId: id }), lastViewed: old };
-    useConversations.setState({ open: { ...useConversations.getState().open, ...open }, selected: 's1' });
-    useConversations.getState().select('b');
+    useConversations.setState({ open: { ...useConversations.getState().open, ...open }, selected: { folder: '/f', sessionId: 's1' } });
+    useConversations.getState().select({ folder: '/f', sessionId: 'b' });
     const keys = Object.keys(useConversations.getState().open).sort();
     expect(keys).toEqual(['b', 's1']);
   });

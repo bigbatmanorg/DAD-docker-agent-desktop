@@ -4,19 +4,19 @@
 import { Check, MessageSquare, Pencil, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { matchesQuery, MESSAGE_SEARCH_CAP, sessionText } from '../../client/search.ts';
-import { useRuntime } from '../../stores/runtime.ts';
+import { useCurrentFolder, useFolderApi } from '../../stores/runtime.ts';
 import type { SessionsResponse } from '../../sdk/index.ts';
 import { useAgents } from '../../stores/agents.ts';
-import { useConversations } from '../../stores/conversations.ts';
+import { useConversations, useFolderChats } from '../../stores/conversations.ts';
 import { Button } from '../kit/button.tsx';
 import { confirmAction } from '../kit/confirm.tsx';
 import { Input } from '../kit/input.tsx';
 import { cn, formatDate } from '../utils.ts';
 
-function Row({ s }: { s: SessionsResponse }) {
-  const selected = useConversations((x) => x.selected === s.id);
+function Row({ s, folder }: { s: SessionsResponse; folder: string }) {
+  const selected = useConversations((x) => x.selected?.sessionId === s.id);
   const select = useConversations((x) => x.select);
-  const agent = useConversations((x) => x.chatAgents[s.id]);
+  const agent = useConversations((x) => x.folders[folder]?.chats[s.id]?.agent);
   const rename = useConversations((x) => x.rename);
   const remove = useConversations((x) => x.remove);
   const busy = useConversations((x) => !!x.open[s.id]?.turn?.active);
@@ -72,7 +72,7 @@ function Row({ s }: { s: SessionsResponse }) {
   }
   return (
     <div className={cn('group flex items-center rounded-md hover:bg-accent', selected && 'bg-accent')}>
-      <button className="flex min-w-0 flex-1 flex-col items-start px-2 py-1.5 text-left" aria-current={selected ? 'page' : undefined} onClick={() => { useAgents.getState().setView('chats'); select(s.id); }}>
+      <button className="flex min-w-0 flex-1 flex-col items-start px-2 py-1.5 text-left" aria-current={selected ? 'page' : undefined} onClick={() => { useAgents.getState().setView('chats'); select({ folder, sessionId: s.id }); }}>
         <span className="flex w-full items-center gap-1.5">
           <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate text-[13px]">{title0}</span>
@@ -116,8 +116,8 @@ function textCacheFor(api: object): Map<string, { n: number; text: string }> {
  * Chat search: titles as you type; with "Messages" on, also the message text, loaded from the
  * runtime one chat at a time (the 200 most recent chats at most) with progress.
  */
-function useSearch(sessions: SessionsResponse[]) {
-  const api = useRuntime((s) => s.api);
+function useSearch(sessions: SessionsResponse[], folder: string | null) {
+  const api = useFolderApi(folder);
   const [query, setQuery] = useState('');
   const [inMessages, setInMessages] = useState(false);
   const [hits, setHits] = useState<Set<string> | null>(null);
@@ -160,9 +160,9 @@ function useSearch(sessions: SessionsResponse[]) {
 }
 
 export function SessionList() {
-  const sessions = useConversations((s) => s.sessions);
-  const error = useConversations((s) => s.sessionsError);
-  const search = useSearch(sessions);
+  const folder = useCurrentFolder();
+  const { sessions, sessionsError: error } = useFolderChats(folder);
+  const search = useSearch(sessions, folder);
   return (
     <>
     {sessions.length ? (
@@ -195,7 +195,7 @@ export function SessionList() {
       ) : null}
       {sessions.length === 0 && !error ? <div className="px-2 py-4 text-center text-xs text-muted-foreground">No chats in this folder yet.</div> : null}
       {search.visible.map((s) => (
-        <Row key={s.id} s={s} />
+        <Row key={s.id} s={s} folder={folder!} />
       ))}
     </nav>
     </>

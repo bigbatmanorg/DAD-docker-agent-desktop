@@ -9,12 +9,11 @@ import { writeText } from '../../platform/fs.ts';
 import { join } from '../../platform/paths.ts';
 import { changedLabel } from '../../runtime/git-changes.ts';
 import { chatAgent, useConversations, visibleItems, type ConversationEntry } from '../../stores/conversations.ts';
-import { useRuntime } from '../../stores/runtime.ts';
 import { useToasts } from '../../stores/toasts.ts';
 import { Button } from '../kit/button.tsx';
 
 export function ExportButton({ entry, title }: { entry: ConversationEntry; title: string }) {
-  const folder = useRuntime((s) => s.folder);
+  const folder = entry.folder;
   const run = async () => {
     try {
       const path = await pickSaveFile('Export chat as Markdown', join(folder ?? '', exportFileName(title)));
@@ -33,8 +32,9 @@ export function ExportButton({ entry, title }: { entry: ConversationEntry; title
   );
 }
 
-export function ChangedFiles() {
-  const changes = useConversations((s) => s.changes);
+/** "N files changed" for one folder (the chat's folder). */
+export function ChangedFiles({ folder }: { folder: string }) {
+  const changes = useConversations((s) => s.folders[folder]?.changes ?? null);
   const [open, setOpen] = useState(false);
   if (!changes?.length) return null;
   return (

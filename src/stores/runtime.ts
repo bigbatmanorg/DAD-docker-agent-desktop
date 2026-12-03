@@ -1,42 +1,65 @@
-// The running runtime of this window: its API client and agent list.
+// The runtimes of this window, one per folder (roadmap 0.4 milestone 4): state, API client and agent
+// list of each. `folder` is the folder the window shows (the one opened folder until milestone 5).
 import { create } from 'zustand';
 import { DockerAgentApi } from '../client/api.ts';
 import { fetchTransport, type Endpoint } from '../client/transport.ts';
-import type { AgentSource } from '../runtime/staging.ts';
-import type { SupervisorState } from '../runtime/supervisor.ts';
+import type { AgentInfo, RuntimeState } from '../runtime/project-runtime.ts';
 import { isWindows } from '../platform/paths.ts';
 
-/** path: the file the agent was staged from ('/agents/<name>.yaml' for a built-in). */
-export interface AgentInfo { name: string; description: string; source: AgentSource; path: string }
+export type { AgentInfo } from '../runtime/project-runtime.ts';
 
-interface RuntimeStore {
-  state: SupervisorState;
+export interface ProjectState {
+  state: RuntimeState;
   api: DockerAgentApi | null;
   agents: AgentInfo[];
-  folder: string | null;
-  projectDir: string | null;
-  /** Why the runtime stopped while it was running; null otherwise. */
+  projectDir: string;
+  /** Why the runtime stopped while it was running (or failed to start); null otherwise. */
   stopped: string | null;
-  /** Set while the runtime is running. */
-  connect(endpoint: Endpoint, agents: AgentInfo[], folder: string, projectDir: string): void;
-  setState(state: SupervisorState, error?: string | null): void;
 }
 
-export const useRuntime = create<RuntimeStore>((set) => ({
-  state: 'stopped',
-  api: null,
-  agents: [],
+interface RuntimeStore {
+  folder: string | null;
+  projects: Record<string, ProjectState>;
+  setFolder(folder: string | null): void;
+  setProject(folder: string, p: Partial<ProjectState> & { projectDir?: string }): void;
+  removeProject(folder: string): void;
+}
+
+const empty = (projectDir: string): ProjectState => ({ state: 'stopped', api: null, agents: [], projectDir, stopped: null });
+
+/** The API client for an endpoint: WebView2 delivers fetch() streams; WebKitGTK does not (docs/PROGRESS.md). */
+export function apiFor(endpoint: Endpoint): DockerAgentApi {
+  return new DockerAgentApi(fetchTransport(endpoint, { streamWith: isWindows() ? 'fetch' : 'xhr' }));
+}
+
+export const useRuntime = create<RuntimeStore>((set, get) => ({
   folder: null,
-  projectDir: null,
-  stopped: null,
-  connect(endpoint, agents, folder, projectDir) {
-    // WebView2 delivers fetch() streams (and keeps less memory than XMLHttpRequest, docs/PROGRESS.md);
-    // WebKitGTK does not.
-    set({ state: 'running', api: new DockerAgentApi(fetchTransport(endpoint, { streamWith: isWindows() ? 'fetch' : 'xhr' })), agents, folder, projectDir, stopped: null });
+  projects: {},
+  setFolder: (folder) => set({ folder }),
+  setProject(folder, p) {
+    const cur = get().projects[folder] ?? empty(p.projectDir ?? '');
+    set({ projects: { ...get().projects, [folder]: { ...cur, ...p } } });
   },
-  setState(state, error) {
-    if (state === 'running') set({ state });
-    else if (state === 'failed') set({ state, api: null, stopped: error ?? 'The runtime stopped.' });
-    else set({ state, api: null });
+  removeProject(folder) {
+    const projects = { ...get().projects };
+    delete projects[folder];
+    set({ projects });
   },
 }));
+
+/** The state of one folder's runtime (undefined while it is not known to this window). */
+export const projectOf = (folder: string | null | undefined): ProjectState | undefined => (folder ? useRuntime.getState().projects[folder] : undefined);
+
+/** Hook: one folder's runtime state. */
+export function useProject(folder: string | null | undefined): ProjectState | undefined {
+  return useRuntime((s) => (folder ? s.projects[folder] : undefined));
+}
+
+/** Hook: the folder the window shows. */
+export const useCurrentFolder = () => useRuntime((s) => s.folder);
+
+const NO_AGENTS: AgentInfo[] = [];
+/** Hook: the agents of a folder's runtime (a stable empty list while it does not run). */
+export const useFolderAgents = (folder: string | null | undefined): AgentInfo[] => useRuntime((s) => (folder ? s.projects[folder]?.agents : undefined) ?? NO_AGENTS);
+/** Hook: the API client of a folder's runtime, or null. */
+export const useFolderApi = (folder: string | null | undefined) => useRuntime((s) => (folder ? s.projects[folder]?.api : undefined) ?? null);

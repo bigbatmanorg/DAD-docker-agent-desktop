@@ -12,7 +12,7 @@ import { dirname, join } from '../../platform/paths.ts';
 import { agentNameProblem, agentsDir, agentTemplate, customizeTargets, type AgentKind, type AgentLocation } from '../../runtime/agent-files.ts';
 import { checkAgentText, openWithSystem, saveFolderDefault, saveProjectAgents } from '../../runtime/agent-ops.ts';
 import { useAgents } from '../../stores/agents.ts';
-import { useRuntime, type AgentInfo } from '../../stores/runtime.ts';
+import { useFolderAgents, useFolderApi, type AgentInfo } from '../../stores/runtime.ts';
 import { useSettings } from '../../stores/settings.ts';
 import { useToasts } from '../../stores/toasts.ts';
 import { useDefaultAgent } from '../chat/AgentPicker.tsx';
@@ -102,7 +102,7 @@ function FolderAgentsChoice() {
 }
 
 function NewAgentForm({ onDone }: { onDone: () => void }) {
-  const agents = useRuntime((s) => s.agents);
+  const agents = useFolderAgents(useAgents((s) => s.control?.folder));
   const control = useAgents((s) => s.control);
   const select = useAgents((s) => s.select);
   const [name, setName] = useState('');
@@ -190,7 +190,7 @@ function NewAgentForm({ onDone }: { onDone: () => void }) {
 }
 
 function AgentDetail({ agent }: { agent: AgentInfo }) {
-  const api = useRuntime((s) => s.api);
+  const api = useFolderApi(useAgents((s) => s.control?.folder));
   const control = useAgents((s) => s.control);
   const folderDefault = useAgents((s) => s.folderDefault);
   const select = useAgents((s) => s.select);
@@ -376,10 +376,10 @@ function AgentDetail({ agent }: { agent: AgentInfo }) {
 }
 
 export function AgentsScreen() {
-  const agents = useRuntime((s) => s.agents);
+  const agents = useFolderAgents(useAgents((s) => s.control?.folder));
   const selected = useAgents((s) => s.selected);
   const select = useAgents((s) => s.select);
-  const defaultAgent = useDefaultAgent();
+  const defaultAgent = useDefaultAgent(useAgents((s) => s.control?.folder));
   const [creating, setCreating] = useState(false);
   const agent = agents.find((a) => a.name === selected) ?? null;
   return (

@@ -51,7 +51,7 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
   }, [items, follow, v]);
   // Subscribing to chatAgents re-renders when the agent is chosen. All hooks run before the early
   // return below (review U9).
-  useConversations((s) => s.chatAgents[sessionId]);
+  useConversations((s) => (entry ? s.folders[entry.folder]?.chats[sessionId]?.agent : undefined));
   const recheck = useConversations((s) => s.recheck);
   if (!entry) return null;
   const state = entry.turn?.state;
@@ -69,7 +69,7 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
         </h2>
         {agent ? <Badge variant="outline">{agent}</Badge> : null}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <ChangedFiles />
+          <ChangedFiles folder={entry.folder} />
           <TokenUsageLabel entry={entry} />
           <ModelMenu entry={entry} />
           <PolicyMenu entry={entry} />
@@ -153,7 +153,7 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
       {approvals.map((a) => (
         <ApprovalPanel key={`${a.sessionId}|${a.toolCallId}`} sessionId={sessionId} approval={a} />
       ))}
-      {agent ? <Composer entry={entry} /> : <ChooseAgent sessionId={sessionId} />}
+      {agent ? <Composer entry={entry} /> : <ChooseAgent sessionId={sessionId} folder={entry.folder} />}
     </div>
   );
 }

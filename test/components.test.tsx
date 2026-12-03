@@ -16,9 +16,15 @@ import { ConfirmHost } from '../src/ui/kit/confirm.tsx';
 
 const initialConversations = useConversations.getState();
 
+const F = '/f';
+/** The one folder of these tests: its runtime state and its chats. */
+const setAgents = (agents: unknown[]) => useRuntime.getState().setProject(F, { agents: agents as never });
+const setApi = (api: unknown) => useRuntime.getState().setProject(F, { api: api as never });
+const setFolderChats = (p: Record<string, unknown>) => useConversations.setState({ folders: { [F]: { sessions: [], sessionsError: null, chats: {}, changes: null, ...p } } as never });
+
 function entry(turn: { active: boolean; status: string } | null = null): ConversationEntry {
   return {
-    sessionId: 's1', history: [], historyLoaded: true, historyError: null, session: null,
+    sessionId: 's1', folder: F, history: [], historyLoaded: true, historyError: null, session: null,
     turn: turn ? ({ active: turn.active, state: { status: turn.status } } as unknown as ConversationEntry['turn']) : null,
     pastStates: [], version: 0, lastError: null, pending: [], resetModel: null,
   };
@@ -40,7 +46,8 @@ let s: ReturnType<typeof spies>;
 
 beforeEach(() => {
   s = spies();
-  useConversations.setState({ ...initialConversations, ...s, sessions: [], open: {}, chatAgents: {}, chatModels: {}, selected: null });
+  useConversations.setState({ ...initialConversations, ...s, folders: {}, open: {}, selected: null });
+  useRuntime.setState({ folder: F, projects: { [F]: { state: 'running', api: null, agents: [], projectDir: '/p', stopped: null } } });
 });
 afterEach(cleanup);
 
@@ -139,17 +146,17 @@ describe('SessionList', () => {
   ] as unknown as SessionsResponse[];
 
   test('lists chats with their agent, selects on click', () => {
-    useConversations.setState({ sessions, chatAgents: { a: 'assistant' } });
+    setFolderChats({ sessions, chats: { a: { agent: 'assistant', model: null } } });
     render(<SessionList />);
     expect(screen.getByText('First chat')).toBeTruthy();
     expect(screen.getByText('Untitled chat')).toBeTruthy();
     expect(screen.getByText(/^assistant ·/)).toBeTruthy();
     expect(screen.getByText(/^no agent ·/)).toBeTruthy();
     fireEvent.click(screen.getByText('First chat'));
-    expect(s.select).toHaveBeenCalledWith('a');
+    expect(s.select).toHaveBeenCalledWith({ folder: F, sessionId: 'a' });
   });
   test('rename: Enter saves a changed title, Escape cancels', () => {
-    useConversations.setState({ sessions });
+    setFolderChats({ sessions });
     render(<SessionList />);
     fireEvent.click(screen.getByLabelText('Rename First chat'));
     fireEvent.change(screen.getByLabelText('Chat title'), { target: { value: 'Renamed' } });
@@ -161,7 +168,7 @@ describe('SessionList', () => {
     expect(s.rename).toHaveBeenCalledTimes(1);
   });
   test('delete asks first: Cancel keeps the chat, Delete removes it', async () => {
-    useConversations.setState({ sessions });
+    setFolderChats({ sessions });
     render(<><SessionList /><ConfirmHost /></>);
     fireEvent.click(screen.getByLabelText('Delete First chat'));
     await screen.findByText('Delete this chat?');
@@ -174,7 +181,8 @@ describe('SessionList', () => {
     await waitFor(() => expect(s.remove).toHaveBeenCalledWith('a'));
   });
   test('delete is disabled while the chat has a running turn', () => {
-    useConversations.setState({ sessions, open: { a: { ...entry({ active: true, status: 'streaming' }), sessionId: 'a' } } });
+    setFolderChats({ sessions });
+    useConversations.setState({ open: { a: { ...entry({ active: true, status: 'streaming' }), sessionId: 'a' } } });
     render(<SessionList />);
     expect((screen.getByLabelText('Delete First chat') as HTMLButtonElement).disabled).toBe(true);
   });
@@ -182,13 +190,11 @@ describe('SessionList', () => {
 
 describe('agent picker', () => {
   beforeEach(() => {
-    useRuntime.setState({
-      agents: [
+    setAgents([
         { name: 'team', description: 'A team', source: 'built-in', path: '/agents/team.yaml' },
         { name: 'assistant', description: 'The default', source: 'built-in', path: '/agents/assistant.yaml' },
         { name: 'mine', description: 'Project agent', source: 'project', path: '/p/.dad/agents/mine.yaml' },
-      ],
-    });
+      ]);
     useSettings.setState({ settings: { ...DEFAULT_SETTINGS, defaultAgent: 'assistant' } });
   });
   test('New chat lists the default agent first and creates a chat with the chosen one', () => {
@@ -198,17 +204,17 @@ describe('agent picker', () => {
     expect(names[0]).toMatch(/^assistant/);
     expect(names[0]).toMatch(/default/);
     fireEvent.click(screen.getByText('mine'));
-    expect(s.createSession).toHaveBeenCalledWith('mine');
+    expect(s.createSession).toHaveBeenCalledWith(F, 'mine');
     expect(screen.queryByText('Choose the agent for the new chat')).toBeNull();
   });
   test('New chat is disabled without agents', () => {
-    useRuntime.setState({ agents: [] });
+    setAgents([]);
     render(<NewChatButton />);
     expect((screen.getByText('New chat').closest('button') as HTMLButtonElement).disabled).toBe(true);
   });
   test('a chat whose agent is gone says so and records the choice', async () => {
-    useConversations.setState({ chatAgents: { s1: 'deleted-agent' } });
-    render(<ChooseAgent sessionId="s1" />);
+    setFolderChats({ chats: { s1: { agent: 'deleted-agent', model: null } } });
+    render(<ChooseAgent sessionId="s1" folder={F} />);
     expect(screen.getByText(/“deleted-agent” of this chat no longer exists/)).toBeTruthy();
     fireEvent.click(screen.getByText('team'));
     await waitFor(() => expect(s.setAgent).toHaveBeenCalledWith('s1', 'team'));
@@ -247,7 +253,7 @@ describe('chat header menus (milestone 2)', () => {
   test('the model menu offers Default and a typed model with the provider prefix', async () => {
     const { ModelMenu } = await import('../src/ui/chat/ChatMenus.tsx');
     useSettings.setState({ settings: { ...DEFAULT_SETTINGS, provider: { kind: 'custom', baseUrl: 'http://h/v1', model: 'brain', hasKey: false } } });
-    useRuntime.setState({ api: { getSessionModels: async () => { throw new Error('404'); } } as never });
+    setApi({ getSessionModels: async () => { throw new Error('404'); } });
     render(<ModelMenu entry={entry()} />);
     expect(screen.getByLabelText('Model').textContent).toContain('Default (brain)');
     fireEvent.click(screen.getByLabelText('Model'));
@@ -259,8 +265,8 @@ describe('chat header menus (milestone 2)', () => {
   test('back to Default after an override sends the default once', async () => {
     const { ModelMenu } = await import('../src/ui/chat/ChatMenus.tsx');
     useSettings.setState({ settings: { ...DEFAULT_SETTINGS, provider: { kind: 'custom', baseUrl: 'http://h/v1', model: 'brain', hasKey: false } } });
-    useRuntime.setState({ api: { getSessionModels: async () => ({ agent: 'root', current_model_ref: 'endpoint/evilbrain', models: [{ name: 'endpoint/evilbrain', ref: 'endpoint/evilbrain', is_current: true }] }) } as never });
-    useConversations.setState({ chatModels: { s1: 'endpoint/evilbrain' } });
+    setApi({ getSessionModels: async () => ({ agent: 'root', current_model_ref: 'endpoint/evilbrain', models: [{ name: 'endpoint/evilbrain', ref: 'endpoint/evilbrain', is_current: true }] }) });
+    setFolderChats({ chats: { s1: { agent: 'assistant', model: 'endpoint/evilbrain' } } });
     render(<ModelMenu entry={entry()} />);
     expect(screen.getByLabelText('Model').textContent).toContain('evilbrain');
     fireEvent.click(screen.getByLabelText('Model'));

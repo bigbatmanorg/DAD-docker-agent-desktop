@@ -28,7 +28,7 @@ export interface ChatScreenProps {
 
 export function ChatScreen(props: ChatScreenProps) {
   const folder = useRuntime((s) => s.folder);
-  const stopped = useRuntime((s) => s.stopped);
+  const stopped = useRuntime((s) => (s.folder ? s.projects[s.folder]?.stopped : null) ?? null);
   const selected = useConversations((s) => s.selected);
   const createError = useConversations((s) => s.createError);
   const setupOpen = useStartup((s) => s.setupOpen);
@@ -74,7 +74,7 @@ export function ChatScreen(props: ChatScreenProps) {
           {view === 'agents' ? (
             <AgentsScreen />
           ) : selected ? (
-            <ConversationView key={selected} sessionId={selected} />
+            <ConversationView key={selected.sessionId} sessionId={selected.sessionId} />
           ) : (
             <EmptyState icon={<MessagesSquare />} title="No chat selected">
               Choose a chat on the left, or start one with “New chat”.
