@@ -37,6 +37,20 @@ followed by one report per released milestone.
 - Change: `scripts/clean-staging.mjs` deletes `.tmp/` (and a stale source map) before
   `bundle:release` and again right before `neu build`.
 
+### 2026-12-03 — esbuild 0.25 → 0.28.2
+
+- Evidence: `npm install vitest@5.1.2` failed with ERESOLVE: vite 8 (needed by vitest 5) has a peer
+  dependency `esbuild ^0.27.0 || ^0.28.0`.
+- Change: esbuild 0.28.2 (the version the old project used). No build flags changed.
+
+### 2026-12-03 — Native folder dialog under Xvfb
+
+- Evidence: under `xvfb-run` without a window manager, clicking "Open folder…" opened the GTK
+  folder dialog (keyboard input reached it and `dad.log` logged `folder: dialog returned …`, after
+  which the runtime started on that folder), but the dialog never appeared in screenshots.
+- Change: `openFolder()` now logs the dialog result and shows an error when the dialog call fails
+  (it used to drop the error). The dialog's appearance on Linux is not verified headless.
+
 ## Milestone reports
 
 ### Milestone 1 — Fix the shell (0.1.1), released 2026-12-03
@@ -102,3 +116,36 @@ Evidence (2026-12-03):
 - Installed copies updated themselves 0.1.1 → 0.1.2 on Windows and on Linux (`dad.log`).
 
 Not verified: nothing open for this milestone (the app does not use the helper yet).
+
+### Milestone 3 — Foundation: UI stack, downloads, runtime start (0.1.3), released 2026-12-03
+
+Done: React 19 + zustand + Tailwind 4 + vitest tooling; `src/platform/` (paths, quoting, files,
+helper spawning, env, dialogs, clipboard, curl download with the URL on stdin); helper and runtime
+provisioning; agents moved to `resources/agents`; staging, engine config and supervisor; start-up
+sequence with a status screen (step, progress bar, error + Retry, folder chooser, agent list);
+`exitProcessOnClose: false` and a close handler that stops the helper first.
+
+Evidence (2026-12-03):
+- `npm run typecheck`, `npm test` (vitest, 19 tests incl. Linux- and Windows-style path tests),
+  `npm run build`: pass. CI green on master and the tag (both bridge-test systems).
+- Linux GUI check: `dad.log` has `bridge: ready port=… pid=… runtimePid=…`,
+  `runtime: running tag=v1.168.1`, `agents: assistant,team`, `shutdown: clean`; the screenshot
+  shows the agent list; afterwards `kill -0` fails for both pids.
+- Linux, `kill -9` of the Neutralino process: helper and docker-agent gone in under 1 s.
+- Helper download path (`DAD_BRIDGE_BASE_URL=file://…/dist/bridge`, empty `DAD_HOME`): the helper
+  appeared as `bin/dad-bridge-<sha12>` with mode 755 and the lock's hash; the runtime started.
+- Runtime download path (empty `DAD_HOME`): 162 MB downloaded in ~13 s with a visible progress bar
+  (screenshot), hash matches the pin; the second start skipped the download.
+- `dist/release/resources.neu`: 303 KB.
+- Windows (desktop session, built copy in `C:\dadwork\app dir`, project `C:\dadwork\my proj`,
+  empty `DAD_HOME`): helper and runtime downloaded, "Runtime ready" with the agent list
+  (screenshots of the progress bar and the ready screen). Sampling every 0.5 s showed no new
+  visible window except DAD; the `cmd`, `conhost`, `dad-bridge` and `docker-agent` processes had
+  no window. Closing the window (WM_CLOSE) logged `shutdown: clean` and left no `dad-bridge` or
+  `docker-agent`. Ending `dad.exe` hard: both gone after 225 ms.
+- After release: the installed copies on Windows and Linux updated 0.1.2 → 0.1.3, downloaded the
+  helper from the GitHub release (hash equal to the published `SHA256SUMS`) and docker-agent, and
+  reached `agents: assistant,team`.
+
+Not verified: a console window that flashes for less than 0.5 s would not be caught by sampling
+(none was seen). The GTK folder dialog's appearance on Linux (see above).
