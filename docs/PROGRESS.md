@@ -258,3 +258,35 @@ Not verified / limits: docker-agent runs tools it marks read-only (for example `
 `list_directory`) without asking; DAD approves nothing itself, it only answers the confirmations
 docker-agent requests. The `[[ask]]` question card was exercised through the client
 (integration test) but not clicked in the GUI.
+
+### Milestone 6 — Teams and chat management (0.1.6), released 2026-12-03
+
+Done: per-chat "Auto-approve" switch (POST `/tools/toggle`, off by default, shown in the header,
+red with a warning tooltip when on); step-limit prompt (`max_iterations_reached`: Continue sends
+`approve`, Stop sends `reject`; reducer and controller tested); delegations shown as one
+collapsible group with the sub-agent's items inside, each labelled with the agent; sub-agent
+approvals in the same panel, answered on the root session; rename and delete in the chat list
+(delete asks for confirmation and removes the `chats.json` entry); token usage in the header from
+the latest root `token_usage` event, "Usage unknown" before one arrives.
+
+Evidence (2026-12-03):
+- `npm run typecheck`, `npm test` (82 tests with the integration suites), `npm run build`: pass.
+  CI run on master: 13/13 integration tests on `ubuntu-latest` and on `windows-latest`.
+- New integration tests: `[[delegate]]` (the delegation names `helper`, the helper's text
+  "Hello, naïve wörld 🚀!" is attributed to `helper` in its child session, and the stored history
+  keeps it in the `transfer_task` result); auto-approve on + `[[write]]` (file written, no
+  approval seen); auto-approve off again (turn waits in `waiting-approval`, file absent); rename
+  and delete through the client.
+- The `waiting-approval` test from milestone 5 still passes (no tool runs without a decision).
+- Linux GUI, fixture agent as a project agent, `[[delegate]] go`: the screenshot shows
+  "Delegated to helper" with "Assistant · helper" and its text inside the group, the root's
+  "Delegation complete.", token usage "In 104 · Out 2 · $0.0000" and the auto-approve switch.
+- Windows (desktop session, UI Automation): the fixture agent delegated to `helper`; the history
+  read through the API shows `assistant(helper): "Hello, naïve wörld 🚀!"`; a second chat was
+  renamed ("Renamed on Windows", log `chat: renamed`) and deleted after the confirmation dialog
+  (screenshot; log `chat: deleted`; `chats.json` keeps only the other chat).
+- Installed copies on Windows and Linux updated 0.1.5 → 0.1.6.
+
+Not verified: the step-limit prompt against the real runtime (no mock scenario reaches
+`max_iterations`; covered by reducer and controller tests); `transfer_task` asked for no approval
+in these runs (docker-agent treats it as read-only).
