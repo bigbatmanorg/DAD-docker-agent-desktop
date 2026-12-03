@@ -189,7 +189,9 @@ With `keyVar` the helper reads that one variable from `envFile` itself and sends
 `Authorization: Bearer`; the key never reaches the UI, stdout, a log or a command line. http and
 https are allowed (local endpoints are http); a redirect to another scheme, host or port is
 refused, so the key only goes to `baseUrl`. 10 s timeout, 1 MB response limit. The model menu
-uses it for custom endpoints (roadmap 0.5 milestone 1).
+uses it for custom endpoints (roadmap 0.5 milestone 1). Since 0.5 milestone 2 the line may also
+carry `"key": "<typed key>"` instead of `keyVar`: "Test" in the provider form uses it for a key
+that is typed but not saved yet; it travels only on stdin and is never printed.
 
 ### 3.5 `dad-bridge check-agent`
 
@@ -353,7 +355,8 @@ Startup order (each step finishes before the next):
    of `dist/bridge/`).
 4. Runtime present? Look for `runtime/<tag>/docker-agent[.exe]`. If missing: run
    `dad-bridge fetch` and show a progress bar. `DAD_RUNTIME=<path>` skips this (development, tests).
-5. Provider chosen? If `settings.json` has no provider, show the setup screen and wait.
+5. Providers chosen? If `settings.json` has no provider (or no default model and the list is not
+   `[environment]`), show the setup screen and wait.
 6. Stage agents, write `engine/config/config.yaml`, start the helper, wait for `ready`.
 
 Changing the runtime version = changing `src/runtime.lock.json` in a new app release
@@ -376,7 +379,8 @@ system, the last 50 lines of `dad.log` with secrets redacted).
 ```json
 {
   "schemaVersion": 1,
-  "provider": null,
+  "providers": [],
+  "defaultModel": null,
   "defaultAgent": "assistant",
   "recentFolders": [],
   "theme": "system",
@@ -388,38 +392,69 @@ system, the last 50 lines of `dad.log` with secrets redacted).
 the folders whose chats are folded away. On the first start of 0.4 the list is the opened folder
 only. `recentFolders` stays and feeds "Add folder…".
 
-`provider` is one of:
+`providers` and `defaultModel` (0.5 milestone 2, approved by the user on 2026-12-03; they
+replace the single `provider` of 0.4):
 
-- `{ "kind": "catalog", "name": "anthropic", "model": "claude-sonnet-5-5", "keyVar": "ANTHROPIC_API_KEY" }`
-- `{ "kind": "custom", "baseUrl": "http://localhost:11434/v1", "model": "qwen3", "hasKey": false }`
-- `{ "kind": "environment" }` — no explicit model; docker-agent picks from keys already in the
-  environment. Label it "advanced" in the UI: with `GITHUB_TOKEN` set it picks GitHub Copilot.
+```json
+{
+  "providers": [
+    { "id": "endpoint", "kind": "custom", "label": "Local", "baseUrl": "http://localhost:11434/v1", "keyVar": "DAD_ENDPOINT_KEY" },
+    { "id": "anthropic", "kind": "catalog", "keyVar": "ANTHROPIC_API_KEY" },
+    { "id": "environment", "kind": "environment" }
+  ],
+  "defaultModel": "endpoint/qwen3"
+}
+```
 
-What the app derives from it on every runtime start:
+- `id` is the provider name in model refs (`<id>/<model>`). Catalog providers use their catalog
+  name. A custom endpoint's id is made from its label (lower case, `[a-z0-9-]`, at most 40
+  characters, `-2`, `-3`… when taken), must not be a catalog provider name or `environment`, and
+  never changes after it was saved (chats store refs).
+- `keyVar` is `null` when there is no key. Catalog providers use the first entry of their
+  `envVars` in the catalog (none for Ollama, Docker Model Runner). Custom endpoints get
+  `DAD_KEY_<ID>` (upper case, `-` → `_`); the endpoint migrated from 0.4 keeps
+  `DAD_ENDPOINT_KEY`.
+- `environment` means "docker-agent may also use keys from the environment" (the 0.4 "advanced"
+  choice; with `GITHUB_TOKEN` set docker-agent picks GitHub Copilot). docker-agent always sees the
+  helper's environment, so the entry changes only one thing: `defaultModel` may be `null` (docker-agent
+  chooses) only when the list is `[environment]`.
+- Migration of the 0.4 `provider` when `providers` is missing: catalog → one catalog entry and
+  `defaultModel: "<name>/<model>"`; custom → `{ id: "endpoint", label: "Endpoint", keyVar:
+  "DAD_ENDPOINT_KEY" or null }` and `defaultModel: "endpoint/<model>"`, so existing
+  `endpoint/<model>` refs in `chats.json` stay valid; environment → `[environment]`. The old field
+  is read, never written again (the next settings write drops it).
+- Entries that are not valid (unknown kind, catalog id that is not a catalog name, custom id that
+  breaks the rules above, duplicate id, base URL that is not http/https) are left out when the
+  file is read.
 
-| Provider kind | `env.DOCKER_AGENT_DEFAULT_MODEL` | `engine/config/config.yaml` | `.env` line |
-|---|---|---|---|
-| catalog | `<name>/<model>` | `version: v1` only | `<keyVar>=<key>` |
-| custom | `endpoint/<model>` | `version: v1` plus the block below | `DAD_ENDPOINT_KEY=<key>` when a key was given |
-| environment | not set | `version: v1` only | none |
+What the app derives on every runtime start:
+
+- `env.DOCKER_AGENT_DEFAULT_MODEL` = `defaultModel` (not set when it is `null`).
+- `engine/config/config.yaml`: `version: v1`, plus one block per custom entry:
 
 ```yaml
 version: v1
 providers:
-  endpoint:
+  <id>:
     api_type: openai_chatcompletions
-    base_url: "<baseUrl without trailing slash>"   # write the value with JSON.stringify
-    token_key: DAD_ENDPOINT_KEY     # only when a key was given; otherwise leave this line out
+    base_url: "<baseUrl without trailing slash>"   # written with JSON.stringify
+    token_key: <keyVar>      # only when keyVar is set; otherwise the line is left out
 ```
 
-- `keyVar` is the first entry of that provider's `envVars` in the catalog. Providers without one
-  (Ollama, Docker Model Runner) get no key field.
-- The key may be left empty when the variable is already set in the environment; say so in the
-  form ("DAD will use <VAR> from your environment").
-- All built-in agents say `model: auto`, so changing the provider never rewrites agent files.
-- Keys are read by docker-agent once at startup: after any provider or key change, restart the helper.
+- Keys are `<keyVar>=<key>` lines in `DAD_HOME/.env`, written with `dad-bridge write-private`;
+  removing a provider removes its line the same way.
+
+- All built-in agents say `model: auto`, so a provider or model choice never rewrites agent files.
+- Keys and `DOCKER_AGENT_DEFAULT_MODEL` are read by docker-agent once at startup: adding, editing
+  or removing a provider, a key change, or a new default model restarts every running runtime of
+  the window (asking first while a turn runs). Choosing a model for a chat does not.
+- A key may be left empty when the variable is already set in the environment; the form says so
+  ("DAD will use <VAR> from your environment").
 - The key is typed into a password field, written with `dad-bridge write-private`, and never
-  stored in `settings.json`, logged, or shown again.
+  stored in `settings.json`, logged, or shown again. "Test" on a custom endpoint runs
+  `dad-bridge list-models`; a key typed but not saved yet travels to the helper on stdin.
+- A chat whose model ref names a removed provider is left as it is: its next run shows
+  docker-agent's error and the model menu marks the ref "provider removed".
 - The provider catalog (names, key variables, default models) is ported from the old project's
   `packages/agent-client/src/starter/providers.generated.ts`.
 
@@ -469,7 +504,8 @@ then deletes it.
 Screens:
 
 1. Startup progress (update check, downloads) with clear error text and a Retry button.
-2. Provider setup (first run, and from a settings button later).
+2. Providers (first run: the add-provider form for one provider; later from a settings button:
+   the list of providers with Add, Edit, Remove and the default model).
 3. Folder chooser when the window has no folder at all: an "Open folder…" button (native dialog)
    and the recent folders.
 4. Chat: left column with "Add folder…" (native dialog or a recent folder) and a tree of folders.
