@@ -131,7 +131,9 @@ export async function startMockModelServer(opts: { scenarios?: Record<string, Mo
         const messages = body.messages ?? [];
         const text = lastUserText(messages);
         // The last marker wins: after a cancelled turn docker-agent merges consecutive user messages.
-        const name = [...text.matchAll(/\[\[(\w+)\]\]/g)].pop()?.[1];
+        // A sub-agent gets its task in the system prompt and "Please proceed." as the user message.
+        const systemText = messages.filter((m) => m.role === 'system').map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n');
+        const name = [...text.matchAll(/\[\[(\w+)\]\]/g)].pop()?.[1] ?? [...systemText.matchAll(/\[\[(\w+)\]\]/g)].pop()?.[1];
         // The runtime's title generator (pkg/sessiontitle) sends the user text too; answer it with plain text.
         const isTitle = messages.some((m) => m.role === 'system' && typeof m.content === 'string' && /generates concise, descriptive titles/.test(m.content));
         const scenario: MockScenario = isTitle

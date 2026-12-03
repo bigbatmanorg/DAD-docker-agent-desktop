@@ -153,6 +153,8 @@ export class RunState {
   sessions = new Map<string, SessionNode>();
   /** Keyed by session id (upstream allows one waiting confirmation per session). */
   approvals = new Map<string, PendingApproval>();
+  /** Set by max_iterations_reached until the user answers (POST /resume approve = continue, reject = stop). */
+  iterationLimit: { max: number; sessionId: string } | null = null;
   elicitations = new Map<string, PendingElicitation>();
   title: string | null = null;
   currentAgent: string | null = null;
@@ -259,6 +261,20 @@ export class RunState {
     this.bump();
   }
   /** Record an elicitation answer BEFORE sending it (runtime events may arrive before the HTTP call returns). */
+  /** Records the answer to the step limit before it is sent; returns the pending limit or null. */
+  noteIterationDecision(): { max: number; sessionId: string } | null {
+    const p = this.iterationLimit;
+    if (!p) return null;
+    this.iterationLimit = null;
+    this.recomputeWaiting();
+    this.bump();
+    return p;
+  }
+  revertIterationDecision(p: { max: number; sessionId: string }): void {
+    this.iterationLimit = p;
+    this.recomputeWaiting();
+    this.bump();
+  }
   noteElicitationAnswer(key: string, action: string): PendingElicitation | null {
     const e = this.elicitations.get(key);
     if (!e) return null;
@@ -409,7 +425,7 @@ export class RunState {
   private recomputeWaiting(): void {
     if (['finished', 'failed', 'cancelled', 'cancelling', 'disconnected'].includes(this.status)) return;
     if (this.approvals.size > 0) this.status = 'waiting-approval';
-    else if (this.elicitations.size > 0) this.status = 'waiting-input';
+    else if (this.elicitations.size > 0 || this.iterationLimit) this.status = 'waiting-input';
     else if (this.status === 'waiting-approval' || this.status === 'waiting-input') this.status = 'running';
   }
 
@@ -440,6 +456,7 @@ export class RunState {
           this.stopReason = e.reason ?? null;
           this.finishReason = e.finish_reason ?? null;
           this.approvals.clear();
+          this.iterationLimit = null;
           for (const [k, v] of this.elicitations) {
             this.elicitations.delete(k);
             this.setElicitationItem(v.itemId, { status: 'closed', answer: null });
@@ -645,6 +662,8 @@ export class RunState {
         break;
       case 'max_iterations_reached':
         this.push({ kind: 'notice', level: 'warning', eventType: e.type, text: `Maximum iterations reached (${e.max_iterations})`, raw }, ctx.sessionId, ctx.attribution, ctx.agent, at);
+        this.iterationLimit = { max: e.max_iterations ?? 0, sessionId: ctx.sessionId ?? this.rootSessionId };
+        this.recomputeWaiting();
         break;
       case 'model_fallback':
         this.push({ kind: 'notice', level: 'warning', eventType: e.type, text: `Model ${e.failed_model} failed (${e.reason}); falling back to ${e.fallback_model} (attempt ${e.attempt}/${e.max_attempts})`, raw }, ctx.sessionId, ctx.attribution, ctx.agent, at);

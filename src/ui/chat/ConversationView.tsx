@@ -11,7 +11,9 @@ import { EmptyState, Spinner } from '../kit/misc.tsx';
 import { ApprovalPanel } from './ApprovalPanel.tsx';
 import { ChooseAgent } from './AgentPicker.tsx';
 import { Composer } from './Composer.tsx';
-import { TimelineRow } from './TimelineItems.tsx';
+import { AutoApproveSwitch, TokenUsageLabel } from './ChatHeaderExtras.tsx';
+import { IterationLimitPanel } from './IterationLimitPanel.tsx';
+import { groupDelegations, TimelineRow } from './TimelineItems.tsx';
 
 const STATUS_LABEL: Record<string, { text: string; variant: 'default' | 'primary' | 'success' | 'warning' | 'destructive' | 'outline' }> = {
   idle: { text: 'idle', variant: 'outline' },
@@ -35,7 +37,8 @@ export function RunStatusBadge({ status }: { status: string }) {
 export function ConversationView({ sessionId }: { sessionId: string }) {
   const entry = useConversations((s) => s.open[sessionId]);
   const loadHistory = useConversations((s) => s.loadHistory);
-  const items = useMemo(() => (entry ? visibleItems(entry) : []), [entry]);
+  const all = useMemo(() => (entry ? visibleItems(entry) : []), [entry]);
+  const { top: items, children } = useMemo(() => groupDelegations(all), [all]);
   const parentRef = useRef<HTMLDivElement>(null);
   const [follow, setFollow] = useState(true);
   const v = useVirtualizer({ count: items.length, getScrollElement: () => parentRef.current, estimateSize: () => 80, overscan: 8, getItemKey: (i) => items[i]!.id });
@@ -58,6 +61,8 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
         </h2>
         {agent ? <Badge variant="outline">{agent}</Badge> : null}
         <div className="ml-auto flex items-center gap-2">
+          <TokenUsageLabel entry={entry} />
+          <AutoApproveSwitch entry={entry} />
           {state ? <RunStatusBadge status={state.status} /> : null}
           {state && state.transport === 'error' ? <Badge variant="destructive">transport error</Badge> : null}
           <Button size="icon-sm" variant="ghost" aria-label="Reload history from the runtime" title="Reload history from the runtime" onClick={() => void loadHistory(sessionId)} disabled={!!entry.turn?.active}>
@@ -96,7 +101,7 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
           <div style={{ height: v.getTotalSize(), position: 'relative' }} className="mx-auto max-w-4xl">
             {v.getVirtualItems().map((vi) => (
               <div key={vi.key} data-index={vi.index} ref={v.measureElement} className="absolute left-0 right-0 px-3 py-1.5" style={{ transform: `translateY(${vi.start}px)` }}>
-                <TimelineRow item={items[vi.index]!} sessionId={sessionId} />
+                <TimelineRow item={items[vi.index]!} sessionId={sessionId} groups={children} />
               </div>
             ))}
           </div>
@@ -114,6 +119,7 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
           <AlertTriangle className="mt-0.5 size-4 shrink-0" /> <span className="min-w-0 break-words">{entry.lastError}</span>
         </div>
       ) : null}
+      {state?.iterationLimit ? <IterationLimitPanel sessionId={sessionId} max={state.iterationLimit.max} /> : null}
       {approvals.map((a) => (
         <ApprovalPanel key={`${a.sessionId}|${a.toolCallId}`} sessionId={sessionId} approval={a} />
       ))}

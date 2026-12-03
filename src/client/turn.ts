@@ -163,6 +163,20 @@ export class TurnController {
     }
   }
 
+  /** Answers max_iterations_reached: continue (approve, 10 more iterations) or stop (reject). */
+  async answerIterationLimit(decision: 'continue' | 'stop'): Promise<void> {
+    const pending = this.state.noteIterationDecision();
+    if (!pending) throw new AgentClientError({ category: 'conflict', domain: 'application', message: 'the agent is not waiting at its step limit', operation: 'turn.answerIterationLimit' });
+    this.onChange();
+    try {
+      await this.api.resume(this.sessionId, decision === 'continue' ? 'approve' : 'reject');
+    } catch (e) {
+      this.state.revertIterationDecision(pending);
+      this.onChange();
+      throw e;
+    }
+  }
+
   async answerElicitation(key: string, action: ElicitationAction, content: Record<string, unknown> | null): Promise<void> {
     const pending = this.state.noteElicitationAnswer(key, action);
     if (!pending) throw new AgentClientError({ category: 'conflict', domain: 'application', message: 'no pending elicitation with this id (already answered or closed)', operation: 'turn.answerElicitation' });

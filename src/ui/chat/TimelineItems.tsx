@@ -232,15 +232,45 @@ function NoticeItem({ item }: { item: ItemOf<'notice'> }) {
   );
 }
 
-function DelegationItem({ item }: { item: ItemOf<'delegation'> }) {
+/**
+ * Splits items into top-level rows and, per delegated child session, the items produced in it, so a
+ * delegation (transfer_task) renders as one collapsible group.
+ */
+export function groupDelegations(items: TimelineItem[]): { top: TimelineItem[]; children: Map<string, TimelineItem[]> } {
+  const childIds = new Set(items.filter((i) => i.kind === 'delegation').map((i) => (i as ItemOf<'delegation'>).childSessionId));
+  const children = new Map<string, TimelineItem[]>();
+  const top: TimelineItem[] = [];
+  for (const it of items) {
+    if (it.sessionId && childIds.has(it.sessionId)) {
+      const list = children.get(it.sessionId) ?? [];
+      list.push(it);
+      children.set(it.sessionId, list);
+    } else top.push(it);
+  }
+  return { top, children };
+}
+
+function DelegationItem({ item, sessionId, groups }: { item: ItemOf<'delegation'>; sessionId: string; groups?: Map<string, TimelineItem[]> }) {
+  const [open, setOpen] = useState(true);
+  const inner = groups?.get(item.childSessionId) ?? [];
   return (
-    <div className="flex items-center gap-2 rounded-md border border-dashed px-2.5 py-1.5 text-xs">
-      <GitBranch className="size-3.5" />
-      Delegated to <span className="font-medium">{item.childAgent}</span>
-      <span className="font-mono text-[10px] text-muted-foreground">{item.childSessionId.slice(0, 8)}</span>
-      <Badge variant={item.status === 'completed' ? 'success' : 'primary'} className="ml-auto">
-        {item.status}
-      </Badge>
+    <div className="rounded-md border border-dashed">
+      <button className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+        <GitBranch className="size-3.5" />
+        Delegated to <span className="font-medium">{item.childAgent}</span>
+        <span className="text-muted-foreground">({inner.length} item{inner.length === 1 ? '' : 's'})</span>
+        <Badge variant={item.status === 'completed' ? 'success' : 'primary'} className="ml-auto">
+          {item.status}
+        </Badge>
+      </button>
+      {open && inner.length ? (
+        <div className="flex flex-col gap-1.5 border-t py-1.5 pl-4 pr-1.5">
+          {inner.map((it) => (
+            <TimelineRow key={it.id} item={it} sessionId={sessionId} {...(groups ? { groups } : {})} />
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -285,7 +315,7 @@ function GapItem({ item }: { item: ItemOf<'gap'> }) {
   );
 }
 
-export const TimelineRow = memo(function TimelineRow({ item, sessionId }: { item: TimelineItem; sessionId: string }) {
+export const TimelineRow = memo(function TimelineRow({ item, sessionId, groups }: { item: TimelineItem; sessionId: string; groups?: Map<string, TimelineItem[]> }) {
   switch (item.kind) {
     case 'user':
       return <UserItem item={item} />;
@@ -296,7 +326,7 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId }: { item
     case 'notice':
       return <NoticeItem item={item} />;
     case 'delegation':
-      return <DelegationItem item={item} />;
+      return <DelegationItem item={item} sessionId={sessionId} {...(groups ? { groups } : {})} />;
     case 'shell':
       return <ShellItem item={item} />;
     case 'elicitation':

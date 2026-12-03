@@ -10,7 +10,7 @@ const S = 'root';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** A fake API whose run() streams the given events, optionally slowly, and honours cancel/abort. */
-function fakeApi(opts: { openDelayMs?: number; events?: Record<string, unknown>[]; eventDelayMs?: number }) {
+function fakeApi(opts: { openDelayMs?: number; events?: Record<string, unknown>[]; eventDelayMs?: number; holdMs?: number }) {
   let streaming = false;
   const calls = { run: 0, status: 0 };
   const api = {
@@ -34,6 +34,7 @@ function fakeApi(opts: { openDelayMs?: number; events?: Record<string, unknown>[
           if (cancelled) break;
           yield ev(e);
         }
+        for (let waited = 0; waited < (opts.holdMs ?? 0) && !cancelled; waited += 10) await sleep(10);
         streaming = false;
         settle({ end: cancelled ? { kind: 'cancelled' } : { kind: 'eof' }, truncatedEvent: false, oversizeEvents: 0 });
       })();
@@ -103,6 +104,32 @@ describe('TurnController', () => {
     const t = new TurnController(api, S);
     await t.start({ agentId: 'a', messages: [{ role: 'user', content: 'hi' }] });
     await expect(t.start({ agentId: 'a', messages: [{ role: 'user', content: 'again' }] })).rejects.toMatchObject({ category: 'conflict' });
+    await t.finished;
+  });
+});
+
+describe('step limit', () => {
+  it('max_iterations_reached waits for an answer; continue sends approve, stop sends reject', async () => {
+    const resumes: string[] = [];
+    const { api } = fakeApi({
+      events: [
+        { type: 'stream_started', session_id: S, agent_name: 'a' },
+        { type: 'max_iterations_reached', max_iterations: 3, session_id: S, agent_name: 'a' },
+      ],
+      holdMs: 300,
+    });
+    (api as unknown as { resume: (id: string, c: string) => Promise<void> }).resume = async (_id, c) => {
+      resumes.push(c);
+    };
+    const t = new TurnController(api, S);
+    await t.start({ agentId: 'a', messages: [{ role: 'user', content: 'go' }] });
+    await sleep(30);
+    expect(t.state.iterationLimit).toEqual({ max: 3, sessionId: S });
+    expect(t.state.status).toBe('waiting-input');
+    await t.answerIterationLimit('continue');
+    expect(t.state.iterationLimit).toBeNull();
+    await expect(t.answerIterationLimit('stop')).rejects.toMatchObject({ category: 'conflict' });
+    expect(resumes).toEqual(['approve']);
     await t.finished;
   });
 });

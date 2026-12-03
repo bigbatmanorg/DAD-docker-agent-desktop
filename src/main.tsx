@@ -19,6 +19,7 @@ import { useConversations } from './stores/conversations.ts';
 import { useRuntime } from './stores/runtime.ts';
 import { ChatScreen } from './ui/chat/ChatScreen.tsx';
 import { StartupScreen } from './ui/StartupScreen.tsx';
+import { ConfirmHost } from './ui/kit/confirm.tsx';
 import { Toaster } from './ui/Toaster.tsx';
 import { checkAndUpdate, ensureWindowsLauncher, type UpdateStatus } from './updater.ts';
 
@@ -232,6 +233,7 @@ async function main(): Promise<void> {
           />
         )}
         <Toaster />
+        <ConfirmHost />
       </>
     );
   }

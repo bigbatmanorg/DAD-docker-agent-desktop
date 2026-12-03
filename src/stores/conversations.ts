@@ -44,6 +44,9 @@ interface ConversationsStore {
   cancel(id: string): Promise<void>;
   approve(id: string, confirmation: ResumeConfirmation, opts?: { reason?: string; toolName?: string; sessionId?: string }): Promise<void>;
   answerElicitation(id: string, key: string, action: 'accept' | 'decline' | 'cancel', content: Record<string, unknown> | null): Promise<void>;
+  answerLimit(id: string, decision: 'continue' | 'stop'): Promise<void>;
+  /** Flips auto-approve for the chat (POST /tools/toggle) and re-reads the session. */
+  toggleAutoApprove(id: string): Promise<void>;
   rename(id: string, title: string): Promise<void>;
   remove(id: string): Promise<void>;
   /** Forget everything (runtime restarted on another folder or stopped). */
@@ -208,9 +211,30 @@ export const useConversations = create<ConversationsStore>((set, get) => {
       }
       bump(id);
     },
+    async answerLimit(id, decision) {
+      const t = get().open[id]?.turn;
+      if (!t) return;
+      try {
+        await t.answerIterationLimit(decision);
+      } catch (e) {
+        patch(id, { lastError: errText(e) });
+      }
+      bump(id);
+    },
+    async toggleAutoApprove(id) {
+      try {
+        await api().toggleToolsApproved(id);
+        const session = await api().getSession(id);
+        patch(id, { session });
+        await log(`chat: auto-approve ${session.tools_approved ? 'on' : 'off'} session=${id}`);
+      } catch (e) {
+        patch(id, { lastError: errText(e) });
+      }
+    },
     async rename(id, title) {
       try {
         await api().updateTitle(id, title);
+        await log(`chat: renamed session=${id}`);
         const e = get().open[id];
         if (e) for (const st of [...e.pastStates, ...(e.turn ? [e.turn.state] : [])]) st.title = title;
         await get().refreshSessions();
@@ -222,6 +246,7 @@ export const useConversations = create<ConversationsStore>((set, get) => {
     async remove(id) {
       try {
         await api().deleteSession(id, { wait: true, timeout: '10s' });
+        await log(`chat: deleted session=${id}`);
         set({ chatAgents: await setChatAgent(projectDir(), id, null) });
         const open = { ...get().open };
         delete open[id];
