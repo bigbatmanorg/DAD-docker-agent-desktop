@@ -23,6 +23,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
       - uses: actions/setup-go@v5
         with:
@@ -44,6 +45,15 @@ jobs:
         run: |
           go vet ./...
           go test -v -count=1 ./...
+
+      - run: npm ci
+
+      - name: Integration tests (client against docker-agent through dad-bridge)
+        shell: bash
+        run: |
+          node scripts/build-bridge.mjs
+          if [ "$RUNNER_OS" = "Windows" ]; then b=dad-bridge-win_x64.exe; else b=dad-bridge-linux_x64; fi
+          DAD_BRIDGE="$PWD/dist/bridge/$b" npx vitest run --reporter=verbose test/integration
 
   build:
     runs-on: ubuntu-latest
