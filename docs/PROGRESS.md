@@ -84,6 +84,14 @@ followed by one report per released milestone.
   model takes the last `[[marker]]` of the last user message, because docker-agent merges
   consecutive user messages after a cancelled turn.
 
+### 2026-12-03 — Regression on 0.1.7: a new chat's composer did not get focus
+
+- Evidence: in the milestone 8 run against the installed 0.1.7, the second "New chat" was
+  created but the typed message went nowhere: the conversation view was reused when the selected
+  chat changed, so the composer's auto-focus did not fire again.
+- Change: the conversation view is keyed by the chat id (remounted per chat). Checked in the
+  Linux GUI: two new chats in a row, both messages sent. Released as 0.1.8.
+
 ## Milestone reports
 
 ### Milestone 1 — Fix the shell (0.1.1), released 2026-12-03

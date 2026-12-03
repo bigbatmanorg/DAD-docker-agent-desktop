@@ -63,7 +63,7 @@ export function ChatScreen(props: ChatScreenProps) {
           ) : null}
           <div className="min-h-0 flex-1">
           {selected ? (
-            <ConversationView sessionId={selected} />
+            <ConversationView key={selected} sessionId={selected} />
           ) : (
             <EmptyState icon={<MessagesSquare />} title="No chat selected">
               Choose a chat on the left, or start one with “New chat”.
