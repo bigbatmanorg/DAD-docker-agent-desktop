@@ -153,6 +153,12 @@ Order observed for a plain text reply **[run]**:
   agents `root`, `coder`, `reviewer`, `researcher` and offers `transfer_task` to `root`.
 - Toolset type names used: `filesystem`, `shell`, `todo`, `fetch`. **[run]**
 - `sub_agents: [name, ...]` on an agent makes it a team lead. **[run]**
+- An agent file that does not parse does not stop the server: `GET /api/agents` leaves it out, and
+  `GET /api/agents/<name>` answers with the load error (with terminal colour codes). **[run]**
+- A sub-agent gets its delegated task in its system prompt; its only user message is
+  "Please proceed.". **[run]**
+- Model deltas are batched: 1,000 streamed chunks arrived as about 220 events. **[run]**
+- After a cancelled turn, the next model request merges the consecutive user messages. **[run]**
 
 ## Windows
 

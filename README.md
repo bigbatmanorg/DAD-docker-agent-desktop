@@ -1,11 +1,18 @@
 # DAD — Docker Agent Desktop
 
-Desktop app built with [Neutralinojs](https://neutralino.js.org/) + TypeScript.
-Installs per-user on Linux and Windows and keeps itself up to date from GitHub Releases.
+A small desktop window around the official [`docker-agent`](https://github.com/docker/docker-agent)
+binary for Linux x64 and Windows x64. Open a folder, choose a model provider, and chat with an agent
+or a team of agents that works in that folder. Every tool call that changes something waits for
+your approval. Old chats can be reopened.
 
 ```
 dad <folder>      # open DAD on a folder
+dad               # choose a folder (recent folders are listed)
 ```
+
+DAD starts its own copy of docker-agent (pinned in `src/runtime.lock.json`, currently v1.168.1) for
+the open folder, through a small helper program (`dad-bridge`). One window = one folder = one
+docker-agent process.
 
 ## Install
 
@@ -23,19 +30,79 @@ Installs to `~/.local/share/dad`, the `dad` command to `~/.local/bin`, and a des
 irm https://github.com/bigbatmanorg/DAD-docker-agent-desktop/releases/latest/download/install.ps1 | iex
 ```
 
-Installs to `%LOCALAPPDATA%\Programs\DAD`, adds it to the user `PATH` (so `dad <folder>` works in a new
-terminal), creates a Start menu shortcut and installs the WebView2 runtime if it is missing.
+Installs to `%LOCALAPPDATA%\Programs\DAD`, puts `%LOCALAPPDATA%\Programs\DAD\bin` (with `dad.cmd`)
+on the user `PATH` so `dad <folder>` works in a new cmd.exe or PowerShell window, creates a Start
+menu shortcut and installs the WebView2 runtime if it is missing.
 
-Pin a version with `DAD_VERSION=0.1.0` (`$env:DAD_VERSION='0.1.0'` on Windows).
+Pin a version with `DAD_VERSION=0.2.0` (`$env:DAD_VERSION='0.2.0'` on Windows).
 Uninstall: `curl -q -fsSL …/install.sh | sh -s -- --uninstall` / `$env:DAD_UNINSTALL='1'; irm …/install.ps1 | iex`.
+
+## First run
+
+1. DAD downloads its helper (about 7 MB) and docker-agent (140–162 MB) into `~/.dad`, with a
+   progress bar. Both are checked against SHA-256 hashes before use. This happens once per version.
+2. Choose a model provider:
+   - **Provider**: one of docker-agent's providers (Anthropic, OpenAI, Google, Mistral, OpenRouter,
+     …), a model name, and an API key.
+   - **Custom endpoint**: any OpenAI-compatible server (Ollama, LM Studio, vLLM, a LiteLLM proxy):
+     base URL such as `http://localhost:11434/v1`, model name, optional key.
+   - **Advanced**: use keys already in your environment; docker-agent picks the provider.
+   The key is stored only in `~/.dad/.env` (mode 0600 on Linux). Change it later with the gear button.
+3. Click **New chat**, pick an agent, and type. Enter sends, Shift+Enter adds a line, Stop (or Esc)
+   ends the turn.
+
+When the agent wants to write a file or run a command, an approval panel appears: **Approve once**
+(Alt+Y), **Always allow this tool** (for this chat), or **Reject** (Alt+N, with an optional reason).
+The **Auto-approve** switch in a chat's header lets every tool call in that chat run without asking;
+it is off by default. Tools that docker-agent marks read-only (reading and listing files) run
+without asking.
+
+## Agents
+
+| Name | What it is |
+|---|---|
+| `assistant` | default single agent: files, shell, todo list, web fetch |
+| `team` | a lead that plans and delegates to `coder`, `reviewer` and `researcher` |
+
+Add your own agents as docker-agent YAML files:
+
+- **Global** (every folder): `~/.dad/agents/<name>.yaml`
+- **Project** (one folder): `<folder>/.dad/agents/<name>.yaml`
+
+A project file wins over a global one with the same name, and a global file wins over a built-in
+(`~/.dad/agents/assistant.yaml` replaces the built-in assistant). Use `model: auto` to use the
+provider chosen in DAD. Click **Reload agents** after adding or changing a file. An invalid file
+is reported with docker-agent's error message and the file name.
+
+`AGENTS.md` in the folder and skills (`.agents/skills`, `.claude/skills`, `~/.agents/skills`) are
+found by docker-agent itself.
+
+## Where files live
+
+```
+~/.dad/                         (%USERPROFILE%\.dad on Windows; DAD_HOME overrides it)
+  settings.json                 provider, default agent, recent folders
+  .env                          API keys
+  agents/                       your global agents
+  bin/dad-bridge-<hash>         helper builds, one per DAD version
+  runtime/<tag>/docker-agent    the pinned docker-agent
+  engine/                       docker-agent's own config, data and cache (separate from a CLI install)
+  projects/<folder>-<hash>/
+    sessions.db                 this folder's chats
+    chats.json                  which agent each chat uses
+    runtime.log                 docker-agent's output for this folder
+```
+
+The app log is `dad.log` in the install folder; a log over 1 MB is moved to `dad.log.1`.
 
 ## How auto-update works
 
-Every release publishes an `update.json` manifest. On startup the app fetches
+Every release publishes an `update.json` manifest. On start-up the app fetches
 `releases/latest/download/update.json` and, if that version is newer than its own:
 
 - **Same Neutralino runtime** (the usual case — only app code changed): downloads the release's
   `resources.neu`, checks its SHA-256, swaps it in place next to the binary and restarts. ~1 second.
+  The new version then downloads its own helper build.
 - **New Neutralino runtime**: launches that release's `install.sh` / `install.ps1` in the background
   and quits; the installer replaces the binary and relaunches DAD.
 
@@ -48,25 +115,42 @@ window breaks it). The window shows "Update <version> is ready. Close the other 
 start DAD again." The manifest check gives up after about 10 seconds when offline.
 
 Set `DAD_NO_UPDATE=1` to disable updates, or `DAD_UPDATE_URL=<manifest url>` to point at another
-manifest. The app logs to `dad.log` in its install folder; a log over 1 MB is moved to `dad.log.1`
-at start-up.
+manifest.
+
+## Known limits (v0.2)
+
+- Linux x64 and Windows x64 only. No macOS, no ARM.
+- One window works on one folder; several windows (also on the same folder) are fine.
+- No agent editor, model catalog screen, MCP manager, skills manager, file browser, Git panel,
+  attachments, steering or follow-up queues, session forking, or remote runtimes.
+- Links in model output are not opened; clicking one copies the address.
+- docker-agent cannot work in a folder whose path contains `..`.
+- Token usage is shown from the usage reports received in the open window ("Usage unknown"
+  before the first one, for example after reopening a chat).
+- Old helper builds in `~/.dad/bin` are not removed.
 
 ## Development
 
 ```bash
 npm install
-npm run setup     # downloads Neutralino binaries into bin/
-npm run dev       # bundle TypeScript and run the app
-npm test
-npm run build     # -> dist/release/ (all release assets)
+npm run setup        # once: downloads Neutralino binaries into bin/
+npm run typecheck
+npm test             # unit tests; integration tests run when DAD_BRIDGE and DAD_RUNTIME are set
+npm run dev          # build the helper, bundle and run the app (needs Go 1.22+)
+npm run build        # release assets in dist/release/
+npm run mock-model   # deterministic OpenAI-compatible mock model on port 18765
 ```
 
-Code lives in `src/` (TypeScript, bundled by esbuild to `resources/js/main.js`).
-The version's single source of truth is `package.json`; `scripts/sync-version.mjs` copies it into
-`neutralino.config.json`, which becomes `NL_APPVERSION` at runtime.
-
-Scratch files (test homes, screenshots, compiled tests) go under `.work/`. Never put anything in
-`.tmp/`: `neu build` packs that folder into `resources.neu`.
+- `node scripts/fetch-runtime.mjs` downloads the pinned docker-agent into `.work/runtime/` and
+  prints its path (for `DAD_RUNTIME`).
+- `DAD_HOME`, `DAD_BRIDGE`, `DAD_RUNTIME`, `DAD_BRIDGE_BASE_URL`, `DAD_NO_UPDATE` and
+  `DAD_EXIT_AFTER_MS` are used by tests and checks; `docs/ROADMAP.md` shows the GUI check commands.
+- Code: `src/` (TypeScript + React, bundled by esbuild), `bridge/` (Go helper), `test/` (vitest),
+  `test/integration/` (against the real docker-agent and the mock model).
+- Scratch files go under `.work/`. Never put anything in `.tmp/`: `neu build` packs that folder
+  into `resources.neu`.
+- Design and plan: `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`; Windows checks:
+  `docs/WINDOWS-TESTING.md`; what was found on the way: `docs/PROGRESS.md`.
 
 On a headless Linux box with a Wayland session, run the GUI under Xvfb with
 `env -u WAYLAND_DISPLAY GDK_BACKEND=x11 xvfb-run -a …`.
@@ -77,13 +161,14 @@ On a headless Linux box with a Wayland session, run the GUI under Xvfb with
 npm run release -- patch      # or minor / major / 1.2.3
 ```
 
-Bumps the version, commits, tags `vX.Y.Z` and pushes. The `release` GitHub Actions workflow builds
-and publishes the GitHub release with these assets:
+Bumps the version, commits, tags `vX.Y.Z` and pushes. The `release` GitHub Actions workflow runs
+the helper and integration tests on Linux and Windows, builds, and publishes the GitHub release:
 
 | Asset | Purpose |
 | --- | --- |
 | `dad-linux_x64`, `dad-win_x64.exe` | Neutralino runtime binaries |
 | `resources.neu` | the app (what in-app updates replace) |
+| `dad-bridge-linux_x64`, `dad-bridge-win_x64.exe` | helper, downloaded by the app |
 | `install.sh`, `install.ps1` | installers / full updaters |
 | `update.json` | update manifest polled by the app |
 | `SHA256SUMS` | checksums |

@@ -23,7 +23,3 @@ export function formatDate(iso: string | null | undefined): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? 'unknown' : d.toLocaleString();
 }
-
-export function basename(p: string): string {
-  return p.replace(/\/+$/, '').split('/').pop() || p;
-}
