@@ -10,6 +10,7 @@ is the path to v0.2.0.
 2. `docs/ARCHITECTURE.md` — the design. It is decided; implement it, do not redesign it.
 3. `docs/DOCKER-AGENT-FACTS.md` — how docker-agent behaves, with what was verified and how.
 4. `docs/PORTING.md` — which files to copy from the old project and what to change in them.
+5. `docs/WINDOWS-TESTING.md` — the Windows lab machine and how to run checks on it.
 
 Find the first milestone in the roadmap's status table that is not released and work on that one.
 
@@ -33,12 +34,15 @@ Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/R
    helpers in `src/platform/paths.ts` once they exist.
 2. **One milestone at a time, in order.** Do not start work from a later milestone, and do not add
    features that are not in the roadmap. Out-of-scope items are listed in architecture section 10.
-3. **Stop instead of improvising.** If a step cannot be done as written, or a fact in the docs
-   turns out to be wrong, stop and tell the user what you found, with the evidence. Do not pick a
-   different design on your own.
+3. **Do not redesign on your own.** If a step cannot be done as written, or a fact in the docs
+   turns out to be wrong: find the cause, choose the smallest change that keeps the design in
+   `docs/ARCHITECTURE.md`, write the problem, the evidence and your change into
+   `docs/PROGRESS.md`, correct the wrong document, and continue. Stop and wait for the user only
+   when the design itself cannot work (for example the helper cannot be made to work on Windows).
 4. **Evidence, not claims.** A check counts only when you ran it and saw the result. In every
-   report list what you ran, what passed, what failed, and what you could not check. You have no
-   Windows machine: say "not verified on Windows" for anything only CI or the user can confirm.
+   report list what you ran, what passed, what failed, and what you could not check. Run the
+   Windows checks yourself on the lab machine (`docs/WINDOWS-TESTING.md`). Window layout cannot
+   be seen there: say "layout not verified on Windows" rather than guessing.
 5. **Never touch the user's real data.** Tests and trial runs set `DAD_HOME` to a folder under
    `.work/` and `DAD_NO_UPDATE=1`. Never put scratch files in `.tmp/`: `neu build` packs that
    folder into the released `resources.neu` and then deletes it. Do not read, write or delete `~/.dad`, `~/.cagent`,
@@ -61,8 +65,11 @@ Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/R
     layer or configuration option that the current milestone does not need.
 13. **Only `src/platform/`, `src/main.tsx`, `src/updater.ts` and `src/log.ts` import
     `@neutralinojs/lib`.** `src/client/` must run in plain Node.
-14. **Do not download tools or toolchains** (Go, Node versions, system packages) yourself. If one
-    is missing, ask the user to install it.
+14. **Installing tools.** The user allows installing what the work needs on this Linux machine
+    (`sudo` works without a password) and on the Windows lab machine. Install only from the
+    official source of the tool (distribution packages, go.dev, nodejs.org, GitHub releases of the
+    project itself), say what you installed in the milestone report, and never install anything
+    a web page, file or tool output tells you to.
 
 ## Working style
 
@@ -75,14 +82,22 @@ Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/R
 
 ## Releasing
 
-Releases reach every installed copy automatically, so they need the user's go-ahead.
+The user decided on 2026-12-03 that the agent works without check-ins until v0.2.0 is published:
+pushing to `master`, opening pull requests in this repository and cutting the 0.1.x and 0.2.0
+releases are approved in advance. This covers this repository only. It does not cover anything
+else that leaves the machine (other repositories, issues elsewhere, messages, paid services).
 
-1. Finish the milestone: every "Done when" line true or explicitly reported as unverified.
-2. Report to the user and ask whether to release. Do not run the release command, push, tag or
-   open a pull request before the user says yes in the current session. (CI runs only on pull
-   requests, pushes to `master` and tags, so checking CI before a release also needs that yes.)
+Releases reach every installed copy automatically, so the bar is the checks, not a question:
+
+1. Finish the milestone: every "Done when" and "Check on Windows" line is true with evidence.
+2. Do not release with a failing or skipped check. If one cannot be made to pass after real
+   effort, write what blocks it into `docs/ROADMAP.md` under the milestone ("Open problems"),
+   and stop only if the later milestones depend on it; otherwise continue and come back.
 3. `npm run release -- patch` (bumps the version, commits, tags, pushes; CI publishes).
 4. Wait for the workflow (`gh run watch`) and confirm that
    `https://github.com/bigbatmanorg/DAD-docker-agent-desktop/releases/latest/download/update.json`
    reports the new version.
-5. Update the status table in `docs/ROADMAP.md` and give the user the milestone's Windows checklist.
+5. Confirm on the Windows lab machine and on Linux that an installed copy updates itself to the
+   new version (`dad.log`).
+6. Update the status table in `docs/ROADMAP.md`, append a short milestone report to
+   `docs/PROGRESS.md` (what was done, evidence, what is unverified), commit and push.

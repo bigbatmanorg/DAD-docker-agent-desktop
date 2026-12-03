@@ -15,9 +15,10 @@ Read first: `CLAUDE.md`, `docs/ARCHITECTURE.md`, `docs/DOCKER-AGENT-FACTS.md`, `
 - Inside a milestone do the steps in order. Commit after each step that leaves the checks green.
 - A milestone is finished only when every line under "Done when" is true and you have shown the
   evidence (command output, log lines, a screenshot). Say plainly which lines you could not check.
-- Then stop, report, and ask the user before releasing (see `CLAUDE.md`, "Releasing").
-- If a step cannot be done as written, do not improvise a different design. Stop and report what
-  blocks it, with the evidence.
+- Then release as described in `CLAUDE.md`, "Releasing", write the milestone report, and go on
+  to the next milestone. The user does not review in between.
+- If a step cannot be done as written, follow `CLAUDE.md` rule 3: smallest change that keeps the
+  design, recorded in `docs/PROGRESS.md`.
 - Update the status table below when a milestone is released.
 
 | Milestone | Version | Status |
@@ -73,9 +74,11 @@ is chosen by a marker in the user message, for example `[[hello]] hi` or `[[writ
 
 ### Windows
 
-You have no Windows machine. Helper and client tests run on `windows-latest` in CI. Anything that
-needs the real window on Windows is listed under "Ask the user to check on Windows"; report those
-lines as unverified until the user confirms them.
+A Windows lab machine is reachable with `ssh administrator@windev`. Read
+`docs/WINDOWS-TESTING.md` before the first check. Run every "Check on Windows" line there
+yourself; they are part of "Done when". Checks there are by log lines and process lists;
+screenshots are not possible, so window layout is verified on Linux only. Helper and client
+tests also run on `windows-latest` in CI.
 
 ---
 
@@ -171,7 +174,7 @@ Done when:
       two consecutive starts both log a download attempt (no "already attempted").
 - [ ] Built copy, two windows, newer manifest: the second window logs `deferred`.
 
-Ask the user to check on Windows:
+Check on Windows:
 
 - 0.1.0 updates itself to 0.1.1 and reopens.
 - `dad <folder>` typed in cmd.exe and in PowerShell from a different directory opens the window,
@@ -188,9 +191,7 @@ Ask the user to check on Windows:
 Goal: `dad-bridge` exists, is tested on both systems, and is published as a release asset.
 The app does not use it yet. Specification: `docs/ARCHITECTURE.md` section 3.
 
-Prerequisite: Go 1.22 or newer (`go version`). It is not installed on the development machine as
-of 2026-12-03. Ask the user to install it (`sudo apt install golang-go`); do not download a
-toolchain yourself.
+Prerequisite: Go 1.22 or newer. Go 1.24.4 is installed on the Linux development machine.
 
 Steps:
 
@@ -213,7 +214,7 @@ Steps:
    `/home/toor/projects/docker-agent-desktop/.cache/upstream/bin/docker-agent-linux-amd64`; the
    script may copy it instead of downloading when its hash matches.
 3. `bridge/` Go module. `go.mod`: `module dad-bridge`, `go 1.22`, no `toolchain` line, and a
-   `golang.org/x/sys` version that builds with the installed Go (if none does, stop and ask).
+   `golang.org/x/sys` version that builds with the installed Go.
    Files: `main.go` (sub-commands `serve`, `fetch`, `write-private`, `version`), `proxy.go`,
    `runtime.go`, `proc_unix.go`, `proc_windows.go` (build tags), `fetch.go`. Implement exactly the
    behaviour in architecture section 3.
@@ -274,8 +275,8 @@ Done when:
 
 - [ ] `go vet ./... && go test ./...` pass in `bridge/` on Linux with `DAD_RUNTIME` set.
 - [ ] The CI matrix job passes on `ubuntu-latest` and `windows-latest`. The workflow runs on pull
-      requests, pushes to `master` and tags only: ask the user, then push a branch and open a
-      pull request. Do not tag.
+      requests, pushes to `master` and tags only: push a branch and open a pull request, or
+      push to `master`. Do not tag before the milestone is done.
 - [ ] `npm run build` produces both helper binaries in `dist/release/` and lists them in
       `SHA256SUMS`; `dad-bridge version` prints the package version.
 - [ ] The integration test output shows checks 1–7 passing, or names the ones that do not.
@@ -370,7 +371,7 @@ Done when:
       download. (162 MB; run this once, and keep `DAD_EXIT_AFTER_MS` long enough.)
 - [ ] `dist/release/resources.neu` is smaller than 1.5 MB.
 
-Ask the user to check on Windows:
+Check on Windows:
 
 - First start downloads helper and runtime and reaches "Runtime ready".
 - No console window flashes or stays open.
@@ -429,7 +430,7 @@ Done when (GUI checks set `DAD_BRIDGE` and `DAD_RUNTIME`):
       `.work/home/.env`.
 - [ ] On Linux `stat -c %a .work/home/.env` prints `600`.
 
-Ask the user to check on Windows: provider setup saves and the runtime restarts; the folder dialog
+Check on Windows: provider setup saves and the runtime restarts; the folder dialog
 opens; recent folders reopen.
 
 ---
@@ -519,7 +520,7 @@ Done when:
 - [ ] A mock reply containing `<script>` and `<img onerror>` renders as text or is removed and
       nothing executes (add the scenario to the mock and keep a test for the Markdown component).
 
-Ask the user to check on Windows: send a message to a real provider and get a streamed reply;
+Check on Windows: send a message to the mock model and get a streamed reply (check by log lines and by the session history through the API);
 Stop works; non-ASCII text is intact; approve a file write and a shell command.
 
 ---
@@ -552,8 +553,8 @@ Done when:
 - [ ] With auto-approve off, no tool runs without a click or key press (covered by the
       `waiting-approval` test from milestone 5 still passing).
 
-Ask the user to check on Windows: the built-in `team` agent delegates to `coder` with a real
-provider and the result shows the sub-agent's name; rename and delete a chat.
+Check on Windows: the fixture agent delegates to `helper` against the mock
+model and the history shows the sub-agent's output; rename and delete a chat.
 
 ---
 
@@ -572,7 +573,7 @@ Steps:
 3. Closing the window while a turn is running asks for confirmation.
 4. Two windows on the same folder: allowed; both use the same `sessions.db`. Add an integration
    test that runs two helpers on one database, runs a turn in each, and checks both sessions are
-   listed by both. If it fails with database-busy errors, stop and report; do not work around it.
+   listed by both. If it fails with database-busy errors, record it in `docs/PROGRESS.md` and switch to one window per folder (the second window shows "This folder is already open in another DAD window").
 5. Long streams: run the `[[flood]]` mock scenario (1,000 deltas) and a 5,000-delta variant in an
    integration test; assert the turn completes and the reducer's retained raw event count stays
    at or below its cap.
@@ -591,16 +592,21 @@ Done when:
 - [ ] Each item above has a test or a recorded manual result in the milestone report.
 - [ ] `grep -rn "TODO\|FIXME\|console.log" src/` is empty or every hit is justified in the report.
 
-Ask the user to check on Windows: a full session of normal work (open a real project, several
-chats, approvals, close and reopen), and the update from 0.1.6 to 0.1.7.
+Check on Windows: a scripted session against the mock model (several chats,
+approvals through the API, close and reopen), and the update from 0.1.6 to 0.1.7.
 
 ---
 
 ## Milestone 8 — Release (0.2.0)
 
-1. The user has used 0.1.7 on Linux and Windows and reported problems; fix them as 0.1.x releases.
+1. Run the whole of milestones 1–7 "Done when" and "Check on Windows" lists once more against
+   0.1.7 installed from the release (fresh install and updated install, both systems). Fix what
+   fails as 0.1.x releases.
 2. Update `README.md` and the status table.
-3. Release with `npm run release -- 0.2.0` after the user says so.
+3. Release with `npm run release -- 0.2.0`.
+4. Confirm a fresh install of 0.2.0 on both systems reaches a working chat against the mock
+   model, and write the final report in `docs/PROGRESS.md`: what works, what was not verified
+   (window layout on Windows, real providers), known limits.
 
 ## After 0.2
 
