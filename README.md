@@ -59,13 +59,16 @@ Uninstall: `curl -q -fsSL …/install.sh | sh -s -- --uninstall` / `$env:DAD_UNI
 
 1. DAD downloads its helper (about 7 MB) and docker-agent (140–162 MB) into `~/.dad`, with a
    progress bar. Both are checked against SHA-256 hashes before use. This happens once per version.
-2. Choose a model provider:
+2. Choose a model provider and its default model:
    - **Provider**: one of docker-agent's providers (Anthropic, OpenAI, Google, Mistral, OpenRouter,
      …), a model name, and an API key.
    - **Custom endpoint**: any OpenAI-compatible server (Ollama, LM Studio, vLLM, a LiteLLM proxy):
-     base URL such as `http://localhost:11434/v1`, model name, optional key.
+     a name, base URL such as `http://localhost:11434/v1`, optional key; **Test** lists its models.
    - **Advanced**: use keys already in your environment; docker-agent picks the provider.
-   The key is stored only in `~/.dad/.env` (mode 0600 on Linux). Change it later with the gear button.
+   Keys are stored only in `~/.dad/.env` (mode 0600 on Linux).
+   The gear button opens **Providers** later: add more providers (several custom endpoints and
+   catalog providers at once), edit or remove them, and choose the default model from all of their
+   models. Saving restarts the folders' runtimes (keys are read when docker-agent starts).
 3. Click **+** next to a folder, pick an agent, and type. Enter sends, Shift+Enter adds a line, Stop
    (or Esc) ends the turn.
 
@@ -94,8 +97,9 @@ changed, with a list.
 
 The chat header has two menus:
 
-- **Model**: "Default" (the model from the provider settings) or another model for this chat.
-  For a custom endpoint the list holds every model the endpoint serves (its `GET /models`, also
+- **Model**: "Default" (the default model from the provider settings) or another model for this
+  chat, grouped by provider; the button names the provider when it is not the default's. For a
+  custom endpoint the list holds every model the endpoint serves (its `GET /models`, also
   before the first message; the refresh button lists them again). For a catalog provider the list
   comes from docker-agent after the chat's first message. You can always type a name. The "+"
   next to a folder offers the same choice, so a new chat can start on another model.
@@ -150,7 +154,7 @@ found by docker-agent itself.
 
 ```
 ~/.dad/                         (%USERPROFILE%\.dad on Windows; DAD_HOME overrides it)
-  settings.json                 provider, default agent, recent folders
+  settings.json                 providers, default model, default agent, folders
   .env                          API keys
   agents/                       your global agents
   bin/dad-bridge-<hash>         helper builds, one per DAD version (old ones removed after 7 days)

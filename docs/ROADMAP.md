@@ -35,7 +35,7 @@ installed copies on Linux and Windows update themselves.
 | Milestone | Version | Status |
 |---|---|---|
 | 1. Models of an endpoint in the model menu | 0.4.1 | released |
-| 2. Several providers at once | 0.4.2 | planned |
+| 2. Several providers at once | 0.4.2 | ready |
 | 3. A model for each agent | 0.4.3 | planned |
 | 4. Shared memory for the built-in agents | 0.5.0 | planned |
 
@@ -166,15 +166,15 @@ Steps:
 
 Done when:
 
-- [ ] Unit tests: migration of all 0.4 shapes; `engineSetup` cases; id rules (catalog name
+- [x] Unit tests: migration of all 0.4 shapes; `engineSetup` cases; id rules (catalog name
       refused, duplicate refused); key line removed on Remove.
-- [ ] Integration test: two mock endpoints on different ports, each recording its requests; one
+- [x] Integration test: two mock endpoints on different ports, each recording its requests; one
       chat runs on `a/m1`, then `b/m2`, then the default, with no restart in between, and each
       request reaches the right mock.
-- [ ] GUI check (Linux): add a second custom provider, set it as default, switch a chat between
+- [x] GUI check (Linux): add a second custom provider, set it as default, switch a chat between
       both providers from the menu; restart the app: providers, default and the chat's model are
       kept.
-- [ ] Real check: the development endpoint plus a second provider entry for it under another id;
+- [x] Real check: the development endpoint plus a second provider entry for it under another id;
       a chat switches between them.
 
 Check on Windows: migration of a 0.4 `settings.json` copied from the lab machine's test

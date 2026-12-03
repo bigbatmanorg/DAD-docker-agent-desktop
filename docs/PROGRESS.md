@@ -1208,3 +1208,61 @@ held again in the integration test below.
 - Release: CI green on both systems (integration suite included); `update.json` reports 0.4.1;
   the sandbox-installed copy on Linux and the installed copy on the lab machine updated from
   0.4.0 to 0.4.1 and reached `agents:` (`dad.log`).
+
+### 0.5 roadmap, milestone 2 — Several providers at once (0.4.2)
+
+**What changed**
+- Architecture sections 3.4c, 4 and 7 (first commit of the milestone; design change approved by
+  the user on 2026-12-03): `settings.json` `providers` + `defaultModel` replace `provider`; one
+  `config.yaml` block per custom endpoint; `DAD_KEY_<ID>` key variables.
+- `src/runtime/providers.ts`: entry validation, ids (from the label, never a catalog name or
+  `environment`, `-2` when taken, fixed once saved), migration of every 0.4 shape (the old field
+  is dropped on the next write), add/edit/remove rules (the last provider and the default model's
+  provider are not removed), "provider removed" marking.
+- `engineSetup` builds `config.yaml` from the list; `.env` lines are set and removed in one
+  `write-private` call (`updateKeys`).
+- Providers screen (`src/ui/setup/Providers.tsx`, replaces the single-provider form; the first-run
+  screen is its add form with a default-model field): list with kind and key state, Edit, Remove
+  (asks; removes the key line), Add provider (catalog, custom endpoint with Test, environment),
+  Default model menu built from all providers. Every save restarts the running runtimes (asking
+  while a turn runs); the dialog stays open.
+- Model menu: one group per provider (endpoint lists, the catalog default and docker-agent's list
+  for catalog providers, "Other"), the trigger names the provider when it is not the default's.
+- `dad-bridge list-models` also takes a typed key on stdin (Test before saving).
+
+**Deviation, recorded here (rule 3):** none from the design. One addition the roadmap left open:
+"Test" for a key that is typed but not saved yet needs the key in the helper; it travels on stdin
+only (architecture 3.4c), never on a command line or in a log.
+
+**Fact check** (`docs/DOCKER-AGENT-FACTS.md`, "Several providers", **[run]**): two custom
+providers plus a catalog key load together; one session switched `local-a/m1` → `local-b/m2` →
+(empty: override kept) → `local-a/m-default` with no restart, each request at the right mock, the
+key only on `local-a`'s; an `.env` holding only an empty line does not stop the start.
+
+**Evidence**
+- Unit/component: migration of all 0.4 shapes (catalog, catalog without key, custom with and
+  without key, environment, none/invalid, list wins); invalid entries left out; `engineSetup` with
+  zero, one and three custom providers, with and without keys, YAML quoting; id rules (catalog
+  name and `environment` refused, duplicates get `-2`); add/edit/remove including the key line
+  removed from `.env`; Providers screen (list and key state, Remove → key removal, Add with Test
+  using the typed key, default model, first run); grouped menu and trigger text. 258 passed.
+- Integration (`test/integration/providers.test.ts`): the switch above against two mocks; whole
+  suite 53 passed; `go vet`/`go test` passed.
+- Linux GUI (Xvfb, AT-SPI, two mocks): a 0.4 `settings.json` became `providers: [endpoint]`,
+  `defaultModel: endpoint/mock-model`, old field gone; "Mock B" added through Add provider (Test:
+  "Found 2 models."), `config.yaml` got both blocks; default set to `mock-b/mock-model-2` from the
+  Default model menu (two restarts logged); one chat: "first on default" reached mock B as
+  `mock-model-2`, "second on endpoint" reached mock A as `mock-model`, "third on mock b" mock B as
+  `mock-model`. After restarting the app: both providers, the default and the chat's
+  `mock-b/mock-model` were kept.
+- Real check (development endpoint as two providers `dev` and `dev-two`, each behind its own
+  logging proxy): one chat ran `dev-two/evilbrain` → `dev/evilbrain` → `dev/brain`; each request
+  went through the right provider with its key, and the answer's `model` field matched.
+- Windows (lab machine, built copy, UI Automation, two key-checking mocks): the 0.4
+  `settings.json` of the lab machine's test home (written by 0.4.1) migrated to
+  `endpoint/custom/DAD_ENDPOINT_KEY`, default `endpoint/mock-model`, old field gone; "Mock B" with
+  a key added in the UI (Test found 2 models); `.env` holds `DAD_ENDPOINT_KEY` and
+  `DAD_KEY_MOCK_B` with the right values; one chat ran on `mock-b/mock-model-2` (mock B) and then
+  `endpoint/mock-model` (mock A); neither key in `dad.log` or `runtime.log`; clean shutdown.
+
+**Not verified**: window layout on Windows.
