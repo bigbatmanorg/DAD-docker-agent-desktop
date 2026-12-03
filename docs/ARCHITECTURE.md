@@ -193,6 +193,18 @@ uses it for custom endpoints (roadmap 0.5 milestone 1). Since 0.5 milestone 2 th
 carry `"key": "<typed key>"` instead of `keyVar`: "Test" in the provider form uses it for a key
 that is typed but not saved yet; it travels only on stdin and is never printed.
 
+### 3.4d `dad-bridge memory`
+
+Reads one JSON line `{"db": "<abs path ending in memory.db>", "op": "list" | "delete", "id": "<id>"}`
+(the values never travel on a command line). Works on the built-in agents' shared memory file
+(section 5) with the same SQLite driver family docker-agent uses (`modernc.org/sqlite`, pure Go)
+and under docker-agent's own advisory lock on `memory.lock` next to the file, waiting up to 10 s
+for a runtime that writes ("the memory file is in use by a running agent" after that). `list`
+prints `{"event":"memories","entries":[{"id","createdAt","memory","category"}]}`, newest first; a
+missing file is an empty list and is not created. `delete` prints `{"event":"done"}`, or an error
+for an id that does not exist. The Agents screen uses it; DAD never reads or deletes memories
+through the model.
+
 ### 3.5 `dad-bridge check-agent`
 
 Reads one JSON line `{"runtime","file","configDir","dataDir","cacheDir"}` from stdin and runs
@@ -254,6 +266,8 @@ DAD_HOME/
     project.json              this folder's settings (both optional): { "defaultAgent": "<name>",
                               "projectAgents": "allow" | "deny" } (section 5)
   agent-check/                temporary copies checked by `dad-bridge check-agent` (deleted after)
+  memory/memory.db            the built-in agents' shared memory (0.5), with docker-agent's
+                              memory.lock; one file for every folder and window (section 5)
 
 <folder>/.dad/agents/*.yaml|*.yml   project agents (the user creates these)
 ```
@@ -307,6 +321,18 @@ never change the files the other's runtime reads. A staging run that fails remov
 Windows names are compared without case (`Assistant.yaml` replaces `assistant.yaml`), because
 they are one file there.
 The app remembers which layer each name came from and shows it as a small label.
+
+**Shared memory (0.5, decided by the user on 2026-12-03: one global memory, no project scope).**
+Every agent of the built-in files (`assistant` and each member of `team`) has
+`- type: memory` with `path: ${env.DAD_MEMORY_DB}`, and every runtime start sets
+`DAD_MEMORY_DB=DAD_HOME/memory/memory.db` (section 7). So whatever an agent stores is found by
+every built-in agent, in any chat and any folder; several runtimes use the file at once under
+docker-agent's file lock. The files say `permissions: { allow: [add_memory, update_memory] }`:
+saving and updating a memory run without asking, in every permission mode (the user's decision,
+`CLAUDE.md` rule 9); `delete_memory` still asks. The timeline shows each memory call as
+"Remembered: …". The user's own agents keep whatever memory `path` their files set (they may use
+`${env.DAD_MEMORY_DB}` too); DAD does not change them. The Agents screen lists the entries and
+deletes them through `dad-bridge memory` (section 3.4d).
 
 - Only `.yaml` and `.yml` are staged.
 - docker-agent reads the folder once at startup, so "Reload agents" = restart the helper.
@@ -435,6 +461,7 @@ replace the single `provider` of 0.4):
 What the app derives on every runtime start:
 
 - `env.DOCKER_AGENT_DEFAULT_MODEL` = `defaultModel` (not set when it is `null`).
+- `env.DAD_MEMORY_DB` = `DAD_HOME/memory/memory.db` (always; section 5).
 - `engine/config/config.yaml`: `version: v1`, plus one block per custom entry:
 
 ```yaml

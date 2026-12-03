@@ -1,0 +1,106 @@
+// Roadmap 0.5 milestone 4: one memory for the built-in agents. Fact check (step 1) and the
+// milestone's integration test: an agent with `type: memory` and `path: ${env.DAD_MEMORY_DB}`
+// stores in folder A; after a restart of both runtimes a new chat in folder B finds it; two
+// runtimes adding at the same time lose nothing; add_memory runs without a prompt (permissions:
+// allow), delete_memory asks; `dad-bridge memory` lists and deletes on the same file.
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TurnController } from '../../src/client/turn.ts';
+import { haveRuntime, startHarness, waitFor, type Harness } from './harness.ts';
+import { startMockModelServer, type MockModelServer } from './mock-model-server.ts';
+
+function helperMemory(req: object): Promise<{ code: number | null; ev: Record<string, unknown> }> {
+  return new Promise((ok) => {
+    const p = spawn(resolve(process.env.DAD_BRIDGE!), ['memory'], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '';
+    p.stdout!.on('data', (d) => (out += String(d)));
+    p.on('exit', (code) => ok({ code, ev: JSON.parse(out.trim().split('\n').pop() || '{}') }));
+    p.stdin!.end(JSON.stringify(req) + '\n');
+  });
+}
+
+describe.skipIf(!haveRuntime)('shared memory of the built-in agents', () => {
+  let model: MockModelServer;
+  let dir: string;
+  let db: string;
+  const open: Harness[] = [];
+  const start = async (name: string) => {
+    const h = await startHarness({ name, model, agentsFrom: 'test/integration/fixtures/memory-agents', env: { DAD_MEMORY_DB: db } });
+    open.push(h);
+    return h;
+  };
+  const close = async (h: Harness) => {
+    open.splice(open.indexOf(h), 1);
+    await h.close();
+  };
+  beforeAll(async () => {
+    model = await startMockModelServer();
+    mkdirSync(resolve('.work'), { recursive: true });
+    dir = mkdtempSync(join(resolve('.work'), 'it-memory '));
+    db = join(dir, 'memory', 'memory.db');
+  }, 30_000);
+  afterAll(async () => {
+    for (const h of [...open]) await h.close();
+    await model?.close();
+    if (dir) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }, 60_000);
+
+  async function turn(h: Harness, text: string, policy?: 'strict') {
+    const s = await h.api.createSession({ working_dir: h.project });
+    if (policy) await h.api.updateSafetyPolicy(s.id!, policy);
+    const t = new TurnController(h.api, s.id!);
+    let asked = false;
+    await t.start({ agentId: 'memo', messages: [{ role: 'user', content: text }] });
+    await waitFor(() => t.state.status === 'waiting-approval' || !t.active, 20_000, 'approval or end');
+    if (t.active) {
+      asked = true;
+      await t.approve('reject', { sessionId: [...t.state.approvals.keys()][0]! });
+    }
+    await t.finished;
+    const responses = t.state.items.filter((i) => i.kind === 'tool').map((i) => i as unknown as { name: string; response: string | null });
+    return { t, asked, responses };
+  }
+
+  it('stores in folder A without a prompt, in the default mode and in "Ask for everything"', async () => {
+    const a = await start('memA');
+    const r = await turn(a, '[[memory]] remember');
+    expect(r.asked).toBe(false);
+    expect(r.t.state.status).toBe('finished');
+    expect(r.responses.find((x) => x.name === 'add_memory')?.response ?? '').not.toMatch(/error|denied/i);
+    const strict = await turn(a, '[[memory]] remember again', 'strict');
+    expect(strict.asked).toBe(false);
+    const listed = await helperMemory({ db, op: 'list' });
+    expect(listed.code).toBe(0);
+    const entries = listed.ev.entries as { id: string; memory: string; category: string }[];
+    expect(entries.filter((e) => e.memory === 'favourite editor is Helix' && e.category === 'preference')).toHaveLength(2);
+    // delete_memory is not allowed by the file: the default mode asks.
+    const forget = await turn(a, '[[forget]]');
+    expect(forget.asked).toBe(true);
+    await close(a);
+  }, 90_000);
+
+  it('after a restart, a new chat in folder B finds it with search_memories', async () => {
+    const a2 = await start('memA2');
+    const b = await start('memB');
+    const r = await turn(b, '[[recall]] which editor do I like?');
+    expect(r.asked).toBe(false);
+    expect(r.responses.find((x) => x.name === 'search_memories')?.response ?? '').toContain('favourite editor is Helix');
+    // Two runtimes adding at the same time lose nothing.
+    const before = ((await helperMemory({ db, op: 'list' })).ev.entries as unknown[]).length;
+    const [x, y] = await Promise.all([turn(a2, '[[memmany]]'), turn(b, '[[memmany]]')]);
+    expect([x.t.state.status, y.t.state.status]).toEqual(['finished', 'finished']);
+    const after = (await helperMemory({ db, op: 'list' })).ev.entries as { id: string; memory: string }[];
+    expect(after.length).toBe(before + 10);
+    expect(after.filter((e) => e.memory.startsWith('parallel fact')).length).toBe(10);
+    // dad-bridge memory delete while both runtimes run; the agents no longer find it.
+    for (const e of after.filter((e) => e.memory === 'favourite editor is Helix')) {
+      expect((await helperMemory({ db, op: 'delete', id: e.id })).code).toBe(0);
+    }
+    const again = await turn(b, '[[recall]] which editor do I like?');
+    expect(again.responses.find((x) => x.name === 'search_memories')?.response ?? '').not.toContain('Helix');
+    await close(a2);
+    await close(b);
+  }, 120_000);
+});

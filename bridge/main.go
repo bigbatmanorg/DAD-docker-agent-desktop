@@ -7,6 +7,7 @@
 //	dad-bridge open                        one JSON line {"path"} or {"url"} on stdin: open with the system
 //	dad-bridge git                         one JSON line {"dir","query"} on stdin: git status or diff --numstat
 //	dad-bridge check-agent                 one JSON line on stdin: validate an agent file with docker-agent
+//	dad-bridge memory                      one JSON line {"db","op","id"}: list or delete memory entries
 //	dad-bridge list-models                 one JSON line {"baseUrl","keyVar","envFile"}: an endpoint's models
 //	dad-bridge version                     print {"version":"..."}
 //
@@ -32,7 +33,7 @@ var version = "dev"
 func main() {
 	out := newEmitter(os.Stdout)
 	if len(os.Args) < 2 {
-		out.emit(map[string]any{"event": "error", "message": "usage: dad-bridge serve|fetch|write-private|open|git|check-agent|list-models|version"})
+		out.emit(map[string]any{"event": "error", "message": "usage: dad-bridge serve|fetch|write-private|open|git|check-agent|list-models|memory|version"})
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -50,6 +51,8 @@ func main() {
 		os.Exit(runCheckAgent(os.Stdin, out))
 	case "list-models":
 		os.Exit(runListModels(os.Stdin, out))
+	case "memory":
+		os.Exit(runMemory(os.Stdin, out))
 	case "version":
 		out.emit(map[string]any{"version": version})
 	default:

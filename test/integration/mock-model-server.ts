@@ -93,6 +93,31 @@ export const DEFAULT_SCENARIOS: Record<string, MockScenario> = {
       { kind: 'text', chunks: ['Delegation ', 'complete.'] },
     ],
   },
+  // Memory toolset (0.5 milestone 4): store, recall, many stores at once, delete.
+  memory: {
+    steps: [
+      { kind: 'tools', calls: [{ name: 'add_memory', args: { memory: 'favourite editor is Helix', category: 'preference' } }] },
+      { kind: 'text', chunks: ['Noted.'] },
+    ],
+  },
+  recall: {
+    steps: [
+      { kind: 'tools', calls: [{ name: 'search_memories', args: { query: 'editor' } }] },
+      { kind: 'text', chunks: ['Recalled.'] },
+    ],
+  },
+  memmany: {
+    steps: [
+      { kind: 'tools', calls: Array.from({ length: 5 }, (_, i) => ({ name: 'add_memory', args: { memory: `parallel fact ${i}`, category: 'fact' } })) },
+      { kind: 'text', chunks: ['Stored five.'] },
+    ],
+  },
+  forget: {
+    steps: [
+      { kind: 'tools', calls: [{ name: 'delete_memory', args: { id: 'no-such-id' } }] },
+      { kind: 'text', chunks: ['Forgotten.'] },
+    ],
+  },
   // Long stream: 1000 small deltas at 10 ms.
   flood: { steps: [{ kind: 'text', chunks: Array.from({ length: 1000 }, (_, i) => `w${i} `), delayMs: 10 }] },
   // Longer stream: 5000 small deltas at 2 ms.

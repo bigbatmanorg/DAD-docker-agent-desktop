@@ -33,6 +33,8 @@ agents:
       - type: filesystem
       - type: shell
       - type: todo
+      - type: memory
+        path: ${env.DAD_MEMORY_DB}
 
   coder:
     model: auto
@@ -53,6 +55,8 @@ agents:
       - type: filesystem
       - type: shell
       - type: todo
+      - type: memory
+        path: ${env.DAD_MEMORY_DB}
 
   reviewer:
     model: auto
@@ -72,6 +76,8 @@ agents:
     toolsets:
       - type: filesystem
       - type: shell
+      - type: memory
+        path: ${env.DAD_MEMORY_DB}
 
   researcher:
     model: auto
@@ -87,3 +93,10 @@ agents:
     toolsets:
       - type: filesystem
       - type: fetch
+      - type: memory
+        path: ${env.DAD_MEMORY_DB}
+
+# DAD's shared memory (DAD_HOME/memory/memory.db, set by DAD at every start): saving and
+# updating a memory runs without asking (decided by the user on 2026-12-03); deleting asks.
+permissions:
+  allow: [add_memory, update_memory]

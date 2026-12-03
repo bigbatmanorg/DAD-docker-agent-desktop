@@ -148,6 +148,31 @@ Each fact is marked:
   request of the sub-agent `helper` (`model: auto`) carried `mock-model`, the
   `DOCKER_AGENT_DEFAULT_MODEL`. **[run]** (`test/integration/agent-models.test.ts`)
 
+## Memory (0.5 milestone 4)
+
+- `type: memory` (`pkg/tools/builtin/memory`): tools `add_memory`, `search_memories`,
+  `get_memories`, `update_memory`, `delete_memory`; entries have an id, `created_at` (RFC 3339),
+  the text and an optional category. One SQLite file per toolset (table `memories`), WAL mode,
+  writes under an advisory lock on `memory.lock` next to the file (`flock` on Linux, `LockFileEx`
+  on Windows; `pkg/memory/database/lock*.go`). **[source]**
+- Without `path` the file is `<data dir>/memory/<config name>-<hash of the agent file's path>/memory.db`,
+  and DAD stages agent files in a new folder at every start, so the built-in agents must set
+  `path`. **[source]**
+- `path: ${env.DAD_MEMORY_DB}` expands from docker-agent's environment (`pkg/path` `ExpandPath`
+  normalises `${env.X}` and calls `os.ExpandEnv`); an absolute result is used as given. With
+  `DAD_MEMORY_DB` set by the helper, the file was created at that path. **[run]**
+- `docker-agent debug config` (`dad-bridge check-agent`) accepts the built-in files with the
+  memory toolset and creates no memory file. **[run]**
+- A file-level `permissions: { allow: [add_memory, update_memory] }` ran `add_memory` without an
+  approval in the default mode and in `strict` ("Ask for everything"); `delete_memory`, not in the
+  list, asked in the default mode. **[run]**
+- An entry stored by a runtime of folder A was found by `search_memories` in a new chat of a
+  runtime of folder B, after both were restarted; two runtimes each adding five entries at the
+  same time on the same file kept all ten. **[run]**
+- `dad-bridge memory` (DAD's own reader, same lock) listed and deleted entries while two
+  runtimes ran on the file; afterwards `search_memories` no longer found the deleted entry.
+  **[run]** (all in `test/integration/memory.test.ts`)
+
 ## Safety policies
 
 Per-session mode, `PATCH /api/sessions/:id/safety-policy` with `{ "safety_policy": "<mode>" }`
@@ -249,9 +274,10 @@ Order observed for a plain text reply **[run]**:
   `GET /api/agents/<name>` answers 200). **[run]**
 
 - The built-in files in `resources/agents/` load and run on this version. **[run]**
-  `assistant` offers the filesystem tools, `shell`, the todo tools and `fetch`; `team` reports the
+  `assistant` offers the filesystem tools, `shell`, the todo tools, `fetch` and (0.5) the memory
+  tools; `team` reports the
   agents `root`, `coder`, `reviewer`, `researcher` and offers `transfer_task` to `root`.
-- Toolset type names used: `filesystem`, `shell`, `todo`, `fetch`. **[run]**
+- Toolset type names used: `filesystem`, `shell`, `todo`, `fetch`, `memory`. **[run]**
 - `sub_agents: [name, ...]` on an agent makes it a team lead. **[run]**
 - An agent file that does not parse does not stop the server: `GET /api/agents` leaves it out, and
   `GET /api/agents/<name>` answers with the load error (with terminal colour codes). **[run]**

@@ -31,3 +31,10 @@ agents:
       - type: shell
       - type: todo
       - type: fetch
+      - type: memory
+        path: ${env.DAD_MEMORY_DB}
+
+# DAD's shared memory (DAD_HOME/memory/memory.db, set by DAD at every start): saving and
+# updating a memory runs without asking (decided by the user on 2026-12-03); deleting asks.
+permissions:
+  allow: [add_memory, update_memory]
