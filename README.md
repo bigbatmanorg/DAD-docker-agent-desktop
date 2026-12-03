@@ -103,6 +103,11 @@ The chat header has two menus:
   before the first message; the refresh button lists them again). For a catalog provider the list
   comes from docker-agent after the chat's first message. You can always type a name. The "+"
   next to a folder offers the same choice, so a new chat can start on another model.
+  **Use for <agent> by default** under the list makes the chat's model that agent's own model.
+
+Each agent can have its own model (**Model** on the Agents screen): a new chat with that agent
+starts on it, existing chats keep theirs. For a team it applies to the team lead; its sub-agents
+keep `model: auto` (the default model). The "+" list shows each agent's model.
 - **Permission mode** (docker-agent's safety policy for this chat): *Ask for everything*, *Ask
   before changes* (the default: read-only tools run, everything else asks), *Allow safe commands*,
   *Safe only, never ask* (refuses anything not safe), *Allow everything*.

@@ -1270,3 +1270,44 @@ key only on `local-a`'s; an `.env` holding only an empty line does not stop the 
   Linux and the installed copy on the lab machine updated from 0.4.1 to 0.4.2 and reached
   `agents:`. The Linux copy's `settings.json` (0.4 `provider`, custom) became
   `providers: [endpoint]`, `defaultModel: endpoint/mock-model`, old field gone.
+
+### 0.5 roadmap, milestone 3 — A model for each agent (0.4.3)
+
+**What changed**
+- Architecture sections 7 and 8: `settings.json` `agentModels`; the run-model rule (chat's own
+  choice, else the agent's model, else `defaultModel`); a new chat stores the picked model or its
+  agent's model when it is created.
+- `src/runtime/models.ts`: `parseAgentModels`, `agentModel` (null when the provider was removed),
+  `newChatModel`, `effectiveModel`. `createSession` and `setAgent` apply it.
+- Agents screen: a "Model" menu per agent (grouped list plus "Default"), the note for a team
+  ("Applies to the team lead. Its sub-agents keep `model: auto`"), and a note when the agent's
+  provider was removed. No restart: the model travels as the run's `model`.
+- Chat model menu: "Use for <agent> by default". "+" picker: each agent's model under its name;
+  the model choice there starts as "each agent's own".
+
+**Fact check** (`docs/DOCKER-AGENT-FACTS.md`, "Model per agent", **[run]**): with `[[delegate]]` and
+`model: endpoint/mock-model-2`, every root request carried `mock-model-2` and every request of the
+sub-agent `helper` the default `mock-model`. As the roadmap expected; nothing to change.
+
+**Evidence**
+- Unit/component (`test/agent-models.test.tsx`): the rule in all combinations (picked, null,
+  agent's, default, environment), removed provider falls back; Agents-screen menu sets the agent's
+  model, a new chat with that agent stores it and its first run request carries it, a chat created
+  before keeps Default, "Default" clears it; removed-provider note; "Use for assistant by
+  default"; "+" shows each agent's model and leaves the choice to the agent. 266 passed.
+- Integration (`test/integration/agent-models.test.ts`): the fact above; two agents (`mock`,
+  `limited`) with different models in one folder, each chat reached the mock with its agent's
+  model. Whole suite 55 passed; `go vet`/`go test` passed.
+- Linux GUI (Xvfb, AT-SPI, mock): `assistant` → `local/mock-model-2` from the list, `team` →
+  typed `local/typed-for-team` on the Agents screen (team note shown); "+" showed both; a chat with
+  each reached the mock with `mock-model-2` and `typed-for-team`; the team chat switched by hand
+  to `local/mock-model` (mock saw it). After restarting the app: `agentModels` kept, the "+" list
+  showed both models, the assistant chat showed `mock-model-2`, `chats.json` kept the team chat's
+  `local/mock-model`.
+- Windows (lab machine, built copy, UI Automation, mock): team's model set to
+  `local/mock-model-2` on the Agents screen (team note shown); the "+" chat with team was created
+  with it and the mock saw `mock-model-2`; after restarting the app `agentModels` and the chat's
+  model were kept and the next message reached the mock as `mock-model-2`; clean shutdown. The
+  header text could not be read by UI Automation (the button's accessible name is "Model").
+
+**Not verified**: window layout on Windows.

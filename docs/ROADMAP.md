@@ -36,7 +36,7 @@ installed copies on Linux and Windows update themselves.
 |---|---|---|
 | 1. Models of an endpoint in the model menu | 0.4.1 | released |
 | 2. Several providers at once | 0.4.2 | released |
-| 3. A model for each agent | 0.4.3 | planned |
+| 3. A model for each agent | 0.4.3 | ready |
 | 4. Shared memory for the built-in agents | 0.5.0 | planned |
 
 The testing rules of the 0.3 and 0.4 roadmaps still apply:
@@ -211,12 +211,12 @@ Steps:
 
 Done when:
 
-- [ ] Unit tests: the run-model rule in all combinations; removed provider falls back.
-- [ ] Component test: set an agent's model on the Agents screen; a new chat with that agent sends
+- [x] Unit tests: the run-model rule in all combinations; removed provider falls back.
+- [x] Component test: set an agent's model on the Agents screen; a new chat with that agent sends
       that model in its first run; an existing chat is unchanged.
-- [ ] Integration test against the mock: two agents with different models in one folder, each
+- [x] Integration test against the mock: two agents with different models in one folder, each
       chat reaches the mock with its agent's model.
-- [ ] GUI check (Linux): set models for two agents, start a chat with each, switch one chat's
+- [x] GUI check (Linux): set models for two agents, start a chat with each, switch one chat's
       model by hand, restart the app: all three choices are kept.
 
 Check on Windows: per-agent model for a chat started from the "+" picker; restart keeps it;
