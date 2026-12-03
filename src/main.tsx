@@ -234,6 +234,7 @@ const stagedDirs = new Set<string>();
 /** Removes staged agent folders of windows that no longer run (review B6, B10). */
 async function pruneStagedFolders(projectDir: string): Promise<void> {
   try {
+    if (!(await isDirectory(projectDir))) return; // first start in this folder: nothing to clean
     const names = (await list(projectDir)).map((e) => e.name);
     if (!names.some((n) => n === 'agents' || n.startsWith('agents.') || n.startsWith('agents-'))) return;
     const running = await runningPids();
