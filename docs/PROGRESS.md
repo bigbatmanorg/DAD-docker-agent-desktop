@@ -1066,3 +1066,36 @@ approval.
   on the lab machine updated from 0.3.2 to 0.3.3 and reached `agents:`. On Linux the first 0.3.3
   start removed the shared `agents` folder of 0.3.2 ("removed the staged folder agents of a window
   that is gone").
+
+### 0.4 Milestone 4 — One runtime object per folder, no visible change (0.3.4), released 2026-12-03
+
+- `ProjectRuntime` (`src/runtime/project-runtime.ts`) owns one folder's supervisor, busy flag,
+  `projectDir`, staged agents, API client and state, with `start()`, `restart(reason)` (the
+  guarded restart of 0.3.2) and `stop()`; listing and checking agents use `DockerAgentApi`. Its
+  dependencies are injected, so it runs in Node: 7 unit tests with a fake supervisor (start, restart
+  order, asking during a turn, strict and tolerant agent rejection, start failure, busy, a runtime
+  dying while running). `main.tsx` keeps a map of runtimes and stops all of them in parallel on
+  close, update and reload.
+- Stores: `stores/runtime.ts` holds `projects: Record<folder, …>`; `stores/conversations.ts`
+  keeps sessions, `chats.json` and changed files per folder, `selected` is `{ folder, sessionId }`,
+  each open chat records its folder, `reset(folder)` touches only that folder, and one
+  `anyTurnRunning(folder?)` replaces the three copies. New tests: two folders do not see each
+  other's sessions and `reset(a)` keeps folder b's running turn; a stopped folder lists its chats
+  from `chats.json`.
+- `chats.json` entries gain `title` and `updated` (written on create, rename and turn end; titles
+  docker-agent knows are copied in on refresh); the 0.2 and 0.3 shapes are still read (test); a
+  file that cannot be parsed fails the update instead of being replaced.
+- Existing tests: unchanged apart from the store shapes they set up (component tests set
+  `folders`/`projects` instead of `sessions`/`agents`, and expect `select({folder, sessionId})`
+  and `createSession(folder, agent)`). 212 passed.
+- Linux GUI regression (0.3.0 list, dev bundle, empty `DAD_HOME`): provider setup, chat, model
+  menu (`endpoint/other-model`), "Ask for everything", `[[write]]` approved with Alt+Y, "1 file
+  changed", steer and queue, Agents screen Customize + Edit + Save (description shown, label
+  "project"), Branch from here, message search, About, close (`shutdown: clean`), reopen (the
+  staged folder of the killed earlier window removed).
+- Windows regression (built copy, lab machine, the 0.3.0 script): every line passed (provider,
+  model and policy, attachment, read approval in strict mode, steer and queue, Customize, write and
+  "2 files changed", search, branch, About, close with no helper or docker-agent left, reopen with
+  history, the mock saw the model, the attachment, the steer and the queue).
+- Checks: typecheck, `npm test`, `go vet`/`go test`, `npm run build`, integration suite on both CI
+  systems. Not verified: window layout on Windows.

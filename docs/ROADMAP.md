@@ -32,7 +32,7 @@ release in this roadmap, up to v0.4.0, on 2026-12-03.
 | 1. Test baseline and security | 0.3.1 | released 2026-12-03 |
 | 2. Turn and approval state, crash containment | 0.3.2 | released 2026-12-03 |
 | 3. Shared files, small losses, memory | 0.3.3 | released 2026-12-03 |
-| 4. One runtime object per folder (no visible change) | 0.3.4 | planned |
+| 4. One runtime object per folder (no visible change) | 0.3.4 | released 2026-12-03 |
 | 5. Several folders in one window | 0.4.0 | planned |
 
 The testing rules of the 0.3 roadmap still apply:
@@ -178,12 +178,12 @@ the suites and the GUI check must behave exactly as before.
 
 Done when:
 
-- [ ] All existing unit, component and integration tests pass unchanged (apart from imports and
+- [x] All existing unit, component and integration tests pass unchanged (apart from imports and
       type names).
-- [ ] New unit tests: `ProjectRuntime` start/restart/stop with a fake supervisor; two folders in
+- [x] New unit tests: `ProjectRuntime` start/restart/stop with a fake supervisor; two folders in
       the stores do not see each other's sessions; `reset(a)` keeps folder `b`'s running turn;
       `chats.json` with all three shapes.
-- [ ] GUI check identical to the 0.3.0 regression list (one chat per feature) on Linux.
+- [x] GUI check identical to the 0.3.0 regression list (one chat per feature) on Linux.
 
 Check on Windows: the 0.3.0 regression list on the lab machine (chat, approval, Agents screen
 Customize + Save, Branch, close with no helper or docker-agent left).
