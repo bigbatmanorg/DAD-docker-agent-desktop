@@ -31,6 +31,8 @@ export class Supervisor {
   error: string | null = null;
   pid: number | null = null;
   runtimePid: number | null = null;
+  /** docker-agent's exit code from the helper's runtime-exit event. */
+  runtimeExitCode: number | null = null;
   private proc: HelperProcess | null = null;
 
   constructor(private readonly opts: SupervisorOptions) {}
@@ -95,14 +97,16 @@ export class Supervisor {
           resolve();
         } else if (ev.event === 'error') {
           clearTimeout(timer);
-          reject(new Error(ev.message ?? 'helper error'));
+          reject(new Error((ev.message ?? 'helper error').replace(/^serve: /, '')));
         } else if (ev.event === 'runtime-exit') {
+          this.runtimeExitCode = ev.code ?? null;
           void log(`runtime: exited code=${ev.code}`);
         }
       });
       void proc.exited.then((code) => {
         clearTimeout(timer);
-        reject(new Error(`The helper exited (code ${code}). ${proc.stderrText().trim()}`.trim()));
+        const stderr = proc.stderrText().trim();
+        reject(new Error(`The helper could not be started (it exited with code ${code}).${stderr ? `\n${stderr}` : ''}`));
       });
     });
     void proc.exited.then((code) => this.onExit(proc, code));
@@ -127,7 +131,9 @@ export class Supervisor {
     if (this.state === 'stopping' || this.state === 'stopped') return;
     if (this.state === 'running') {
       void log(`bridge: exited unexpectedly code=${code}`);
-      this.set('failed', 'The runtime stopped.');
+      this.set('failed', this.runtimeExitCode !== null
+        ? `docker-agent exited unexpectedly${this.runtimeExitCode >= 0 ? ` (code ${this.runtimeExitCode})` : ' (it was killed)'}.`
+        : `The helper exited unexpectedly (code ${code}).`);
     }
   }
 

@@ -11,6 +11,7 @@ import { errText, resolveBridge } from './provision/bridge.ts';
 import { resolveRuntime } from './provision/runtime.ts';
 import { writeEngineConfig } from './runtime/engine-config.ts';
 import { stageAgents } from './runtime/staging.ts';
+import { runtimeLogTail, stripAnsi } from './runtime/diagnostics.ts';
 import { savedKeyNames, saveKey } from './runtime/secrets.ts';
 import { Supervisor } from './runtime/supervisor.ts';
 import { addRecentFolder, useSettings, type Provider } from './stores/settings.ts';
@@ -19,7 +20,7 @@ import { useConversations } from './stores/conversations.ts';
 import { useRuntime } from './stores/runtime.ts';
 import { ChatScreen } from './ui/chat/ChatScreen.tsx';
 import { StartupScreen } from './ui/StartupScreen.tsx';
-import { ConfirmHost } from './ui/kit/confirm.tsx';
+import { confirmAction, ConfirmHost } from './ui/kit/confirm.tsx';
 import { Toaster } from './ui/Toaster.tsx';
 import { checkAndUpdate, ensureWindowsLauncher, type UpdateStatus } from './updater.ts';
 
@@ -40,7 +41,12 @@ async function checkFolder(path: string | null): Promise<{ folder: string | null
   try {
     const st = await filesystem.getStats(path);
     const dir = st.isDirectory ? path : (await filesystem.getPathParts(path)).parentPath;
-    return { folder: canonicalFolder(dir), problem: null };
+    const folder = canonicalFolder(dir);
+    // docker-agent refuses a working_dir that contains ".." anywhere (pkg/server/session_manager.go).
+    if (folder.includes('..')) {
+      return { folder: null, problem: `docker-agent cannot work in a folder whose path contains "..": ${folder}. Rename the folder or open it through another path.` };
+    }
+    return { folder, problem: null };
   } catch {
     return { folder: null, problem: `Folder not found: ${path}` };
   }
@@ -71,10 +77,34 @@ async function listAgents(s: Supervisor): Promise<{ name: string; description: s
   return list.map((a) => ({ name: a.name, description: a.description ?? '' }));
 }
 
-async function failed(e: unknown): Promise<void> {
-  const message = errText(e);
-  await log(`startup: failed ${message}`);
+async function failed(e: unknown, projectDir?: string): Promise<void> {
+  let message = errText(e);
+  await log(`startup: failed ${message.split('\n')[0]}`);
+  if (projectDir) {
+    const tail = await runtimeLogTail(projectDir);
+    if (tail) message += `\n\nLast lines of runtime.log:\n${tail}`;
+  }
   ui().set({ phase: 'error', error: message, progress: null });
+}
+
+/** Staged agents that docker-agent did not load: ask it why (GET /api/agents/<name>). */
+async function checkAgents(s: Supervisor, staged: { name: string; path: string; source: string }[], listed: { name: string }[]): Promise<void> {
+  const missing = staged.filter((a) => !listed.some((l) => l.name === a.name));
+  if (!missing.length) return;
+  const ep = s.endpoint!;
+  const problems: string[] = [];
+  for (const a of missing) {
+    let why = 'docker-agent did not load it.';
+    try {
+      const r = await fetch(`${ep.baseUrl}/api/agents/${encodeURIComponent(a.name)}`, { headers: { Authorization: `Bearer ${ep.token}` } });
+      const body = (await r.json().catch(() => null)) as { message?: string } | null;
+      if (body?.message) why = stripAnsi(body.message);
+    } catch {
+      // keep the generic text
+    }
+    problems.push(`The agent file ${a.source === 'built-in' ? `${a.name}.yaml (built-in)` : a.path} is invalid:\n${why}`);
+  }
+  throw new Error(problems.join('\n\n'));
 }
 
 /** Steps 3–5 for a known folder; continues with launch() once a provider is set. */
@@ -112,29 +142,39 @@ async function launch(): Promise<void> {
   const folder = ui().folder;
   if (busy || !provisioned || !folder) return;
   busy = true;
+  let projectDir: string | undefined;
+  let agentCheck = false;
+  const reopen = useConversations.getState().selected;
   try {
     const { home, bridge, runtime, tag } = provisioned;
     ui().set({ phase: 'starting', step: 'Starting the runtime…', progress: null, setupOpen: false });
-    const projectDir = join(home, 'projects', await projectKey(folder));
+    projectDir = join(home, 'projects', await projectKey(folder));
     const staged = await stageAgents(join(projectDir, 'agents'), join(home, 'agents'), join(folder, '.dad', 'agents'));
     const { env, envFile } = await writeEngineConfig(home, useSettings.getState().settings.provider);
     await supervisor?.stop();
     supervisor = new Supervisor({
       bridge, runtime, home, projectDir, folder, env, envFile,
-      onChange: (sv) => useRuntime.getState().setState(sv.state),
+      onChange: (sv) => useRuntime.getState().setState(sv.state, sv.error),
     });
     await supervisor.start();
     await log(`runtime: running tag=${tag}`);
     const listed = await listAgents(supervisor);
     await log(`agents: ${listed.map((a) => a.name).join(',')}`);
+    agentCheck = true;
+    await checkAgents(supervisor, staged, listed);
+    agentCheck = false;
     const source = new Map(staged.map((a) => [a.name, a.source]));
     const agents = listed.map((a) => ({ ...a, source: source.get(a.name) ?? 'built-in' }));
     useConversations.getState().reset();
     useRuntime.getState().connect(supervisor.endpoint!, agents, folder, projectDir);
     await useConversations.getState().refreshSessions();
+    // After a restart the open chat comes back with its history reloaded from the runtime.
+    if (reopen && useConversations.getState().sessions.some((x) => x.id === reopen)) useConversations.getState().select(reopen);
     ui().set({ phase: 'running', tag, agents });
   } catch (e) {
-    await failed(e);
+    await supervisor?.stop().catch(() => {});
+    // The runtime.log tail helps when the runtime failed, not when an agent file is invalid.
+    await failed(e, agentCheck ? undefined : projectDir);
   } finally {
     busy = false;
   }
@@ -190,10 +230,27 @@ async function retry(): Promise<void> {
 }
 
 let closing = false;
-/** What closing the window does. DAD_EXIT_AFTER_MS runs the same function. */
-async function closeWindow(): Promise<void> {
+/**
+ * What closing the window does. Asks first while a turn is running. DAD_EXIT_AFTER_MS runs the same
+ * function with force (checks must not wait for a click).
+ */
+async function closeWindow(force = false): Promise<void> {
   if (closing) return;
   closing = true;
+  const running = Object.values(useConversations.getState().open).some((e) => e.turn?.active);
+  if (running && !force) {
+    const ok = await confirmAction({
+      title: 'Close DAD?',
+      body: 'A turn is still running in this window. Closing stops it.',
+      confirmLabel: 'Close',
+      destructive: true,
+    });
+    if (!ok) {
+      closing = false;
+      return;
+    }
+  }
+  if (running) await log('shutdown: closing with a running turn');
   try {
     await supervisor?.stop();
   } catch (e) {
@@ -209,7 +266,7 @@ async function main(): Promise<void> {
   onWindowClose(() => void closeWindow());
   await rotateLog();
   const exitAfter = Number(await getEnv('DAD_EXIT_AFTER_MS'));
-  if (Number.isFinite(exitAfter) && exitAfter > 0) setTimeout(() => void closeWindow(), exitAfter);
+  if (Number.isFinite(exitAfter) && exitAfter > 0) setTimeout(() => void closeWindow(true), exitAfter);
 
   const setupProps = {
     onReloadAgents: () => void launch(),

@@ -99,6 +99,7 @@ export const useConversations = create<ConversationsStore>((set, get) => {
     open: {},
     chatAgents: {},
     async refreshSessions() {
+      if (!useRuntime.getState().api) return; // the runtime-stopped banner explains it
       try {
         const [sessions, chatAgents] = await Promise.all([api().listSessions(), loadChats(projectDir())]);
         sessions.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));

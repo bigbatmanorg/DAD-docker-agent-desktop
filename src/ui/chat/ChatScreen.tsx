@@ -1,5 +1,5 @@
 // Chat screen: this folder's chats on the left, the selected conversation on the right.
-import { MessagesSquare, RefreshCw, Settings as Gear } from 'lucide-react';
+import { AlertTriangle, MessagesSquare, RefreshCw, Settings as Gear } from 'lucide-react';
 import { basename } from '../../platform/paths.ts';
 import { useConversations } from '../../stores/conversations.ts';
 import { useRuntime } from '../../stores/runtime.ts';
@@ -23,6 +23,7 @@ export interface ChatScreenProps {
 
 export function ChatScreen(props: ChatScreenProps) {
   const folder = useRuntime((s) => s.folder);
+  const stopped = useRuntime((s) => s.stopped);
   const selected = useConversations((s) => s.selected);
   const createError = useConversations((s) => s.createError);
   const setupOpen = useStartup((s) => s.setupOpen);
@@ -48,7 +49,19 @@ export function ChatScreen(props: ChatScreenProps) {
           {createError ? <div className="rounded bg-destructive/10 px-2 py-1 text-xs text-destructive" role="alert">{createError}</div> : null}
           <SessionList />
         </aside>
-        <main className="min-w-0 flex-1">
+        <main className="flex min-w-0 flex-1 flex-col">
+          {stopped ? (
+            <div className="flex items-center gap-2 border-b border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive" role="alert">
+              <AlertTriangle className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="font-semibold">The runtime stopped.</span> {stopped}
+              </span>
+              <Button size="sm" onClick={props.onReloadAgents}>
+                <RefreshCw /> Restart
+              </Button>
+            </div>
+          ) : null}
+          <div className="min-h-0 flex-1">
           {selected ? (
             <ConversationView sessionId={selected} />
           ) : (
@@ -56,6 +69,7 @@ export function ChatScreen(props: ChatScreenProps) {
               Choose a chat on the left, or start one with “New chat”.
             </EmptyState>
           )}
+          </div>
         </main>
       </div>
       <Dialog open={setupOpen} onOpenChange={(o) => (o ? props.onOpenSetup() : props.onCloseSetup())}>

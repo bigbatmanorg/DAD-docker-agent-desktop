@@ -13,9 +13,11 @@ interface RuntimeStore {
   agents: AgentInfo[];
   folder: string | null;
   projectDir: string | null;
+  /** Why the runtime stopped while it was running; null otherwise. */
+  stopped: string | null;
   /** Set while the runtime is running. */
   connect(endpoint: Endpoint, agents: AgentInfo[], folder: string, projectDir: string): void;
-  setState(state: SupervisorState): void;
+  setState(state: SupervisorState, error?: string | null): void;
 }
 
 export const useRuntime = create<RuntimeStore>((set) => ({
@@ -24,10 +26,13 @@ export const useRuntime = create<RuntimeStore>((set) => ({
   agents: [],
   folder: null,
   projectDir: null,
+  stopped: null,
   connect(endpoint, agents, folder, projectDir) {
-    set({ state: 'running', api: new DockerAgentApi(fetchTransport(endpoint)), agents, folder, projectDir });
+    set({ state: 'running', api: new DockerAgentApi(fetchTransport(endpoint)), agents, folder, projectDir, stopped: null });
   },
-  setState(state) {
-    set(state === 'running' ? { state } : { state, api: null });
+  setState(state, error) {
+    if (state === 'running') set({ state });
+    else if (state === 'failed') set({ state, api: null, stopped: error ?? 'The runtime stopped.' });
+    else set({ state, api: null });
   },
 }));

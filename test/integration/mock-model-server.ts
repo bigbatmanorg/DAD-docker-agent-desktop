@@ -60,6 +60,8 @@ export const DEFAULT_SCENARIOS: Record<string, MockScenario> = {
   },
   // Long stream: 1000 small deltas at 10 ms.
   flood: { steps: [{ kind: 'text', chunks: Array.from({ length: 1000 }, (_, i) => `w${i} `), delayMs: 10 }] },
+  // Longer stream: 5000 small deltas at 2 ms.
+  flood5k: { steps: [{ kind: 'text', chunks: Array.from({ length: 5000 }, (_, i) => `w${i} `), delayMs: 2 }] },
   // Markup that must not execute: rendered as text or removed by the sanitizer.
   xss: {
     steps: [{ kind: 'text', chunks: ['Before <script>window.__dadXss = 1</script> ', 'and <img src=x onerror="window.__dadXss = 2"> ', '[link](javascript:window.__dadXss=3) after.'] }],

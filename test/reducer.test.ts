@@ -104,3 +104,15 @@ describe('RunState reducer', () => {
     expect(s.items.at(-1)).toMatchObject({ kind: 'notice', level: 'error' });
   });
 });
+
+describe('raw event log cap', () => {
+  it('keeps at most maxLog (2000) raw events however long the stream is', () => {
+    const s = new RunState(R);
+    s.apply(ev({ type: 'stream_started', session_id: R, agent_name: 'a' }));
+    for (let i = 0; i < 5000; i++) s.apply(ev({ type: 'agent_choice', content: `w${i} `, session_id: R, message_id: 'm1', agent_name: 'a' }));
+    expect(s.maxLog).toBe(2000);
+    expect(s.log.length).toBe(2000);
+    expect(s.droppedLogEvents).toBe(3001);
+    expect((s.items[0] as { text: string }).text.endsWith('w4999 ')).toBe(true);
+  });
+});

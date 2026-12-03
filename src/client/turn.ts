@@ -121,6 +121,13 @@ export class TurnController {
           this.onChange();
           return;
         }
+        // The runtime is gone (helper stopped): the turn is disconnected; nothing to ask.
+        if (e instanceof AgentClientError && e.category === 'unavailable') {
+          this.state.status = 'disconnected';
+          this.state.version++;
+          this.onChange();
+          return;
+        }
         if (Date.now() > deadline) {
           this.state.status = 'unknown';
           this.state.version++;
