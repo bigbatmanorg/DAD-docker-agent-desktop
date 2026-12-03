@@ -238,7 +238,8 @@ export const useConversations = create<ConversationsStore>((set, get) => {
         const e = get().open[id];
         if (e) for (const st of [...e.pastStates, ...(e.turn ? [e.turn.state] : [])]) st.title = title;
         await get().refreshSessions();
-        await get().loadHistory(id);
+        // Refresh only the session data: reloading the history would drop this window's live items.
+        if (get().open[id]) patch(id, { session: await api().getSession(id) });
       } catch (e) {
         set({ sessionsError: errText(e) });
       }

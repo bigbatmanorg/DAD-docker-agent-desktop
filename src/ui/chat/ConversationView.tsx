@@ -54,9 +54,9 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
   const agent = chatAgent(sessionId);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2 border-b px-3 py-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-2">
         <MessagesSquare className="size-4 text-muted-foreground" />
-        <h2 className="truncate text-[13px] font-semibold" title={title}>
+        <h2 className="min-w-24 flex-1 truncate text-[13px] font-semibold" title={title}>
           {title || 'Untitled chat'}
         </h2>
         {agent ? <Badge variant="outline">{agent}</Badge> : null}
