@@ -140,7 +140,7 @@ Steps:
 
 Done when:
 
-- [ ] The integration tests pass on both CI systems.
+- [x] The integration tests pass on both CI systems.
 - [x] GUI check: model menu, policy menu and an attached file are visible in screenshots; the
       mock's request log shows the chosen model and the attachment.
 - [x] One real run on the development endpoint with model `evilbrain` chosen in a chat whose

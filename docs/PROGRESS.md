@@ -586,3 +586,49 @@ Released 0.2.1 on 2026-12-03 (CI green on both systems, `update.json` reports 0.
 copies updated themselves 0.2.0 → 0.2.1 (`dad.log`): the Linux sandbox install
 (`.work/reg/fresh-home`) started, downloaded the 0.2.1 helper and reached `agents:`; the Windows
 lab install restarted on 0.2.1 and reached the provider setup of its scratch `DAD_HOME`.
+
+### 0.3 Milestone 2 — Composer: model, permission mode, steering, attachments (0.2.2)
+
+What was built:
+
+- **Model per chat**: a "Model" menu in the chat header with "Default (<model from settings>)",
+  the models docker-agent lists for the chat (after its first message), and a search field that
+  also accepts a typed name (`evilbrain` → `endpoint/evilbrain`). Stored per chat in `chats.json`
+  (now `{ "agent", "model" }`; the v0.2 string form is still read) and sent with every run.
+- **Permission mode per chat**: a menu of docker-agent's safety policies replaces the
+  auto-approve switch: Ask for everything (`strict`), Ask before changes (unset, the v0.2
+  default), Allow safe commands (`balanced`), Safe only, never ask (`restricted`), Allow
+  everything (`autonomous`). Facts verified with the mock and recorded **[run]**.
+- **Steering and follow-up**: while a turn runs the box stays enabled; Queue (Enter) →
+  `POST /followup`, Steer → `POST /steer`; both show as pending items until the turn picks them up.
+- **Attachments**: paperclip (native dialog) and pasted images; text files as `document` parts,
+  images as `image_url` data URLs; 10 MB per file, 32 MB per message; shown on the message in the
+  timeline and in history.
+
+Evidence:
+
+- Integration tests (`test/integration/composer.test.ts`, 21 tests) on Linux and on both CI
+  systems: model override reaches the mock as `other-model` and stays on the session; every
+  policy against `[[write]]`, `[[shell]]`, `[[read]]` (15 combinations) plus the round trip back
+  to the default; steering text in a later model request; follow-up runs after the turn in the
+  same stream; text and image attachments in the model request (image only for a model that
+  declares image input; dropped otherwise, also tested).
+- Unit and component tests: attachments (6), chats.json and model references (5), Composer with
+  Steer/Queue and a pasted image, both menus (18 component tests). `npm test` 151 tests without
+  the runtime suites, CI green.
+- Linux GUI (Xvfb, xdotool): model menu with "Default (mock-model)" and "Use endpoint/other-model",
+  permission menu with the five modes, `notes.txt` chosen in the native file dialog and shown as a
+  chip and on the sent message; the mock's request log shows `"model":"other-model"` and the file's
+  text. Steer and Queue during `[[slow3]]`: both pending items shown, then answered in order;
+  both texts in the mock's log. Narrow window (733×507, as on Windows at 150 %) checked.
+- Real model (development endpoint, default `brain`): chat with `evilbrain` chosen; the turn
+  finished and docker-agent stored the reply as coming from `endpoint/evilbrain` (message `model`
+  field in `sessions.db`; the model itself said it does not know its name).
+- Windows lab machine (desktop session, UI Automation, mock): model `other-model` chosen through
+  the menu, "Ask for everything" set and a read-only `[[read]]` call then asked for approval;
+  `my notes.txt` attached from `C:\dadwork\m2\proj with spaces` through the native dialog (file
+  name set with `WM_SETTEXT`, Open with `BM_CLICK`) and its text reached the mock; Steer and Queue
+  pending items shown, both reached the mock in order (mock log).
+
+Not verified: pasting an image in the real webviews (tested in a component test only); an image
+reaching a real vision model (the development endpoint is not declared as image-capable).
