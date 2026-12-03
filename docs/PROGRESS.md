@@ -1160,3 +1160,48 @@ approval.
 **Summary of 0.3.1–0.4.0**: every defect of `docs/REVIEW-0.3.md` assigned to milestones 1–3 is
 fixed with a test (the accepted ones, B11, S3 and the second half of B8, are recorded); the runtime
 handling is one `ProjectRuntime` per folder; one window holds several folders.
+
+### 0.5 roadmap, milestone 1 — Models of an endpoint in the model menu (0.4.1)
+
+**What changed**
+- `dad-bridge list-models` (architecture section 3.4c): `GET <baseUrl>/models`, key read by the
+  helper from `DAD_HOME/.env` only when `keyVar` is given, redirects to another host refused,
+  10 s timeout, 1 MB limit, ids sorted and de-duplicated.
+- `src/runtime/endpoint-models.ts`: the list per window, one helper run at a time per endpoint,
+  refresh on demand.
+- Model menu: "Default (<name>)", the endpoint's models, then docker-agent's models for the chat
+  not already shown; works before the first run; refresh button; "Couldn't list models: …";
+  current model marked; search over the whole list; typed names still work. The catalog note
+  stays only for catalog providers.
+- The "+" picker of a folder has "Model: …" with the same list; the chat is created with that
+  model in `chats.json`.
+- Mock model: lists `mock-model` and `mock-model-2`; `requireKey` / `MOCK_MODEL_KEY` makes every
+  request need the key.
+
+**Fact check** — nothing new in docker-agent was relied on: the run `model` override
+(`endpoint/<id>`) was already **[run]** in `docs/DOCKER-AGENT-FACTS.md` ("Model per chat") and
+held again in the integration test below.
+
+**Evidence**
+- Go: `TestListModels*` (list, key only with `keyVar`, key in no output line also on 401,
+  redirect to another host refused without contacting it, timeout, oversized, non-JSON, bad input).
+- Unit/component: `test/endpoint-models.test.ts`, `test/model-menu.test.tsx` (a chat that has not
+  run lists the fake endpoint's models, chooses `endpoint/evilbrain`, the next run request carries
+  it; search, mark, refresh, error, ordering without duplicates; "+" creates the chat on the chosen
+  model). 231 unit tests pass.
+- Integration (`test/integration/models.test.ts`, real helper and docker-agent): the helper lists
+  the mock's two models; with a key-checking mock it fails (401) without `keyVar` and lists with
+  it, the key in no output; a chat started on `endpoint/mock-model-2` reached the mock with
+  `mock-model-2` only. Whole suite: 50 passed.
+- Real check, development endpoint: the helper listed 8 models (key not in its output); a
+  docker-agent chat with `model: endpoint/evilbrain` was answered by `evilbrain` (a logging proxy
+  recorded the request and the answer's `model` field). Linux GUI on Xvfb with the endpoint as
+  provider: "+" → "Model for the new chat" listed the 8 models, `endpoint/evilbrain` chosen,
+  `dad.log`: `created … model=endpoint/evilbrain`, `turn started … model=endpoint/evilbrain`,
+  reply "hi from the second model"; the key is in neither `dad.log` nor `runtime.log`.
+- Windows (lab machine, built copy, UI Automation, mock with a key check): the "+" model list
+  showed `endpoint/mock-model` and `endpoint/mock-model-2` through the real helper with no error;
+  the chat created on `mock-model-2` finished and the mock saw `mock-model-2`; the header menu
+  listed it too; the key is in neither `dad.log` nor `runtime.log`; clean shutdown, nothing left.
+
+**Not verified**: window layout on Windows.

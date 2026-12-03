@@ -34,7 +34,7 @@ installed copies on Linux and Windows update themselves.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 1. Models of an endpoint in the model menu | 0.4.1 | planned |
+| 1. Models of an endpoint in the model menu | 0.4.1 | ready |
 | 2. Several providers at once | 0.4.2 | planned |
 | 3. A model for each agent | 0.4.3 | planned |
 | 4. Shared memory for the built-in agents | 0.5.0 | planned |
@@ -88,13 +88,13 @@ Steps:
 
 Done when:
 
-- [ ] Go tests: list, key sent only when `keyVar` is given, key not in any output line, redirect
+- [x] Go tests: list, key sent only when `keyVar` is given, key not in any output line, redirect
       to another host refused, timeout, oversized response, non-JSON response.
-- [ ] Component test: the menu lists the fake endpoint's models in a chat that has not run,
+- [x] Component test: the menu lists the fake endpoint's models in a chat that has not run,
       chooses one, and the next run request carries `model: "endpoint/<id>"`.
-- [ ] Integration test: the mock model answers `GET /v1/models` (add it to the mock); a chat
+- [x] Integration test: the mock model answers `GET /v1/models` (add it to the mock); a chat
       started on a listed non-default model reaches the mock with that model name.
-- [ ] Real check on the development endpoint: the menu lists its models; a chat on a second model
+- [x] Real check on the development endpoint: the menu lists its models; a chat on a second model
       is answered by that model (the endpoint's log or reply names it).
 
 Check on Windows: the menu lists the mock's models through the real helper; an endpoint with a
