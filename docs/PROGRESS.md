@@ -36,3 +36,35 @@ followed by one report per released milestone.
   `/window_state.config.json`.
 - Change: `scripts/clean-staging.mjs` deletes `.tmp/` (and a stale source map) before
   `bundle:release` and again right before `neu build`.
+
+## Milestone reports
+
+### Milestone 1 — Fix the shell (0.1.1), released 2026-12-03
+
+Done: defects A–I from the roadmap; `planUpdate()` with tests for all five kinds; deferral while
+other windows run; `curl -q` everywhere and a bounded manifest fetch; CSP; `dad.log` rotation;
+folder argument check; `DAD_EXIT_AFTER_MS`; `.work/` for scratch and tests; release bundle without
+source map; `.tmp/` cleared before `neu build`. Extra (rule 3, see above): `bin\dad.cmd` launcher
+on Windows so `dad <folder>` works in cmd.exe.
+
+Evidence (all run on 2026-12-03):
+- `npm run typecheck`, `npm test` (9 tests), `npm run build`: pass; CI green on master and on tag.
+- `grep -n curl src/updater.ts installers/install.sh`: every call starts with `-q`.
+- `npx asar list dist/release/resources.neu`: `/neutralino.config.json` and `/resources/...` only.
+- Linux GUI check (Xvfb): screenshot shows version, folder and update status; log has the start
+  line and `shutdown: clean`. A file argument opened its parent folder; a missing folder logged
+  `Folder not found: …`; a 1.1 MB `dad.log` was moved to `dad.log.1`.
+- Built copy, unreachable `resourcesURL`, two starts: both logged `updating resources 0.1.0 -> 0.9.0`
+  and a curl failure; no "already attempted".
+- Built copy, two windows: the second logged `update plan: deferred 0.9.0`.
+- Windows (desktop session): three windows of a built copy, the third logged `deferred` and its
+  screenshot shows "Update 0.9.0 is ready. Close the other DAD windows and start DAD again."
+- Windows: installed 0.1.0 logged `updating resources 0.1.0 -> 0.1.1`, restarted as 0.1.1, put
+  `<app>\bin` on the user PATH. Afterwards `dad "C:\dadwork\with space"` from cmd.exe and from
+  PowerShell in `C:\dadwork\other` both logged to the install folder's `dad.log`.
+- Linux: 0.1.0 installed with `install.sh` into a sandbox `HOME` under `.work/` updated itself to
+  0.1.1 and restarted (`dad.log`).
+
+Not verified: `install.ps1` from 0.1.1 on a fresh Windows install (the PATH/`dad.cmd` part was
+exercised through the app's migration, which writes the same files); it is covered by the fresh
+install in milestone 8.
