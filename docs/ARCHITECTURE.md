@@ -18,23 +18,32 @@ Supported systems: Linux x64 and Windows x64. Every feature must work on both.
 
 ## 2. Process model
 
-One window = one folder = one docker-agent process.
+One window = a list of folders, with one helper and one docker-agent per folder in use (0.4; the
+user approved this change on 2026-12-03, replacing "one window = one folder").
 
 ```
 dad (Neutralino host + webview)        one per window
-  └─ dad-bridge (Go helper)            started by the window, dies with it
-       └─ docker-agent serve api       started by the helper, dies with it
+  └─ dad-bridge (Go helper)            one per folder in use, started by the window, dies with it
+       └─ docker-agent serve api       started by its helper, dies with it
 ```
 
-- `dad <folder>` opens a window on that folder. A second `dad <other>` is a second, independent set.
-- "Open another folder…" and the recent folders in the sidebar's folder menu start a new window:
-  the app runs its own executable with its own `--` flags and puts the folder in the environment
-  variable `DAD_OPEN_FOLDER` (read at start when there is no folder argument), so the folder never
+- One docker-agent per folder, not one for all: docker-agent takes `AGENTS.md` and the environment
+  information from the server's `--working-dir`, and the agents folder and session database are per
+  process (`docs/DOCKER-AGENT-FACTS.md`, "Working directory").
+- The window keeps its list of folders in `settings.json` (`workspace`, section 7). A folder's
+  runtime starts when the folder is expanded in the sidebar or one of its chats is opened (and for
+  the folder the window was opened on); collapsing keeps it running; "Remove from sidebar" asks
+  while a turn runs there and then stops it. There is no idle stop.
+- `dad <folder>`, and `DAD_OPEN_FOLDER` for a window started by DAD, add that folder to the list
+  and select it. "Open in new window" in a folder's menu starts a new window: the app runs its own
+  executable with its own `--` flags and puts the folder in `DAD_OPEN_FOLDER`, so the folder never
   appears on a command line.
+- Closing the window, a provider change and applying an update stop (or restart) every running
+  runtime of the window, in parallel.
 - The helper exists because the webview cannot call docker-agent directly: docker-agent answers 403
   to any request that carries an `Origin` header and has no CORS option.
 - docker-agent is started with `--working-dir <folder>`, so `AGENTS.md` and environment information
-  come from the open folder.
+  come from that folder.
 
 ## 3. The helper: `dad-bridge`
 
@@ -252,7 +261,8 @@ defaults; a file that cannot be read or parsed fails the update and stays as it 
 The app log stays where 0.1.0 writes it: `dad.log` in the install folder (the project root under
 `neu run`).
 
-The folder a window works on is kept as one canonical string, produced by a single function in
+Each folder of a window (one `projects/<key>/` per folder, several in use at once since 0.4) is kept
+as one canonical string, produced by a single function in
 `src/platform/paths.ts`: absolute, native separators (`\` on Windows, where Neutralino returns
 `/`), no trailing separator. That string is used for `workingDir`, for `working_dir` in API
 calls, and as the input of `<key>`.
@@ -358,9 +368,14 @@ system, the last 50 lines of `dad.log` with secrets redacted).
   "provider": null,
   "defaultAgent": "assistant",
   "recentFolders": [],
-  "theme": "system"
+  "theme": "system",
+  "workspace": { "folders": [], "collapsed": [] }
 }
 ```
+
+`workspace.folders` is the sidebar's list of folders in sidebar order; `workspace.collapsed` lists
+the folders whose chats are folded away. On the first start of 0.4 the list is the opened folder
+only. `recentFolders` stays and feeds "Add folder…".
 
 `provider` is one of:
 
@@ -444,15 +459,21 @@ Screens:
 
 1. Startup progress (update check, downloads) with clear error text and a Retry button.
 2. Provider setup (first run, and from a settings button later).
-3. Folder chooser when no folder was given: an "Open folder…" button (native dialog) from
-   milestone 3, plus the recent-folders list from milestone 4.
-4. Chat: left column with the folder menu, this folder's chats (search by title, or by message
-   text over the 200 most recent chats loaded on demand) and a "New chat" button with an agent
-   picker; main column with the message timeline (with "Branch from here" on user messages:
-   `POST /fork`, the message goes back to the composer), tool cards, approval prompts, the
-   composer, and header tools: model, permission mode, changed files, export to Markdown (native
-   save dialog).
-5. Agents (section 5).
+3. Folder chooser when the window has no folder at all: an "Open folder…" button (native dialog)
+   and the recent folders.
+4. Chat: left column with "Add folder…" (native dialog or a recent folder) and a tree of folders.
+   Each folder header has its name (path in the tooltip), a runtime state dot (stopped, starting,
+   running, failed), a collapse chevron, "+" for a new chat with that folder's agent picker, and a
+   menu (Agents, Reload agents, Reveal folder, Open in new window, Remove from sidebar). Under it
+   its chats, newest first, from `chats.json` until the runtime runs, with markers for a running
+   turn and a waiting approval; rename and delete. Search filters titles across all folders;
+   message text is searched in folders whose runtime runs. A failed or stopped runtime shows on
+   its folder header and on its chats, with Restart. Main column: the message timeline (with
+   "Branch from here" on user messages: `POST /fork`, the message goes back to the composer), tool
+   cards, approval prompts, the composer, and header tools: the folder name, model, permission
+   mode, changed files of that folder, export to Markdown (native save dialog).
+5. Agents (section 5), for one folder at a time, with a folder picker at its top that defaults to
+   the selected chat's folder.
 
 ## 9. Security rules
 
