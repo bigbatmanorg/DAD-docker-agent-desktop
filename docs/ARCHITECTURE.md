@@ -497,7 +497,7 @@ switching, session cost history, PDF and binary attachments, macOS, ARM. For sev
 docker-agent shared by several folders, stopping idle runtimes, drag-and-drop ordering of folders,
 message search in folders whose runtime is stopped.
 
-v0.4 added (roadmap `docs/ROADMAP.md`): the fixes of `docs/REVIEW-0.3.md`, one `ProjectRuntime`
+v0.4 added (roadmap `docs/ROADMAP-0.4.md`): the fixes of `docs/REVIEW-0.3.md`, one `ProjectRuntime`
 per folder, and several folders in one window (section 2).
 
 v0.3 added (roadmap `docs/ROADMAP-0.3.md`): per-chat model and permission mode, steering and

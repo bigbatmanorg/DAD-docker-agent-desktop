@@ -2,7 +2,7 @@
 
 This compares the released v0.3.0 with `docs/ARCHITECTURE.md` and `docs/ROADMAP-0.3.md`. It has
 three parts: defects (part 1), a stabilisation plan (part 2), and what one window with several
-folders would need (part 3). The work is assigned to milestones in `docs/ROADMAP.md`
+folders would need (part 3). The work is assigned to milestones in `docs/ROADMAP-0.4.md`
 (0.3.1–0.4.0); where the two differ, the roadmap wins.
 
 **What was run**
