@@ -6,41 +6,59 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"syscall"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-// systemOpen asks the shell to open the path (ShellExecute "open"; no cmd.exe, so characters such
-// as & in the path are not interpreted). A file type without an associated program (.yaml on a
-// fresh Windows) opens in Notepad.
-func systemOpen(p string) error {
+var assocQueryString = windows.NewLazySystemDLL("shlwapi.dll").NewProc("AssocQueryStringW")
+
+// hasOpenCommand reports whether the file type of p has a program registered to open it.
+// Without ASSOCF_INIT_IGNOREUNKNOWN an unknown type maps to "Unknown", whose open verb is the
+// "How do you want to open this file?" chooser.
+func hasOpenCommand(p string) bool {
+	const assocfInitIgnoreUnknown = 0x00000400
+	const assocstrCommand = 1
+	ext, err := windows.UTF16PtrFromString(filepath.Ext(p))
+	if err != nil {
+		return false
+	}
 	verb, _ := windows.UTF16PtrFromString("open")
-	file, err := windows.UTF16PtrFromString(p)
+	var n uint32
+	hr, _, _ := assocQueryString.Call(assocfInitIgnoreUnknown, assocstrCommand, uintptr(unsafe.Pointer(ext)), uintptr(unsafe.Pointer(verb)), 0, uintptr(unsafe.Pointer(&n)))
+	return (hr == 0 || hr == 1) && n > 1 // S_OK or S_FALSE (length only)
+}
+
+// systemOpen opens a folder in Explorer and a file with its registered program (ShellExecute
+// "open"; no cmd.exe, so characters such as & in the path are not interpreted). A file type
+// without a registered program (.yaml on a fresh Windows) opens in Notepad instead of the chooser.
+func systemOpen(p string) error {
+	st, err := os.Stat(p)
 	if err != nil {
 		return err
 	}
-	err = windows.ShellExecute(0, verb, file, nil, nil, windows.SW_SHOWNORMAL)
-	if err == nil {
-		return nil
-	}
-	if st, serr := os.Stat(p); serr == nil && !st.IsDir() {
-		notepad := filepath.Join(os.Getenv("SystemRoot"), "notepad.exe")
-		if !strings.HasSuffix(strings.ToLower(notepad), `\notepad.exe`) || os.Getenv("SystemRoot") == "" {
-			notepad = "notepad.exe"
+	if st.IsDir() || hasOpenCommand(p) {
+		verb, _ := windows.UTF16PtrFromString("open")
+		file, err := windows.UTF16PtrFromString(p)
+		if err != nil {
+			return err
 		}
-		cmd := exec.Command(notepad, p)
-		// Outside the helper's kill-on-close Job Object: the editor must outlive the helper.
-		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_BREAKAWAY_FROM_JOB}
-		if serr := cmd.Start(); serr != nil {
-			cmd.SysProcAttr = nil
-			if serr2 := cmd.Start(); serr2 != nil {
-				return serr2
-			}
-		}
-		go func() { _ = cmd.Wait() }()
-		return nil
+		return windows.ShellExecute(0, verb, file, nil, nil, windows.SW_SHOWNORMAL)
 	}
-	return err
+	notepad := "notepad.exe"
+	if root := os.Getenv("SystemRoot"); root != "" {
+		notepad = filepath.Join(root, "notepad.exe")
+	}
+	cmd := exec.Command(notepad, p)
+	// Outside the helper's kill-on-close Job Object: the editor must outlive the helper.
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_BREAKAWAY_FROM_JOB}
+	if err := cmd.Start(); err != nil {
+		cmd = exec.Command(notepad, p)
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
 }

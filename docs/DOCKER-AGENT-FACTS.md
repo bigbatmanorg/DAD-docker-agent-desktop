@@ -214,6 +214,12 @@ Order observed for a plain text reply **[run]**:
 
 ## Agent files
 
+- `docker-agent debug config <file>` loads and validates a file without a server and prints its
+  canonical form; exit 1 with the error on stderr (with colour codes) for YAML errors ("value is
+  not allowed in this context") and unknown fields ("unknown field \"descripton\""). It does not
+  reject an unknown toolset type; neither does `serve api` at load time (the agent is listed and
+  `GET /api/agents/<name>` answers 200). **[run]**
+
 - The built-in files in `resources/agents/` load and run on this version. **[run]**
   `assistant` offers the filesystem tools, `shell`, the todo tools and `fetch`; `team` reports the
   agents `root`, `coder`, `reviewer`, `researcher` and offers `transfer_task` to `root`.

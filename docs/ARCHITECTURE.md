@@ -134,12 +134,31 @@ refuses it while another process has the target open). Temporary files older tha
 that a killed run left behind are deleted first. Used for the API-key file so no secret passes
 through a shell command line.
 
-### 3.4 `dad-bridge version`
+### 3.4 `dad-bridge open`
+
+Reads one JSON line `{"path": "<abs path>"}` from stdin (the path never travels on a command
+line). Accepts only a `.yaml`/`.yml` regular file directly inside `DAD_HOME/agents` or a
+`<folder>/.dad/agents`, or one of those folders itself; the path must be absolute and clean.
+Linux: starts `xdg-open <path>` (one argument, own session, not waited for). Windows: when the
+file type has a registered open command (`AssocQueryStringW` with `ASSOCF_INIT_IGNOREUNKNOWN`)
+or the path is a folder, `ShellExecuteW("open")`; otherwise `notepad.exe <path>` outside the
+helper's Job Object. No `cmd.exe` is involved. Prints `{"event":"done"}` or an error event.
+
+### 3.5 `dad-bridge check-agent`
+
+Reads one JSON line `{"runtime","file","configDir","dataDir","cacheDir"}` from stdin and runs
+`<runtime> debug config <file> --config-dir … --data-dir … --cache-dir …` with the runtime
+environment of section 3.1 and a 30 s limit. Prints `{"event":"done"}`, or
+`{"event":"error","message":"<docker-agent's stderr without colour codes>"}`. The Agents screen
+writes the candidate text to `DAD_HOME/agent-check/<name>-<random>.yaml`, checks it, and only
+then replaces the real file, so a broken edit never reaches the running runtime.
+
+### 3.6 `dad-bridge version`
 
 Prints `{"version":"<same as package.json>"}`. The version is set at build time with
 `-ldflags "-X main.version=<version>"`.
 
-### 3.5 How the app starts the helper
+### 3.7 How the app starts the helper
 
 - Subscribe to the `spawnedProcess` event before spawning and buffer events until the process id
   is known: output and exit events can arrive before `spawnProcess` returns. Collect stderr too.
@@ -176,6 +195,8 @@ DAD_HOME/
                               (v0.2 wrote "<session id>": "<agent name>"; still read)
     agents/                   staged agent files the runtime is started on (rebuilt each start)
     runtime.log               docker-agent output for this folder
+    project.json              this folder's settings: { "defaultAgent": "<name>" } (optional)
+  agent-check/                temporary copies checked by `dad-bridge check-agent` (deleted after)
 
 <folder>/.dad/agents/*.yaml|*.yml   project agents (the user creates these)
 ```
@@ -197,7 +218,9 @@ The folder a window works on is kept as one canonical string, produced by a sing
 `/`), no trailing separator. That string is used for `workingDir`, for `working_dir` in API
 calls, and as the input of `<key>`.
 
-DAD does not create `.dad` inside a project by itself. Skills (`.agents/skills`, `.claude/skills`,
+DAD does not create `.dad` inside a project by itself; only "Customize for this folder" and
+"New agent" in this folder (Agents screen) write `<folder>/.dad/agents/<name>.yaml`, after a
+confirmation that says so. Skills (`.agents/skills`, `.claude/skills`,
 `~/.agents/skills`) and `AGENTS.md` are discovered by docker-agent; DAD adds no convention for them.
 
 ## 5. Agents
@@ -217,6 +240,13 @@ The app remembers which layer each name came from and shows it as a small label.
 - docker-agent reads the folder once at startup, so "Reload agents" = restart the helper.
 - An agent file must be self-contained in v0.2: paths written inside it resolve against the staged
   copy, not the original location.
+- The Agents screen (a third main view) lists the staged agents with their layer, shows the YAML,
+  and changes files: Customize (copy a built-in or global file into a writable layer), New agent
+  (from a single-agent or team template), Edit (plain text; checked with `check-agent`, then
+  written, then the runtime restarts; if the restarted runtime still rejects the file the previous
+  text is written back and the runtime restarts again), Open in editor and Reveal folder
+  (`dad-bridge open`), Delete, and the default agent: `defaultAgent` in settings, or per folder in
+  `projects/<key>/project.json` (wins in that folder). A restart while a turn runs asks first.
 - The agent a chat uses is fixed when the chat's first message is sent (docker-agent ignores a
   different agent afterwards), so the agent is chosen when a chat is created.
 - docker-agent does not store which agent a chat used, and DAD restarts it often. DAD therefore

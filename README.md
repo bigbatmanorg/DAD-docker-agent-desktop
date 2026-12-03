@@ -83,8 +83,21 @@ Add your own agents as docker-agent YAML files:
 
 A project file wins over a global one with the same name, and a global file wins over a built-in
 (`~/.dad/agents/assistant.yaml` replaces the built-in assistant). Use `model: auto` to use the
-provider chosen in DAD. Click **Reload agents** after adding or changing a file. An invalid file
+provider chosen in DAD. Click **Reload agents** after changing a file outside DAD. An invalid file
 is reported with docker-agent's error message and the file name.
+
+The **Agents** button (robot icon, top of the sidebar) opens the agent manager: the list with each
+agent's layer, model and sub-agents, its YAML, and these actions:
+
+- **Customize** a built-in (for this folder or for all folders) or a global agent (for this
+  folder): copies the file into `.dad/agents` or `~/.dad/agents`. This and "New agent" in this
+  folder are the only cases where DAD creates `.dad` in your project; it asks first.
+- **New agent**: a name, a one-line description, single agent or team; written from a template.
+- **Edit**: the YAML as text. Save checks the file with docker-agent first and shows its error
+  next to the editor; only a valid file is saved, then the runtime restarts (it asks first when a
+  turn is running). **Open in editor** uses your default program (Notepad when `.yaml` has none on
+  Windows); **Reveal folder**, **Delete**.
+- **Make default** (all folders) and **Default in this folder**.
 
 `AGENTS.md` in the folder and skills (`.agents/skills`, `.claude/skills`, `~/.agents/skills`) are
 found by docker-agent itself.

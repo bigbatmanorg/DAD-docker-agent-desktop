@@ -41,8 +41,8 @@ function Find-WithPattern($w, $prop, [string]$value, $pattern, [int]$sec = 10) {
   throw "no element $value with $($pattern.ProgrammaticName)"
 }
 
-# Buttons support Invoke; tabs (role=tab) support SelectionItem; buttons with aria-expanded support
-# ExpandCollapse instead.
+# Buttons support Invoke; tabs (role=tab) support SelectionItem; buttons with aria-pressed support
+# Toggle, buttons with aria-expanded ExpandCollapse instead.
 function Invoke-Named($w, [string]$name, [int]$sec = 10) {
   $cond = New-Object System.Windows.Automation.PropertyCondition($UIA::NameProperty, $name)
   for ($i = 0; $i -lt $sec * 4; $i++) {
@@ -50,6 +50,7 @@ function Invoke-Named($w, [string]$name, [int]$sec = 10) {
       $pat = $null
       if ($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pat)) { $pat.Invoke(); return "invoked: $name" }
       if ($e.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pat)) { $pat.Select(); return "selected: $name" }
+      if ($e.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$pat)) { $pat.Toggle(); return "toggled: $name" }
       if ($e.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pat)) {
         if ($pat.Current.ExpandCollapseState -eq 'Collapsed') { $pat.Expand() } else { $pat.Collapse() }
         return "toggled: $name"

@@ -164,6 +164,31 @@ followed by one report per released milestone.
   Windows), both header menus are buttons with `aria-expanded` and an inline list; the Windows
   check drives them through UI Automation.
 
+### 2026-12-03 — 0.3 M3: `dad-bridge open` takes the path on stdin, and uses no cmd.exe
+
+- Evidence: the roadmap names `dad-bridge open --path <file>` and "`cmd /c start` with the path
+  as one argument". A project agent's path contains the user's folder name, which CLAUDE.md
+  rule 6 keeps off command lines (only paths derived from the install folder or `DAD_HOME` may be
+  quoted arguments); and `cmd /c start` parses `&`, `^` and `%` in its arguments.
+- Change: `open` (and `check-agent`) read one JSON line from stdin. Windows uses
+  `ShellExecuteW` for registered types and folders, and Notepad for a type without a registered
+  open command: plain `ShellExecute` on such a type shows the "How do you want to open this file?"
+  chooser instead of failing (seen on the lab machine: an `OpenWith.exe` stayed in session 0 and
+  was ended). Tested with a Windows-only Go test on the lab machine.
+
+### 2026-12-03 — 0.3 M3: `debug config` does not catch everything the runtime would reject
+
+- Evidence: a file with `type: no_such_toolset` passes `debug config` and is also listed by
+  `serve api` (it would fail when a chat runs it).
+- Change: none needed for loading; Save still writes back the previous text and restarts again
+  when the restarted runtime does not load the edited agent (`launch({ tolerateAgentErrors })`).
+
+### 2026-12-03 — 0.3 M3: a restart from the Agents screen keeps the window as it is
+
+- Change: `launch()` normally switches to the start-up screen. From the Agents screen it keeps the
+  chat screen (so an open editor keeps its text), runs with the agents that loaded and returns
+  docker-agent's message for those that did not, instead of the error screen.
+
 ## Milestone reports
 
 ### Milestone 1 — Fix the shell (0.1.1), released 2026-12-03

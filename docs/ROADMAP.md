@@ -24,7 +24,7 @@ same commit.
 |---|---|---|
 | 1. Fix what the review found | 0.2.1 | released 2026-12-03 |
 | 2. Composer: model, permission mode, steering, attachments | 0.2.2 | released 2026-12-03 |
-| 3. Agents screen | 0.2.3 | not started |
+| 3. Agents screen | 0.2.3 | in progress |
 | 4. Chats: search, branch, export, links, folders | 0.2.4 | not started |
 | 5. Staying current: updates and the docker-agent pin | 0.2.5 | not started |
 | 6. Hardening and release | 0.3.0 | not started |
@@ -188,11 +188,11 @@ Steps:
 
 Done when:
 
-- [ ] Unit tests for the template writer and the allowed-path check of `open`.
-- [ ] Integration test: an agent file written through the same functions the screen uses is
+- [x] Unit tests for the template writer and the allowed-path check of `open`.
+- [x] Integration test: an agent file written through the same functions the screen uses is
       listed after restart; an invalid file yields docker-agent's message and leaves the previous
       staged set running.
-- [ ] GUI check: Customize the built-in `assistant` into the project, change its description in
+- [x] GUI check: Customize the built-in `assistant` into the project, change its description in
       the editor, save: the agent list shows the new description with the label "project".
 
 Check on Windows: Customize, Edit and Save with a folder path containing spaces; Open in editor
