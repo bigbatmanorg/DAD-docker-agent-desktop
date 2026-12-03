@@ -83,3 +83,39 @@ describe('mergeAgentLayers', () => {
     expect(mergeAgentLayers([{ source: 'built-in', files: [f('assistant.yaml', '/b')] }]).map((a) => a.source)).toEqual(['built-in']);
   });
 });
+
+describe('settings update inside the lock (B3)', () => {
+  test('a corrupt settings.json makes update() fail and leaves the file as it was', async () => {
+    const { mkdtempSync, readFileSync, writeFileSync, existsSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { updateSettingsFile } = await import('../src/stores/settings.ts');
+    const dir = mkdtempSync(join(tmpdir(), 'dad-settings-'));
+    const file = join(dir, 'settings.json');
+    const io = {
+      exists: async (p: string) => existsSync(p),
+      readText: async (p: string) => readFileSync(p, 'utf8'),
+      writeText: async (p: string, t: string) => writeFileSync(p, t),
+      withLock: <T>(_p: string, fn: () => Promise<T>) => fn(),
+      join,
+    };
+    // A missing file means defaults.
+    const first = await updateSettingsFile(io, dir, { defaultAgent: 'team' });
+    expect(first.defaultAgent).toBe('team');
+    // Another window mid-write: half a file.
+    const broken = '{"schemaVersion":1,"provider":{"kind":"custom","baseUrl":"http://h/v1","mo';
+    writeFileSync(file, broken);
+    await expect(updateSettingsFile(io, dir, { theme: 'dark' })).rejects.toThrow(/settings\.json/);
+    expect(readFileSync(file, 'utf8')).toBe(broken);
+    // An array or a read error fails too.
+    writeFileSync(file, '[1]');
+    await expect(updateSettingsFile(io, dir, { theme: 'dark' })).rejects.toThrow();
+    const failingRead = { ...io, readText: async () => { throw new Error('EBUSY'); } };
+    writeFileSync(file, '{"theme":"light"}');
+    await expect(updateSettingsFile(failingRead, dir, { theme: 'dark' })).rejects.toThrow(/EBUSY/);
+    expect(readFileSync(file, 'utf8')).toBe('{"theme":"light"}');
+    // A valid file keeps its other fields.
+    const ok = await updateSettingsFile(io, dir, { theme: 'dark' });
+    expect(ok.theme).toBe('dark');
+  });
+});

@@ -232,10 +232,14 @@ DAD_HOME/
 outside `[a-z0-9._-]` replaced by `-` (max 40 characters); `hash` is the first 12 hex characters of
 the SHA-256 of the canonical folder string (defined below; lower-cased first on Windows).
 
-`settings.json` and `chats.json` are changed by several windows. Every read-modify-write holds
-`<file>.lock`, a folder created with `filesystem.createDirectory` (it fails when the folder
-exists, so one window wins); a lock older than 5 s is stale and removed
-(`src/runtime/filelock.ts`).
+`settings.json`, `chats.json` and `project.json` are changed by several windows. Every
+read-modify-write holds `<file>.lock`, a folder created with `filesystem.createDirectory` (it fails
+when the folder exists, so one window wins) with the holder's random id in `<lock>/owner`. A lock
+older than 5 s is stale: it is renamed aside (one window wins the rename) and removed only if the
+renamed lock still has the owner that was seen, otherwise it is put back. On release a window
+removes the lock only while it is still its own (same rename and check). The wait gives up after
+10 s (`src/runtime/filelock.ts`). An update of `settings.json` treats only a missing file as
+defaults; a file that cannot be read or parsed fails the update and stays as it is.
 
 The app log stays where 0.1.0 writes it: `dad.log` in the install folder (the project root under
 `neu run`).

@@ -1,5 +1,5 @@
-// DAD_HOME/settings.json (architecture section 7). Unknown fields are kept; a missing or
-// unreadable file means defaults.
+// DAD_HOME/settings.json (architecture section 7). Unknown fields are kept. For display a missing
+// or unreadable file means defaults; an update fails on an unreadable file (updateSettingsFile).
 import { create } from 'zustand';
 import { exists, readText, withLock, writeText } from '../platform/fs.ts';
 import { isWindows, join } from '../platform/paths.ts';
@@ -83,6 +83,43 @@ export async function saveSettings(home: string, s: Settings): Promise<void> {
   await writeText(settingsPath(home), JSON.stringify(s, null, 2) + '\n');
 }
 
+export interface SettingsIo {
+  exists(path: string): Promise<boolean>;
+  readText(path: string): Promise<string>;
+  writeText(path: string, text: string): Promise<void>;
+  withLock<T>(path: string, fn: () => Promise<T>): Promise<T>;
+  join(...parts: string[]): string;
+}
+
+/**
+ * Read-modify-write of settings.json under its lock (review B3). Only a missing file means
+ * defaults; a read error or a file that is not a JSON object (for example half written by another
+ * window) fails the update and leaves the file as it is, so a provider is never replaced by
+ * defaults.
+ */
+export async function updateSettingsFile(io: SettingsIo, home: string, patch: Partial<Settings>): Promise<Settings> {
+  const path = io.join(home, 'settings.json');
+  return io.withLock(path, async () => {
+    let current = parseSettings(null);
+    if (await io.exists(path)) {
+      const text = await io.readText(path);
+      let raw: unknown;
+      try {
+        raw = JSON.parse(text);
+      } catch (e) {
+        throw new Error(`settings.json could not be read (${e instanceof Error ? e.message : String(e)}); it was not changed.`);
+      }
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('settings.json does not hold a JSON object; it was not changed.');
+      current = parseSettings(text);
+    }
+    const next = { ...current, ...patch } as Settings;
+    await io.writeText(path, JSON.stringify(next, null, 2) + '\n');
+    return next;
+  });
+}
+
+const platformIo: SettingsIo = { exists, readText, writeText, withLock, join };
+
 interface SettingsStore {
   home: string | null;
   settings: Settings;
@@ -102,11 +139,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     const { home } = get();
     if (!home) throw new Error('settings are not loaded');
     // Re-read under the file lock so fields written by another window are kept.
-    const settings = await withLock(settingsPath(home), async () => {
-      const next = { ...(await loadSettings(home)), ...patch } as Settings;
-      await saveSettings(home, next);
-      return next;
-    });
+    const settings = await updateSettingsFile(platformIo, home, patch);
     set({ settings });
     return settings;
   },

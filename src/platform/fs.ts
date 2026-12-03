@@ -112,6 +112,24 @@ export const lockFs: LockFs = {
       return null;
     }
   },
+  async writeOwner(lock, owner) {
+    await filesystem.writeFile(join(lock, 'owner'), owner);
+  },
+  async readOwner(lock) {
+    try {
+      return await filesystem.readFile(join(lock, 'owner'));
+    } catch {
+      return null;
+    }
+  },
+  async rename(from, to) {
+    try {
+      await filesystem.move(from, to);
+      return true;
+    } catch {
+      return false;
+    }
+  },
   async remove(path) {
     await filesystem.remove(path);
   },
