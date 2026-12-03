@@ -207,6 +207,29 @@ followed by one report per released milestone.
 - Change: when an approval panel closes, the message box gets the focus back. Checked on the
   installed 0.3.0: a message typed after Alt+Y without a click was sent.
 
+### 2026-12-03 — 0.3.1 B1: clean filters also run from `git status`; submodules left out
+
+- Evidence: the new Go test planted fsmonitor, hooks, `diff.external`, a textconv driver and a
+  clean filter in a scratch repository. With the v0.3.0 code, `git status` ran the fsmonitor
+  command and the clean filter (markers written); hooks, the external diff and textconv did not
+  run for these two queries. Same result on the Windows lab machine with the v0.3.0 helper
+  (`fsmonitor-old`, `clean-old`). The review named only fsmonitor, hooks and external diff.
+- Change: besides `core.fsmonitor=false`, an empty `core.hooksPath`, `diff.external=` and
+  `--no-ext-diff --no-textconv`, every filter driver named in the configuration is emptied with
+  `-c filter.<name>.clean= … .process= … .required=false` (the names come from
+  `git config --get-regexp`, which only reads), and both queries pass
+  `--ignore-submodules=all`, because git would otherwise run inside submodules with their own
+  configuration. Submodule changes are no longer counted in "N files changed". Architecture 3.4b.
+
+### 2026-12-03 — 0.3.1 T1: the Node range comes from jsdom, not undici
+
+- Evidence: `undici` (pulled in by `jsdom` 31) declares `node >=22.19.0`; `jsdom` 31.0.1 declares
+  `^22.22.2 || ^24.15.0 || >=26.0.0`. Node 22.23.5 from nodejs.org (installed in
+  `/usr/local/lib/nodejs`, linked from `/usr/local/bin`): `npm test` 159 passed, the component
+  tests ran.
+- Change: `engines.node` is jsdom's range, and `pretest` (`scripts/check-node.mjs`) stops
+  `npm test` with a message on an older Node (checked with the system Node 20.19.2: exit 1).
+
 ## Milestone reports
 
 ### Milestone 1 — Fix the shell (0.1.1), released 2026-12-03
