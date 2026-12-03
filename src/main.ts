@@ -41,6 +41,7 @@ async function main(): Promise<void> {
   setText('update', 'Checking for updates…');
   const status = await checkAndUpdate();
   setText('update', describe(status));
+  await log(`update: ${describe(status)}`);
 }
 
 main().catch((e) => {

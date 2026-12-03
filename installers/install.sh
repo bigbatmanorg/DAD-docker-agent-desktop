@@ -83,7 +83,12 @@ EOF
 
 say "installed DAD $VERSION to $APP_DIR"
 
-if ! ls /usr/lib/*/libwebkit2gtk-4.1.so.0 /usr/lib/libwebkit2gtk-4.1.so.0 /usr/lib64/libwebkit2gtk-4.1.so.0 >/dev/null 2>&1; then
+has_webkit=0
+for lib in /usr/lib/*/libwebkit2gtk-4.1.so.0 /usr/lib/libwebkit2gtk-4.1.so.0 /usr/lib64/libwebkit2gtk-4.1.so.0 \
+           /usr/lib/*/libwebkit2gtk-4.0.so.37 /usr/lib64/libwebkit2gtk-4.0.so.37; do
+  if [ -e "$lib" ]; then has_webkit=1; fi
+done
+if [ "$has_webkit" = 0 ]; then
   say "warning: WebKitGTK not found. Install it, e.g. 'sudo apt install libwebkit2gtk-4.1-0' (Debian/Ubuntu)"
 fi
 case ":$PATH:" in
