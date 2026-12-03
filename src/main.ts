@@ -21,8 +21,8 @@ function describe(s: UpdateStatus): string {
     case 'disabled': return 'Auto-update disabled (DAD_NO_UPDATE=1)';
     case 'up-to-date': return `Up to date (latest release ${s.latest})`;
     case 'skipped': return `Update skipped: ${s.reason}`;
-    case 'restarting': return `Updated to ${s.to}, restarting…`;
-    case 'installer-started': return `Installing ${s.to}…`;
+    case 'restarting': return `Updated to ${s.to}, restarting...`;
+    case 'installer-started': return `Installing ${s.to}...`;
     case 'error': return `Update check failed: ${s.message}`;
   }
 }
@@ -38,7 +38,7 @@ async function main(): Promise<void> {
   setText('target', target ?? 'No folder given. Usage: dad <folder>');
   await log(`started (path=${target ?? '-'}, cwd=${window.NL_CWD})`);
 
-  setText('update', 'Checking for updates…');
+  setText('update', 'Checking for updates...');
   const status = await checkAndUpdate(target);
   setText('update', describe(status));
   await log(`update: ${describe(status)}`);

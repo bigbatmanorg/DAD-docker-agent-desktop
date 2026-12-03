@@ -117,17 +117,15 @@ async function applyResourcesUpdate(m: UpdateManifest): Promise<void> {
 }
 
 async function startInstaller(m: UpdateManifest, reopenPath: string | null): Promise<void> {
-  // Values travel as environment variables, so nothing user-controlled is spliced into a shell command.
-  const envs = {
-    ...(await os.getEnvs()),
-    DAD_VERSION: m.version,
-    DAD_RELAUNCH: '1',
-    DAD_RELAUNCH_PATH: reopenPath ?? '',
-  };
+  // Values travel as environment variables (inherited by the installer), so
+  // nothing user-controlled is spliced into a shell command.
+  await os.setEnv('DAD_VERSION', m.version);
+  await os.setEnv('DAD_RELAUNCH', '1');
+  await os.setEnv('DAD_RELAUNCH_PATH', reopenPath ?? '');
   const command = isWindows()
     ? `cmd /c start "" /min powershell -NoProfile -ExecutionPolicy Bypass -Command "irm '${m.installers.windows}' | iex"`
     : `setsid nohup sh -c "curl -fsSL '${m.installers.linux}' | sh" >/dev/null 2>&1 &`;
-  await os.spawnProcess(command, { cwd: window.NL_CWD, envs });
+  await os.execCommand(command, { background: true, cwd: window.NL_CWD });
 }
 
 /**
