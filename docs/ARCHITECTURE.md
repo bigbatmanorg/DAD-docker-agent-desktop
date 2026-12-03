@@ -163,7 +163,9 @@ DAD_HOME/
   settings.json               app settings (section 7)
   .env                        API keys, KEY=value lines, mode 0600
   agents/*.yaml|*.yml         the user's global agents
-  bin/dad-bridge-<sha12>[.exe]     helper binaries, one file per build, never overwritten
+  bin/dad-bridge-<sha12>[.exe]     helper binaries, one file per build, never overwritten; builds
+                              of other versions older than 7 days and not running are deleted
+                              at start
   runtime/<tag>/docker-agent[.exe] pinned docker-agent binaries
   engine/config/config.yaml   written by DAD on every runtime start (section 7)
   engine/data/  engine/cache/ docker-agent's own state, isolated from any CLI install
@@ -179,6 +181,11 @@ DAD_HOME/
 `<key>` = `<name>-<hash>`: `name` is the folder's base name lower-cased with every character
 outside `[a-z0-9._-]` replaced by `-` (max 40 characters); `hash` is the first 12 hex characters of
 the SHA-256 of the canonical folder string (defined below; lower-cased first on Windows).
+
+`settings.json` and `chats.json` are changed by several windows. Every read-modify-write holds
+`<file>.lock`, a folder created with `filesystem.createDirectory` (it fails when the folder
+exists, so one window wins); a lock older than 5 s is stale and removed
+(`src/runtime/filelock.ts`).
 
 The app log stays where 0.1.0 writes it: `dad.log` in the install folder (the project root under
 `neu run`).

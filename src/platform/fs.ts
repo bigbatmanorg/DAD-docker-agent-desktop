@@ -1,6 +1,7 @@
 // File helpers over Neutralino's filesystem API.
 import { filesystem } from '@neutralinojs/lib';
 import { dirname, join } from './paths.ts';
+import { withFileLock, type LockFs } from '../runtime/filelock.ts';
 import { retrying } from './retry.ts';
 
 export async function exists(path: string): Promise<boolean> {
@@ -18,6 +19,12 @@ export async function isDirectory(path: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Last modification time in ms since the epoch. */
+export async function modifiedAt(path: string): Promise<number> {
+  const st = await filesystem.getStats(path);
+  return st.modifiedAt || st.createdAt;
 }
 
 export function readText(path: string): Promise<string> {
@@ -85,4 +92,33 @@ export async function sha256File(path: string): Promise<string> {
   const data = await filesystem.readBinaryFile(path);
   const digest = await crypto.subtle.digest('SHA-256', data);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Lock primitives for src/runtime/filelock.ts: Neutralino's createDirectory fails when the folder exists. */
+export const lockFs: LockFs = {
+  async tryCreate(path) {
+    try {
+      await filesystem.createDirectory(path);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  async ageMs(path) {
+    try {
+      const st = await filesystem.getStats(path);
+      return Date.now() - (st.modifiedAt || st.createdAt);
+    } catch {
+      return null;
+    }
+  },
+  async remove(path) {
+    await filesystem.remove(path);
+  },
+  sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+};
+
+/** Runs a read-modify-write of path while holding its lock. */
+export function withLock<T>(path: string, fn: () => Promise<T>): Promise<T> {
+  return withFileLock(lockFs, path, fn);
 }

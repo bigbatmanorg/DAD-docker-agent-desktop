@@ -125,3 +125,16 @@ export async function spawnHelper(path: string, args: string[]): Promise<HelperP
     },
   };
 }
+
+/**
+ * Linux: the command lines of all processes (`ps -eo args`, a constant command), or null when they
+ * cannot be read.
+ */
+export async function runningCommandLines(): Promise<string[] | null> {
+  try {
+    const r = await os.execCommand('ps -eo args');
+    return r.exitCode === 0 ? r.stdOut.split('\n') : null;
+  } catch {
+    return null;
+  }
+}

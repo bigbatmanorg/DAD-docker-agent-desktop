@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'vitest';
+import { engineSetup } from '../src/runtime/engine-config.ts';
+import { STARTER_PROVIDERS } from '../src/runtime/providers.generated.ts';
 import { validateBaseUrl, validateKey, validateModel } from '../src/runtime/provider-input.ts';
 import { envNames, setEnvLine } from '../src/runtime/secrets.ts';
 
@@ -39,5 +41,25 @@ describe('provider input', () => {
     expect(validateKey('sk-abc_123')).toBeNull();
     expect(validateKey('')).toBeNull();
     for (const bad of ['a b', 'a"b', "a'b", 'a`b', 'a$b', 'a\\b', 'a\nb']) expect(validateKey(bad)).not.toBeNull();
+  });
+});
+
+describe('every catalog provider (A7: never run with a real key)', () => {
+  const withKey = STARTER_PROVIDERS.filter((p) => p.envVars.length > 0);
+  test.each(withKey.map((p) => [p.name, p] as const))('%s: config, default model and .env line are well-formed', (_n, p) => {
+    const keyVar = p.envVars[0]!;
+    const setup = engineSetup({ kind: 'catalog', name: p.name, model: p.defaultModel, keyVar });
+    expect(setup.configYaml).toBe('version: v1\n');
+    expect(setup.defaultModel).toBe(`${p.name}/${p.defaultModel}`);
+    expect(setup.defaultModel).toMatch(/^[a-z0-9-]+\/[\w./:@+-]+$/);
+    expect(validateModel(p.defaultModel)).toBeNull();
+    expect(setup.keyVar).toBe(keyVar);
+    expect(keyVar).toMatch(/^[A-Z_][A-Z0-9_]*$/);
+    const env = setEnvLine('', keyVar, 'sk-test_123');
+    expect(env).toBe(`${keyVar}=sk-test_123\n`);
+    expect([...envNames(env)]).toEqual([keyVar]);
+  });
+  test('the catalog has the main providers', () => {
+    expect(withKey.map((p) => p.name)).toEqual(expect.arrayContaining(['anthropic', 'openai', 'google', 'mistral']));
   });
 });

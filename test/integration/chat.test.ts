@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { historyToItems } from '../../src/client/history.ts';
 import { TurnController } from '../../src/client/turn.ts';
+import { storedUsage } from '../../src/client/usage.ts';
 import { haveRuntime, startHarness, waitFor, type Harness } from './harness.ts';
 
 const AGENT = 'mock';
@@ -43,6 +44,18 @@ describe.skipIf(!haveRuntime)('chat against docker-agent', () => {
     const assistants = t.state.items.filter((i) => i.kind === 'assistant' && i.sessionId === t.sessionId);
     expect(assistants).toHaveLength(1);
     expect(assistantText(t)).toBe('Hello, naïve wörld 🚀!');
+  }, 30_000);
+
+  it('the stored session carries the token totals of the live usage report (A5)', async () => {
+    const t = await newTurn();
+    await say(t, '[[hello]] usage');
+    await t.finished;
+    const live = t.state.usageSummary().root;
+    expect(live).not.toBeNull();
+    const stored = await h.api.getSession(t.sessionId);
+    expect(stored.input_tokens).toBe(live!.input_tokens);
+    expect(stored.output_tokens).toBe(live!.output_tokens);
+    expect(storedUsage(stored)).toMatchObject({ input_tokens: live!.input_tokens, output_tokens: live!.output_tokens });
   }, 30_000);
 
   it('cancel during [[slow]] ends cancelled and the session is not streaming', async () => {

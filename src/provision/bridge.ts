@@ -1,7 +1,8 @@
 // Resolves the dad-bridge helper for this app version (architecture section 6, step 3).
 import { downloadFile } from '../platform/download.ts';
 import { getEnv, platformKey } from '../platform/env.ts';
-import { exists, makeExecutable, mkdirp, move, remove, sha256File } from '../platform/fs.ts';
+import { exists, list, makeExecutable, mkdirp, modifiedAt, move, remove, sha256File } from '../platform/fs.ts';
+import { runningCommandLines } from '../platform/proc.ts';
 import { isWindows, join } from '../platform/paths.ts';
 
 export interface LockAsset { name: string; sha256: string; size: number; url: string }
@@ -35,8 +36,8 @@ export async function resolveBridge(home: string, report: (text: string) => void
   const url = base ? `${base.replace(/\/+$/, '')}/${asset.name}` : asset.url;
   report(`Downloading the helper (${(asset.size / 1e6).toFixed(1)} MB)…`);
   await mkdirp(binDir);
-  const tmp = `${path}.download`;
-  await remove(tmp);
+  // A unique name: several windows may download the helper at the same moment.
+  const tmp = `${path}.download-${Math.random().toString(36).slice(2, 10)}`;
   try {
     await downloadFile(url, tmp);
   } catch (e) {
@@ -49,8 +50,54 @@ export async function resolveBridge(home: string, report: (text: string) => void
     throw new ChecksumError(`Checksum mismatch for the helper: expected ${asset.sha256}, got ${got}.`);
   }
   if (!isWindows()) await makeExecutable(tmp);
-  await move(tmp, path);
+  try {
+    await move(tmp, path);
+  } catch (e) {
+    // Another window put the same file in place first (Windows cannot replace a running file).
+    await remove(tmp).catch(() => {});
+    if (!(await exists(path)) || (await sha256File(path)) !== asset.sha256) throw e;
+  }
   return path;
+}
+
+const PRUNE_AGE_MS = 7 * 24 * 3600 * 1000;
+
+/**
+ * Helper builds of other versions that can go: older than 7 days and not the file of a running
+ * process. Leftover download files older than a day go too.
+ */
+export function prunableHelpers(entries: { name: string; modifiedAt: number }[], current: string, running: string[], now: number): string[] {
+  return entries
+    .filter((e) => e.name.startsWith('dad-bridge-') && e.name !== current)
+    .filter((e) => now - e.modifiedAt > (e.name.includes('.download') ? 24 * 3600 * 1000 : PRUNE_AGE_MS))
+    .filter((e) => !running.some((cmd) => cmd.includes(e.name)))
+    .map((e) => e.name);
+}
+
+/**
+ * Deletes old helper builds from DAD_HOME/bin (about 6.5 MB per release). Errors are ignored:
+ * Windows refuses to delete a running file, and on Linux the process list is checked first; when
+ * it cannot be read nothing is deleted.
+ */
+export async function pruneOldHelpers(home: string, current: string, log: (line: string) => Promise<void>): Promise<void> {
+  try {
+    const binDir = join(home, 'bin');
+    const running = isWindows() ? [] : await runningCommandLines();
+    if (running === null) return;
+    const entries = [];
+    for (const e of await list(binDir)) if (e.isFile) entries.push({ name: e.name, modifiedAt: await modifiedAt(e.path) });
+    const currentName = current.split(/[\\/]/).pop() ?? '';
+    for (const name of prunableHelpers(entries, currentName, running, Date.now())) {
+      try {
+        await remove(join(binDir, name));
+        await log(`helper: removed old build ${name}`);
+      } catch {
+        // in use or not removable: try again next start
+      }
+    }
+  } catch {
+    // pruning is housekeeping only
+  }
 }
 
 export class DownloadError extends Error {}

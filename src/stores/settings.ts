@@ -1,7 +1,7 @@
 // DAD_HOME/settings.json (architecture section 7). Unknown fields are kept; a missing or
 // unreadable file means defaults.
 import { create } from 'zustand';
-import { exists, readText, writeText } from '../platform/fs.ts';
+import { exists, readText, withLock, writeText } from '../platform/fs.ts';
 import { isWindows, join } from '../platform/paths.ts';
 
 export type Provider =
@@ -101,9 +101,12 @@ export const useSettings = create<SettingsStore>((set, get) => ({
   async update(patch) {
     const { home } = get();
     if (!home) throw new Error('settings are not loaded');
-    // Re-read so fields written by another window are kept.
-    const settings = { ...(await loadSettings(home)), ...patch } as Settings;
-    await saveSettings(home, settings);
+    // Re-read under the file lock so fields written by another window are kept.
+    const settings = await withLock(settingsPath(home), async () => {
+      const next = { ...(await loadSettings(home)), ...patch } as Settings;
+      await saveSettings(home, next);
+      return next;
+    });
     set({ settings });
     return settings;
   },

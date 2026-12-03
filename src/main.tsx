@@ -7,7 +7,7 @@ import { pickFolder } from './platform/dialogs.ts';
 import { getEnv } from './platform/env.ts';
 import { isDirectory } from './platform/fs.ts';
 import { canonicalFolder, dadHome, join, projectKey } from './platform/paths.ts';
-import { errText, resolveBridge } from './provision/bridge.ts';
+import { errText, pruneOldHelpers, resolveBridge } from './provision/bridge.ts';
 import { resolveRuntime } from './provision/runtime.ts';
 import { writeEngineConfig } from './runtime/engine-config.ts';
 import { stageAgents } from './runtime/staging.ts';
@@ -123,6 +123,7 @@ async function startRuntime(folder: string): Promise<void> {
         return useSettings.getState().settings;
       });
     const bridge = await resolveBridge(home, (step) => ui().set({ step }));
+    void pruneOldHelpers(home, bridge, log);
     ui().set({ step: 'Checking docker-agent…' });
     const runtime = await resolveRuntime(home, bridge, (received, total) =>
       ui().set({ step: 'Downloading docker-agent…', progress: { received, total } }),
