@@ -69,3 +69,36 @@ Evidence (all run on 2026-12-03):
   `<app>\bin`, `dad.cmd` is written, and `dad C:\dadwork\proj` from cmd.exe opened the window.
 
 Not verified: nothing open for this milestone.
+
+### Milestone 2 — Helper process (0.1.2), released 2026-12-03
+
+Done: `src/runtime.lock.json`; `scripts/fetch-runtime.mjs`; the `bridge/` Go module (`serve`,
+`fetch`, `write-private`, `version`) as in architecture section 3; unit tests for every proxy rule,
+streaming, client disconnect, fetch and write-private; the integration test against the real
+docker-agent; `scripts/build-bridge.mjs` (both targets, `resources/bridge.lock.json`); helper
+binaries in the release assets and `SHA256SUMS`; CI matrix job on `ubuntu-latest` and
+`windows-latest`.
+
+Design details chosen inside the architecture:
+- Windows: the helper puts itself into a kill-on-close Job Object before starting docker-agent, so
+  every child inherits the job with no gap between start and assignment. docker-agent is started
+  with `CREATE_NO_WINDOW`.
+- Linux: docker-agent gets its own process group and `Pdeathsig: SIGKILL`; it is started from a
+  goroutine locked to its OS thread for the life of the child (Pdeathsig is tied to that thread).
+- File names: `proc_unix.go` carries `//go:build linux` (only Linux and Windows are built).
+
+Evidence (2026-12-03):
+- Linux: `go vet ./... && go test ./...` with `DAD_RUNTIME` set: all pass. Integration checks 1–7
+  pass; stdin close stopped both processes in ~5 ms, a hard kill of the helper ended docker-agent
+  after ~100 ms, SIGINT stopped both.
+- Windows lab machine (Go 1.24.4 installed from go.dev into `C:\go-sdk`): `go vet` and `go test`
+  pass, integration checks 1–6 pass (7 is Linux only), hard kill ended docker-agent after ~100 ms
+  through the Job Object.
+- CI run 47076477047: `bridge-tests (ubuntu-latest)` and `bridge-tests (windows-latest)` success,
+  with the same per-check output.
+- `npm run build`: both helpers in `dist/release/` and `SHA256SUMS`; `dad-bridge version` prints
+  `{"version":"0.1.2"}` for the released binary. The released `resources.neu` contains
+  `bridge.lock.json`, and its hashes match both published helper assets.
+- Installed copies updated themselves 0.1.1 → 0.1.2 on Windows and on Linux (`dad.log`).
+
+Not verified: nothing open for this milestone (the app does not use the helper yet).

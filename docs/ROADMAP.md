@@ -24,7 +24,7 @@ Read first: `CLAUDE.md`, `docs/ARCHITECTURE.md`, `docs/DOCKER-AGENT-FACTS.md`, `
 | Milestone | Version | Status |
 |---|---|---|
 | 1. Fix the shell | 0.1.1 | released 2026-12-03 |
-| 2. Helper process | 0.1.2 | not started |
+| 2. Helper process | 0.1.2 | released 2026-12-03 |
 | 3. Foundation: UI stack, downloads, runtime start | 0.1.3 | not started |
 | 4. Settings, providers, agent layers | 0.1.4 | not started |
 | 5. Chat with tool approval | 0.1.5 | not started |
