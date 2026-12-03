@@ -389,6 +389,10 @@ system, the last 50 lines of `dad.log` with secrets redacted).
 }
 ```
 
+Planned in roadmap milestone 13 (not yet in the file): `"chatView": { "mode": "compact" |
+"detailed", "collapse": true, "foldTurns": false }`, presentation only (`docs/ACTIVITY-VIEW.md`
+section 4.11); changing it restarts nothing.
+
 `workspace.folders` is the sidebar's list of folders in sidebar order; `workspace.collapsed` lists
 the folders whose chats are folded away. On the first start of 0.4 the list is the opened folder
 only. `recentFolders` stays and feeds "Add folder…".
@@ -478,6 +482,19 @@ providers:
   through Neutralino's `os.open` (which builds a shell command from the address). Other schemes
   are copied to the clipboard instead.
 - Long timelines are virtualised with `@tanstack/react-virtual`, as in the old project.
+- **Conversation rendering (planned, roadmap milestone 13, spec `docs/ACTIVITY-VIEW.md`).** The
+  timeline items stay the only data: `RunState` / `historyToItems` → `visibleItems` →
+  `groupDelegations` as today. In the compact view (default) a pure function
+  `projectActivity()` in `src/client/activity.ts` turns those items into rows: user messages and
+  assistant text as rows of their own, and consecutive reasoning, tool calls, delegations and
+  info notices of one session and agent as an activity group (subgroups per semantic category,
+  then the individual items, rendered with the existing tool card). It never changes or drops an
+  item. Warning / error notices, gaps, unknown events, elicitations and user shell commands are
+  never grouped. Classification is a fixed table of docker-agent tool names and tool categories,
+  with a generic fallback; no model call. Which groups are open is presentation state in a small
+  zustand store in memory, keyed by stable keys (tool call id, message id, first member), dropped
+  with the chat. The detailed view skips the projection. Execution, approvals, storage, export,
+  search, branching and usage do not read the projection.
 - Do not add Monaco, Mermaid, React Flow, a command palette or resizable panels:
   `resources.neu` is downloaded on every update and must stay small.
 

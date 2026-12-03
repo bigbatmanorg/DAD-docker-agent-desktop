@@ -1311,3 +1311,36 @@ sub-agent `helper` the default `mock-model`. As the roadmap expected; nothing to
   header text could not be read by UI Automation (the button's accessible name is "Model").
 
 **Not verified**: window layout on Windows.
+
+### Planning — compact activity view (milestone 13, 0.6.1), 2026-12-04
+
+Planning only; no production code. The user asked for a Kilo Desktop–style compact view of the
+agent's work and approved it as a requirement. Written: `docs/ACTIVITY-VIEW.md` (spec),
+milestone 13 in `docs/ROADMAP.md`, architecture section 8 ("Conversation rendering") and the
+planned `chatView` setting in section 7, references in `CLAUDE.md`.
+
+**Findings in DAD** (at `11c37dd`): every reasoning block, tool call, notice and delegation is its
+own virtual row; open/closed state of tool cards, reasoning and delegations is component state,
+lost on virtual remount and on "Reload history" (history item ids `h<n>` replace live ids);
+approvals and the step limit are panels outside the timeline; history has no delegation, notice
+or elicitation items. docker-agent v1.168.1 runs the tool calls of one model batch in parallel
+(`pkg/runtime/toolexec/dispatcher.go` `Process`), every MCP tool has `category: "mcp"`, and
+stored messages have `created_at`; there is no duration per tool or turn.
+
+**Kilo Desktop** read at `ed1209e6ad4e96957326ae570c32f13ea4a55094` (source only, not built or
+run). Licence: OCVSAL 1.0, source available, not open source, so **no code is copied**; only the
+design is used (spec section 3). Taken: three disclosure levels, text-ends-a-group, order-based
+keys, last-5 icon stack, live view of the active subgroup only, forward-only current activity,
+1600 ms hold / 200 ms collapse, manual state that wins and survives remounts, "Worked for …"
+fold. Different on purpose: DAD's own category table from docker-agent tool names and
+categories, failures and waiting approvals visible on a collapsed group (Kilo shows none),
+inline delegations, approvals in DAD's existing panel.
+
+**Placement**: a new milestone 13 (0.6.1) after milestone 12 (0.6.0): it presents the tools whose
+renderers milestones 4, 5, 11 and 12 add, and no approved version number moves. Its release is
+not covered by the existing approval.
+
+**Open** (step 1 of the milestone answers them with **[run]**): live `message_id` on every
+assistant message; sub-agent messages in team history; meaning of `created_at`; event order of
+a parallel batch. Kilo was not run locally, so its live behaviour was read from code and tests,
+not observed.

@@ -493,6 +493,120 @@ verified on Windows.
 
 Release with `npm run release -- minor` (0.6.0), then the final report in `docs/PROGRESS.md`.
 
+## v0.6.0 → v0.6.1 (compact activity view)
+
+**Status: requirement approved by the user on 2026-12-04; release not yet approved.** The user
+asked for a Kilo-style compact view of the agent's work (semantic activity groups, progressive
+disclosure, automatic collapse, every detail still reachable). The precise spec is
+`docs/ACTIVITY-VIEW.md`; read it in full before step 1. Work starts after v0.6.0 is released.
+Cutting 0.6.1 is **not** covered by the approval in `CLAUDE.md` "Releasing": ask the user before
+`npm run release`. Every milestone check listed at the top of this file applies.
+
+| Milestone | Version | Status |
+|---|---|---|
+| 13. Compact activity view | 0.6.1 | planned |
+
+Why here and not earlier: it presents the tool calls whose own renderers come in milestones 4
+(memory), 5 (todo), 11 (MCP) and 12 (skills), and it must not disturb milestone 8's Events and
+Agents tabs; doing it last means classifying and testing against the finished set once, and no
+approved version number moves. It is its own milestone (not part of 8) because its release check
+(GUI, performance, both systems) is large on its own.
+
+### Milestone 13 — Compact activity view (0.6.1)
+
+Goal: in a long autonomous turn the chat reads as a conversation: user messages and answers as
+today, the work in between as a few compact lines ("Read 8 files", "12 tools used") that open
+level by level down to the existing tool card. A "Detailed" mode keeps today's timeline. Nothing
+about execution, approvals, storage, export, search, branching or usage changes.
+
+Design: a pure projection `projectActivity()` in `src/client/activity.ts` from the existing
+`TimelineItem`s to rows (architecture section 8, "Conversation rendering"); presentation state in
+a small zustand store, in memory only; `settings.json` `chatView`. No new dependency.
+
+Steps (one commit each, tests with the code):
+
+1. **Facts and baseline.** Answer the open questions of `docs/ACTIVITY-VIEW.md` section 6 with
+   **[run]** against the mock (message ids live vs. history, sub-agent messages in team history,
+   `created_at`, event order of a parallel batch) and write them into
+   `docs/DOCKER-AGENT-FACTS.md` and the spec. Add the mock scenario `[[activity]]`: about 40
+   model steps mixing reasoning, `read_file` ×8, `search_files_content`, `list_directory`,
+   `edit_file`, `write_file`, `shell` (one failing), a parallel batch of 3 calls, an unknown tool
+   name, a `transfer_task` to a sub-agent that itself reads files, text between some steps, and a
+   final answer. Record the baseline of the detailed timeline on it (step 8 measures).
+2. **Types, classification, grouping** in `src/client/activity.ts`: `classify`, `projectActivity`,
+   labels (spec 4.2–4.5, 4.8). Unit tests only (no React).
+3. **Components**: group line with icon stack, subgroup and member lines, disclosure levels (spec
+   4.4, 4.6), reusing `ToolItem`'s body, `ToolArgs`, `Bounded`, `DelegationItem`; the expansion
+   store `src/stores/activity-view.ts` with cleanup on eviction and delete. Component tests.
+4. **Live behaviour**: live body of the current subgroup, forward-only current subgroup, parallel
+   counts, 1600 ms hold, 200 ms collapse, reduced motion, manual state wins (spec 4.4, 4.7). Fake
+   timers in component tests.
+5. **Attention and delegation**: failed / waiting markers on collapsed groups, pre-opened members,
+   nested projection in delegations, the `transfer_task` + delegation pair (spec 4.7, 4.9).
+6. **Settings and turn fold**: `chatView` with validation and defaults, the header "View" menu,
+   the completed-turn fold (spec 4.8, 4.11). Wire `ConversationView` to choose detailed or compact
+   rows.
+7. **History, virtualization, scrolling**: keys across "Reload history", remounts, measuring on
+   expand / collapse, scroll anchoring while not following, Jump to latest (spec 4.12).
+8. **Measurements and checks**: the measurements below, the regression suites, GUI checks on
+   both systems, README section "Compact and detailed view".
+
+Done when (each with the test that shows it; spec section in brackets):
+
+- [ ] Unit tests of `classify`: every row of the table in spec 4.2, an MCP tool (`category:
+      "mcp"`), an unknown name, no definition, a definition without category.
+- [ ] Unit tests of `projectActivity`, each asserting that every input item id appears exactly
+      once in the output: (1) one tool call; (2) eight consecutive `read_file` → one subgroup
+      "Read 8 files"; (3) read, search, shell → three subgroups, "3 tools used"; (4) reasoning then
+      tools; (5) reasoning-only assistant items between tools stay in the group; (6) assistant
+      text between tools splits into two groups, an item with reasoning and text gives one
+      reasoning member and one text row; (7) tools interleaved with streamed reasoning (item
+      growing over several states); (8) a parallel batch finishing out of order: the group stays
+      live until the last one, the label never shows finished early, the current subgroup never
+      moves back; (9) `streaming-args` with partial and invalid JSON, live output; (10) unknown
+      tool and MCP names; (11) `error`, `rejected`, `blocked`, `retracted` (shown, not counted;
+      failures counted); (12) `awaiting-approval` → `waiting`, elicitation rows never grouped;
+      (13) a cancelled / disconnected turn settles its group; (17) history items give the same
+      rows and keys for tools as the live items of the same turn; (18) live past states plus
+      reloaded history have no duplicate row; (19) team and nested delegation: parent and child
+      never share a group, child groups inside the delegation; (23) items with `receivedAt` 0 and
+      `uncorrelated` attribution; (24) 5 000 tool items projected in under 4 ms per call on the
+      Linux machine (logged, not a flaky assertion: measure the median of 20 runs); (27) malformed
+      arguments and unknown item fields; the turn fold rules and duration labels ("Worked for
+      42s", "Show activity" when a time is missing, "Stopped after …").
+- [ ] Component tests (jsdom, fake timers): (14) settle → 1600 ms hold → collapsed, and a new
+      member during the hold cancels it; (15) a manually opened group, subgroup and member stay
+      open while later members start and finish, and a manually closed one stays closed; (16) open
+      state survives unmount and remount of the row and is separate per chat; (20) switching chats
+      and folders keeps each chat's state, eviction drops it; (21) mode switch compact ↔ detailed
+      changes no store data and starts no runtime call; (22) fold on / off; (28) every disclosure is
+      a button with `aria-expanded`, Enter and Space toggle, the accessible name is the full label,
+      icons are `aria-hidden`, reduced motion disables transitions; a group with failures shows
+      "N failed" while collapsed; a pending approval keeps its `ApprovalPanel` and the group shows
+      "Waiting for approval".
+- [ ] Settings tests: `chatView` defaults (`compact`, `collapse: true`, `foldTurns: false`), invalid
+      values fall back, the 0.6.0 `settings.json` loads unchanged.
+- [ ] Integration test (mock, real docker-agent): the `[[activity]]` scenario in compact mode;
+      approvals in the default permission mode still prompt and run only after approval; after
+      "Reload history" the rows and the open state of tool groups are kept (18); export, chat
+      search, Branch from here and the usage label give the same results as in detailed mode (26).
+- [ ] Measurements on the `[[activity]]` scenario, compact vs. detailed, written into
+      `docs/PROGRESS.md`: number of visible rows and DOM elements in the conversation after the
+      turn, the longest frame and the number of frames over 50 ms while it streams, and scrolling
+      to the top and back (25: no jump while reading older rows during a live turn; Jump to latest
+      works). No claim of improvement without these numbers.
+- [ ] Linux GUI check (Xvfb, AT-SPI, mock): screenshots of a live group, a settled turn, an
+      expanded group down to a tool card, a group with an error, a delegation, and the folded
+      turn; Detailed mode still shows today's timeline.
+
+Check on Windows: the `[[activity]]` scenario in the installed copy (compact rows, a failing
+`shell` command marked on its collapsed group, an approval answered from the panel, Reload
+history keeps the rows), the View menu setting kept after a restart; layout not verified on
+Windows.
+
+Release (after the user approves it): `npm run release -- patch` (0.6.1), then the report in
+`docs/PROGRESS.md`.
+
 ## After 0.6
 
 Candidates, to be planned after real use:

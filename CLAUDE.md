@@ -6,7 +6,9 @@ are released (2026-12-03; final report in `docs/PROGRESS.md`). v0.4.0 runs sever
 window (architecture section 2). The current roadmap, `docs/ROADMAP.md`, runs from 0.4.1 to
 v0.5.0: model management (endpoint model lists, several providers, a model per agent), then one
 shared memory for the built-in agents. After v0.5.0 the same file continues to v0.6.0 with
-features from the old project (approved by the user on 2026-12-04). The user
+features from the old project (approved by the user on 2026-12-04), and then to v0.6.1 with the
+compact activity view (milestone 13, spec `docs/ACTIVITY-VIEW.md`; requirement approved
+2026-12-04, its release not yet approved). The user
 approved milestone 2's design change on 2026-12-03. Finished plans are in `docs/ROADMAP-0.2.md`,
 `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 
@@ -17,6 +19,8 @@ approved milestone 2's design change on 2026-12-03. Finished plans are in `docs/
 3. `docs/DOCKER-AGENT-FACTS.md` — how docker-agent behaves, with what was verified and how.
 4. `docs/PORTING.md` — which files to copy from the old project and what to change in them.
 5. `docs/WINDOWS-TESTING.md` — the Windows lab machine and how to run checks on it.
+6. `docs/ACTIVITY-VIEW.md` — the spec of roadmap milestone 13 (compact activity view); read it
+   before working on that milestone.
 
 Find the first milestone in the roadmap's status table that is not released and work on that one.
 
@@ -100,7 +104,8 @@ installed copies on Linux and Windows update themselves), and the design change 
 (`provider` becomes `providers` plus `defaultModel`, one `config.yaml` block per custom
 provider). On 2026-12-04 the user approved the roadmap from 0.5.1 to v0.6.0 (milestones 5–12 of
 `docs/ROADMAP.md`) in the same way: pushing to `master` and cutting the 0.5.1–0.5.7 and 0.6.0
-releases without asking, under the same rules, after v0.5.0 is released. This covers this repository only. It does not cover anything
+releases without asking, under the same rules, after v0.5.0 is released. The 0.6.1 release (milestone 13) is not
+approved yet: ask the user before cutting it. This covers this repository only. It does not cover anything
 else that leaves the machine (other repositories, issues elsewhere, messages, paid services).
 
 Releases reach every installed copy automatically, so the bar is the checks, not a question:
