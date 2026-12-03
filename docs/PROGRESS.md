@@ -51,6 +51,13 @@ followed by one report per released milestone.
 - Change: `openFolder()` now logs the dialog result and shows an error when the dialog call fails
   (it used to drop the error). The dialog's appearance on Linux is not verified headless.
 
+### 2026-12-03 — Start screen cut off at the top when it overflows
+
+- Evidence: Windows screenshot of the provider setup in the 900×600 window: content centred with
+  `justify-center` inside an `overflow-auto` box, so the top (title) was outside the scroll area.
+- Change: the scroll box is the outer element; the inner column has `min-h-full` and is centred.
+  Screenshot after the fix shows the title and a scroll bar.
+
 ## Milestone reports
 
 ### Milestone 1 — Fix the shell (0.1.1), released 2026-12-03

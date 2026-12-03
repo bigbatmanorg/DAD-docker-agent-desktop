@@ -29,7 +29,8 @@ export function StartupScreen(props: StartupScreenProps) {
   const pct = s.progress && s.progress.total > 0 ? Math.min(100, (100 * s.progress.received) / s.progress.total) : null;
   const showSetup = s.phase === 'provider' || (s.phase === 'running' && s.setupOpen);
   return (
-    <main className="mx-auto flex h-full max-w-2xl flex-col justify-center gap-5 overflow-auto p-8">
+    <main className="h-full overflow-auto">
+     <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-center gap-5 p-8">
       <header className="flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-semibold">
@@ -132,6 +133,7 @@ export function StartupScreen(props: StartupScreenProps) {
       )}
 
       {s.updateText && <footer className="text-xs text-muted-foreground">{s.updateText}</footer>}
+     </div>
     </main>
   );
 }

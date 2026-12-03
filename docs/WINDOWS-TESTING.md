@@ -43,7 +43,17 @@ logged on, it ran in session 0. So:
   `& C:\dadwork\screenshot.ps1 -Out C:\dadwork\shot.png` captures the screen; fetch it with `scp`.
   Window layout can then be checked on Windows too.
 - **When nobody is logged on**, run in the SSH session; check by log lines only, no screenshots.
-- Native dialogs (folder picker) are not operated by the checks. Pass the folder as an argument.
+- Driving the UI: a task in the desktop session cannot give a window keyboard focus, so
+  `SendKeys` does not reach DAD. Use UI Automation instead (`scripts/win/uia.ps1`, copied by
+  `run.sh`): `. C:\dadwork\uia.ps1; $w = Get-DadWindow $p.Id; Invoke-Named $w 'Save';
+  Set-Field $w 'baseUrl' '…'; Test-Text $w 'Reload agents'`. It works through WebView2's
+  accessibility tree and touches nothing else on the desktop. (WebView2's remote debugging port
+  could not be enabled for dad.exe, neither by `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` nor by the
+  per-app policy.) Windows PowerShell 5.1 reads scripts without BOM as ANSI: write non-ASCII
+  names as `[char]0x2026` etc.
+- Native dialogs: confirm they open by listing the visible windows of `dad.exe` (EnumWindows)
+  and a screenshot, then close them with `WM_CLOSE` (PostMessage). Do not operate them otherwise;
+  the user may be working on that desktop.
 - The environment of the scheduled task is the account's stored one, not the SSH session's: set
   `DAD_HOME`, `DAD_NO_UPDATE` etc. inside the script.
 
