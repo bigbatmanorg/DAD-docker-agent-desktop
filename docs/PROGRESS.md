@@ -250,6 +250,16 @@ followed by one report per released milestone.
   (60 ms apart) and checks that the field keeps the focus; real key strokes were checked on Linux
   (xdotool into the webview under Xvfb).
 
+### 2026-12-03 — 0.3.3: the soak comparison has to run both versions the same way
+
+- Evidence: the first 10-minute soak of the 0.3.3 build (driven through AT-SPI) showed WebKit
+  280 → 307 MB (+27 MB), more than the 0.3.0 report (+16 and +22 MB, driven by xdotool
+  coordinates without the accessibility bridge). The accessibility bridge keeps its own objects in
+  the web process, so the numbers were not comparable.
+- Change: test procedure only. Both versions ran at the same time with the same load, each on
+  its own Xvfb display, D-Bus session and AT-SPI bus (`.work/soak2.sh`). Numbers in the milestone
+  report below.
+
 ## Milestone reports
 
 ### Milestone 1 — Fix the shell (0.1.1), released 2026-12-03
@@ -1004,3 +1014,51 @@ approval.
   on the lab machine updated from 0.3.1 to 0.3.2 and reached `agents:`.
 - Not verified: window layout on Windows; "Reload window" from the crash screen in the real
   webview (no way to make the real UI throw without a test build).
+
+### 0.4 Milestone 3 — Shared files, small losses, memory (0.3.3), released 2026-12-03
+
+- B2: the lock folder holds the owner id; a stale lock is renamed aside and removed only if it
+  still has the owner that was seen (else put back); release removes only our own lock (same
+  rename and check); the timeout is checked every round and every failed attempt sleeps. Tests:
+  two writers that both see a stale lock (failed against the first implementation that read the
+  owner after the age: one update lost), a holder whose lock was broken, a lock that cannot be
+  removed (the old code spun forever and blocked the test worker).
+- B3: `updateSettingsFile` fails on an unreadable or non-object `settings.json` and leaves it as
+  it was; only a missing file means defaults (test with a half-written file, `[1]`, a read error).
+- B5: on Windows agent names are merged without case (test). Lab machine: `Assistant.yaml` in
+  `DAD_HOME\agents` next to the built-in `assistant` started normally (`agents: Assistant,team`).
+- B6, B10: each window stages into `projects/<key>/agents-<host pid>`, removes it when it closes,
+  and at start removes folders of windows that no longer run (Linux `/proc`, Windows
+  `tasklist`), the shared `agents` of older versions and leftover copies; a failed staging run
+  removes its copy. Unit tests for the selection and the `tasklist` parser.
+- B7: after killing the helper, `stop()` waits up to 3 s for the exit event (test with a helper
+  that ignores stdin; old code reported "stopped" before the exit).
+- B8 (first half): SIGKILL only to pids whose `/proc/<pid>/stat` start time is unchanged since they
+  were collected (Go test: a different start time is not killed). The second half is listed under
+  "Open problems" in the roadmap.
+- B9: on Linux only `/` separates; `a\b` is one name (tests, including distinct project keys).
+- U6: a follow-up answered `queued_idle` stays as "goes with your next message" and rides with
+  the next turn. U7: text and attachments are kept per chat in the store. U8: Branch from here
+  matches by message id, else by position. U14: the New-agent form always leaves its busy state;
+  "Runtime restarted" only when a restart happened (`'busy'` is reported as such). U15: a second
+  confirmation cancels the first. U16: a finished turn drops its raw event log; after 10 turns the
+  chat reloads its history instead of keeping every turn's live state; chats not shown for 30
+  minutes are evicted (not the selected one or one with a running turn); the message-search cache
+  belongs to one runtime connection. Store and component tests for each failed before.
+- Two windows on one folder started 1 s apart, 5 rounds: Linux 10/10 reached `agents:
+  assistant,team`, 10 clean shutdowns, no staged folder left; Windows (lab machine, folder with
+  spaces) the same, 10/10.
+- Draft across a chat switch: component test with real typing; lab machine through UI
+  Automation (the new chat's box empty, the first chat's draft back).
+- Soak, Linux, 10 minutes, same load as 0.3.0 (a turn every 15 s across three chats, every third a
+  `[[write]]` approved with Alt+Y), both versions at the same time under the same conditions:
+
+  | | app | WebKit | helper | docker-agent |
+  |---|---|---|---|---|
+  | 0.3.0 start → end (MB) | 168 → 168 | 272 → 300 (+28.9) | 13.0 → 13.3 | 113 → 121 |
+  | 0.3.3 build start → end (MB) | 165 → 169 | 279 → 299 (+20.5) | 12.7 → 14.7 | 111 → 118 |
+
+  43 turns finished and 13 approvals in each, 0 errors.
+- Checks: typecheck, `npm test` (202 passed), `go vet`/`go test` (also with `DAD_RUNTIME`), the
+  integration suite (46/46 locally, both CI systems), `npm run build`.
+- Not verified: window layout on Windows.

@@ -31,7 +31,7 @@ release in this roadmap, up to v0.4.0, on 2026-12-03.
 |---|---|---|
 | 1. Test baseline and security | 0.3.1 | released 2026-12-03 |
 | 2. Turn and approval state, crash containment | 0.3.2 | released 2026-12-03 |
-| 3. Shared files, small losses, memory | 0.3.3 | planned |
+| 3. Shared files, small losses, memory | 0.3.3 | released 2026-12-03 |
 | 4. One runtime object per folder (no visible change) | 0.3.4 | planned |
 | 5. Several folders in one window | 0.4.0 | planned |
 
@@ -128,13 +128,13 @@ Goal: several windows and long working days do not lose settings, drafts or memo
 
 Done when:
 
-- [ ] `filelock.test.ts` covers the stale-lock race of two writers, a holder whose lock was
+- [x] `filelock.test.ts` covers the stale-lock race of two writers, a holder whose lock was
       broken, and a lock that cannot be removed (the call times out instead of spinning).
-- [ ] Settings test: a corrupt `settings.json` makes `update()` fail and leaves the file as it was.
-- [ ] Two windows on one folder started 1 s apart both reach "running" with all agents listed
+- [x] Settings test: a corrupt `settings.json` makes `update()` fail and leaves the file as it was.
+- [x] Two windows on one folder started 1 s apart both reach "running" with all agents listed
       (5 runs, Linux and Windows).
-- [ ] Unit and component tests for U6, U7, U8, U14, U15, B5, B9.
-- [ ] Soak (10 minutes, the 0.3 script): WebKit growth smaller than in the 0.3.0 report, with
+- [x] Unit and component tests for U6, U7, U8, U14, U15, B5, B9.
+- [x] Soak (10 minutes, the 0.3 script): WebKit growth smaller than in the 0.3.0 report, with
       the numbers recorded.
 
 Check on Windows: two windows on one folder; `Assistant.yaml` in `DAD_HOME\agents` next to the
@@ -146,6 +146,13 @@ Not planned (accepted, recorded in `docs/REVIEW-0.3.md`):
   section 9 assumes one user).
 - The second half of B8: shell jobs survive a SIGKILL of the helper on Linux. Add it to "Open
   problems" here.
+
+Open problems:
+
+- B8, second half (accepted, not planned): when the helper itself is SIGKILLed on Linux, shell
+  jobs that docker-agent started in their own process group or session survive; docker-agent dies
+  through `Pdeathsig`, but the helper gets no chance to walk `/proc`. On Windows the Job Object
+  covers this case.
 
 ---
 
