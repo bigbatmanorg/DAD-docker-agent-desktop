@@ -70,8 +70,9 @@ Uninstall: `curl -q -fsSL …/install.sh | sh -s -- --uninstall` / `$env:DAD_UNI
    (or Esc) ends the turn.
 
 While a turn runs the message box stays open: **Queue** (Enter) runs your message after the turn,
-**Steer** hands it to the agent at its next step. Both show as pending until the agent takes them.
-The paperclip attaches text files and images (PNG, JPEG, GIF, WebP; up to 10 MB each, 32 MB per
+**Steer** hands it to the agent at its next step; both buttons appear next to Stop once you type.
+Both show as pending until the agent takes them.
+The **+** at the left of the message box attaches text files and images (PNG, JPEG, GIF, WebP; up to 10 MB each, 32 MB per
 message); you can also paste an image. Images reach the model only when docker-agent knows the
 model accepts images (for a custom endpoint: declare `capabilities: { image: true }` on the model
 in an agent file).
