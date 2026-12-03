@@ -913,3 +913,35 @@ approval.
 - A full repeat of every "Done when" and "Check on Windows" list against the released 0.3.0 (the
   regression above covered one chat per feature).
 - The 20 MB stream memory measurement was done in milestone 1 (numbers there).
+
+### 0.4 Milestone 1 — Test baseline and security (0.3.1), released 2026-12-03
+
+- T1: Node 22.23.5 installed from nodejs.org on the development machine (checksum checked against
+  `SHASUMS256.txt`); `engines.node` is jsdom's range and `pretest` stops older Node with a
+  message. `npm test`: 22 files, 159 tests passed (component tests ran), 45 integration tests
+  skipped without `DAD_BRIDGE`/`DAD_RUNTIME`.
+- B1: `dad-bridge git` runs nothing configured in the repository (fsmonitor, hooks, external
+  diff, textconv, filters; submodules left out). Go test plants all of them; with the old code
+  fsmonitor and the clean filter ran (Linux, local), with the new code none. CI: passed on
+  ubuntu-latest and windows-latest. Lab machine: the v0.3.0 helper wrote the `fsmonitor-old` and
+  `clean-old` markers, the new helper none.
+- B4: the installer address travels in `DAD_INSTALLER_URL`; unit test checks the command text has
+  no URL and that the Linux inner script is single-quoted. Linux: a built 0.2.99 copy with a
+  manifest forcing the installer path installed v0.3.0 from the real release into a sandbox
+  `HOME` and relaunched it (`[0.3.0] agents:`). Windows: the Update button of a built 0.2.99 copy
+  (manifest switched to 0.3.0 while running) ran `install.ps1` and the installed copy came up as
+  `[0.3.0] agents:`.
+- S2: a folder with `.dad/agents/*.yaml` asks once; the answer is stored as `projectAgents` in
+  `project.json`; the Agents screen shows "This folder has its own agents (…): used / not used"
+  with a switch; creating or customizing a project agent there sets "allow". Unit tests for the
+  stored choice, when to ask and the name list. Linux GUI (Xvfb, driven through AT-SPI by
+  accessible name): the question appeared; "Don't use them" staged the built-in `assistant`
+  (no project text in the staged file) and the screen said "not used"; "Use them" restarted the
+  runtime and listed `assistant` with the label "project".
+- Integration suite: 45/45 locally (Linux) and on both CI systems. `go vet`/`go test`: passed.
+  `npm run build`: passed.
+- Release: `update.json` reports 0.3.1. A sandbox-installed 0.3.0 on Linux and the installed copy
+  on the lab machine updated themselves to 0.3.1 (`resources updated to 0.3.1, restarting`, then
+  `[0.3.1] agents:`).
+- Not verified: the S2 question on Windows (only the Linux GUI ran it; the code path has no
+  platform branch). Window layout not verified on Windows.

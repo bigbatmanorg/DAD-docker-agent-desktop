@@ -29,7 +29,7 @@ release in this roadmap, up to v0.4.0, on 2026-12-03.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 1. Test baseline and security | 0.3.1 | planned |
+| 1. Test baseline and security | 0.3.1 | released 2026-12-03 |
 | 2. Turn and approval state, crash containment | 0.3.2 | planned |
 | 3. Shared files, small losses, memory | 0.3.3 | planned |
 | 4. One runtime object per folder (no visible change) | 0.3.4 | planned |
@@ -64,11 +64,11 @@ without the user's approval.
 
 Done when:
 
-- [ ] `npm test` exits 0 on this Linux machine, and the component tests run (none skipped
+- [x] `npm test` exits 0 on this Linux machine, and the component tests run (none skipped
       because their worker failed).
-- [ ] The B1 Go test fails before the fix and passes after it, on Linux CI and Windows CI.
-- [ ] B4: unit test passes; a built copy updating through the installer path (Linux) still works.
-- [ ] S2: GUI check with a folder that contains `.dad/agents/assistant.yaml`: the question
+- [x] The B1 Go test fails before the fix and passes after it, on Linux CI and Windows CI.
+- [x] B4: unit test passes; a built copy updating through the installer path (Linux) still works.
+- [x] S2: GUI check with a folder that contains `.dad/agents/assistant.yaml`: the question
       appears; "deny" stages only built-in and global agents; "allow" shows the project label.
 
 Check on Windows: B1 with a planted fsmonitor (no process starts, checked with Process Monitor or
