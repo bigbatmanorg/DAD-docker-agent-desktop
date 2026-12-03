@@ -314,7 +314,186 @@ built-in agents, editing memory entries in the UI, RAG, model prices and context
 the menu, editing a provider's id, models from providers that have no OpenAI-compatible
 `GET /models` (they are typed by name as today).
 
-## After 0.5
+## Draft: v0.5.0 → v0.6.0 (features from the old project)
+
+**Status: draft.** Chosen by the user on 2026-12-03 from a comparison with the old project
+(`/home/toor/projects/docker-agent-desktop/`, `contracts/features.json`); the user ruled out
+Mermaid diagrams and the visual agent editor. Work on it starts only after v0.5.0 is released
+and the user has approved this plan; the release approvals in `CLAUDE.md` cover 0.4.1–0.5.0
+only, not these versions.
+
+The old project pinned the same docker-agent (v1.168.1), so the upstream facts written in its
+source comments apply. Each milestone still starts with a **[run]** fact check of what it
+relies on, written into `docs/DOCKER-AGENT-FACTS.md`. Port from the old files named below as
+`docs/PORTING.md` says, and add the Windows branch the old Linux-only code lacks. Every
+milestone ends with the checks listed at the top of this file.
+
+| Milestone | Version | Status |
+|---|---|---|
+| 5. Todo list of a chat | 0.5.1 | draft |
+| 6. Agent slash commands | 0.5.2 | draft |
+| 7. Chat actions | 0.5.3 | draft |
+| 8. Usage and activity panel | 0.5.4 | draft |
+| 9. Logs and doctor | 0.5.5 | draft |
+| 10. File browser and diff viewer | 0.5.6 | draft |
+| 11. MCP servers | 0.5.7 | draft |
+| 12. Skills | 0.6.0 | draft |
+
+### Milestone 5 — Todo list of a chat (0.5.1)
+
+Goal: when an agent keeps a todo list (the built-in `assistant` has the todo toolset), the chat
+shows the current list with each item's state, live and after reopening the chat.
+
+- Derived only from the tool results in the timeline, live and from loaded history: `create_todo`,
+  `create_todos` and `update_todos` return `all_todos`, `list_todos` returns `todos`; the result
+  meta holds the full list (`pkg/tools/builtin/todo/todo.go`). Items are `pending`,
+  `in-progress` or `completed`. A call without a result is "pending" and changes nothing.
+  Nothing is invented.
+- Port the todo part of `OLD/apps/desktop/src/features/plans/activity.ts` and its test (not
+  tasks, plans, background jobs, scheduler or webhooks).
+- UI: a compact "Todo 2/5" chip in the chat header that opens the list. One list per agent (one
+  toolset per agent unless `shared: true`), labelled with the agent's name in a team.
+
+Done when: unit tests for every tool shape, `not_found` errors and history reload; a component
+test with a mock `[[todo]]` scenario; the Linux GUI check shows the list updating during a turn
+and after a restart. Check on Windows: the list after reopening a chat; layout not verified on
+Windows.
+
+### Milestone 6 — Agent slash commands (0.5.2)
+
+Goal: commands declared in an agent file (`commands:`) appear when the user types `/` in the
+message box and run as docker-agent would run them.
+
+- Facts (`OLD/packages/agent-client/src/controller/commands.ts`): `GET /api/agents` lists only
+  the root agent's command names; the definitions come from `GET /api/agents/:id`. The runtime
+  looks commands up on the current agent. The HTTP server resolves only commands with `agent:`;
+  any other `/name` is sent to the model as typed, so the client resolves the instruction
+  (arguments appended, or put in `${args…}`). `${…}` JavaScript and `!tool(…)` need the TUI and
+  are not supported: the palette says so and does not send. `url:` commands open the URL through
+  the existing link opener (http and https, first link to a site asks).
+- Port `commands.ts` with tests, add `getAgentConfig` to `src/client/api.ts`, and a palette in
+  `Composer.tsx` (arrow keys, Enter, Esc).
+
+Done when: unit tests of resolution (plain, `${args}`, agent switch, url, unsupported
+expressions); a component test sends the resolved text; integration test: an agent-switch
+command reaches the mock with the other agent. Check on Windows: a command from a project agent
+file; layout not verified on Windows.
+
+### Milestone 7 — Chat actions (0.5.3)
+
+Goal: the chat actions of the old session list and header that DAD lacks.
+
+- **Regenerate title**: only through `docker-agent debug title` (a separate model call, no API
+  route). A new `dad-bridge title` sub-command runs it like `check-agent` does (values on stdin,
+  runtime environment, time limit); the result is set with `PATCH /api/sessions/:id/title`.
+  Disabled while a turn runs.
+- **Edit a message and run again**: branch before the message (existing fork) with the edited
+  text sent at once, instead of putting it back in the box.
+- **Clear**: as docker-agent's `/clear`, a new empty chat with the same folder, agent, model
+  and permission mode; the old chat stays in the list.
+- **Add a message without running** it: `POST /api/sessions/:id/messages` (old `addMessage`);
+  fact check first that the next run sees it.
+- **Delete several chats**: selection in the sidebar, one confirmation,
+  `POST /api/sessions/batch/delete`; chats with a running turn are skipped and named.
+- **Favourites and tags**: DAD's own data in `chats.json` (upstream `starred` cannot be read
+  back); a filter for favourites and per tag in the sidebar search.
+
+Done when: unit and component tests per action; integration tests for title, append and batch
+delete against the mock; the Linux GUI check of each action. Check on Windows: title, batch
+delete, favourites kept after restart; layout not verified on Windows.
+
+### Milestone 8 — Usage and activity panel (0.5.4)
+
+Goal: a side panel for the open chat with what the header has no room for. Covers "session cost
+history".
+
+- Tabs ported from `OLD/apps/desktop/src/features/conversations/Inspector.tsx`: **Usage** (per
+  agent and model, sub-sessions, how full the context is, cost where the model reports it;
+  `src/client/usage.ts` already sums `token_usage`), **Agents** (who delegated to whom, which
+  agent works now, which one waits for approval), **Queue** (steered and queued messages),
+  **Events** (raw events, redacted, for bug reports).
+- Usage shown only from what docker-agent reported; "unknown" rather than an estimate. A
+  detailed context breakdown is not available upstream (old gap MET-005).
+
+Done when: unit tests for the per-agent and per-model sums (team with a sub-agent, fallback
+model); a component test of each tab; the Linux GUI check with the team. Check on Windows: usage
+of a team chat; layout not verified on Windows.
+
+### Milestone 9 — Logs and doctor (0.5.5)
+
+Goal: see what went wrong without opening files.
+
+- **Logs**: the last lines of `dad.log` and of the folder runtime's log, with level filter and
+  Copy, secrets redacted as in the diagnostics text. Without `--debug` docker-agent writes only
+  panics and start messages; say so next to the runtime log.
+- **Doctor**: `docker-agent doctor` through a new `dad-bridge doctor` sub-command in the runtime
+  environment (keys from `DAD_HOME/.env`, never printed), result shown and copyable. Old code:
+  `features/diagnostics/{LogsTab,DoctorTab}.tsx`.
+- Reached from the About dialog and the folder menu.
+
+Done when: Go tests for `doctor` (success, failure, time limit, no key in output); a unit test
+that a key in a log line is redacted; the Linux GUI check. Check on Windows: both logs and doctor
+on the lab machine, `dad.log` path with spaces; layout not verified on Windows.
+
+### Milestone 10 — File browser and diff viewer (0.5.6)
+
+Goal: look at the folder and at what the agent changed, without leaving DAD. Read-only: no
+editor, no branches, no commits.
+
+- **Files**: a lazy tree of the folder (hidden files and `.git` off by default, `.gitignore`
+  respected when the folder is a repository), preview of text with highlighting, Markdown
+  (sanitized, as replies) and images; size limit; "Open in editor" and "Reveal" through the
+  existing `dad-bridge open`.
+- **Diff**: from the changed-files list in the chat header, a per-file diff. `dad-bridge git`
+  gets a `diff` query whose path travels in the JSON line, with the same hardening as `status`
+  and `numstat` (architecture section 3.4b), and a 1 MB limit.
+- Old code: `features/workspace/{FileTree,FilePane,ChangesPanel}.tsx`, `paths.ts` with tests;
+  path handling through `src/platform/paths.ts` (Windows drive letters, `\`).
+
+Done when: Go tests for `diff` (path outside the folder refused, a filter driver not run, binary
+file, rename); unit tests for path handling on both systems; the Linux GUI check. Check on
+Windows: tree, preview and diff of a CRLF file in a folder with spaces; layout not verified on
+Windows.
+
+### Milestone 11 — MCP servers (0.5.7)
+
+Goal: see the MCP servers an agent uses and their tools, sign in and out of remote servers, and
+add a server to one of the user's agents.
+
+- Configured servers from the resolved config (`GET /api/agents/:id`); env and header values are
+  never shown. Discovered tools through `docker-agent debug toolsets --json` (a new
+  `dad-bridge` sub-command, as `check-agent`). OAuth tokens through `debug oauth list --json`
+  and `debug oauth remove` (confirmed). Old code: `features/mcp/McpView.tsx`.
+- **Add a server** to a global or project agent (built-in agents are customized first, as
+  today): a small form (local command or remote URL, tool filter) that writes the toolset into
+  the YAML through the Agents screen's existing check-then-replace path. A secret the server
+  needs goes into `DAD_HOME/.env` through `write-private` and the YAML refers to its name.
+- A live restart of one server is not possible upstream (old gap MCP-013): restarting the
+  folder's runtime is the way, with the usual "a turn is running" question.
+
+Done when: a test MCP server fixture (port `OLD/packages/test-fixtures/src/mcp-server.ts`) is
+listed with its tools; a chat calls one of its tools after approval; Go tests for the new
+sub-command; the Linux GUI check of adding a server. Check on Windows: a local stdio server
+added and used, its secret absent from `dad.log`; layout not verified on Windows.
+
+### Milestone 12 — Skills (0.6.0)
+
+Goal: list the skills an agent can use, read them, and create or edit the user's own.
+
+- Discovery through `docker-agent debug skills --json` for the agent and folder (local skills
+  resolve relative to it). `SKILL.md` shown with its frontmatter and the sanitized Markdown
+  renderer, never run. Editing and "New skill" only inside a skill folder the runtime reported,
+  saved atomically. Which agent uses which skill, read-only from the resolved config. Skill use
+  (`read_skill`, `run_skill`, …) seen in open chats. Old code: `features/skills/` with tests.
+
+Done when: unit tests for frontmatter parsing (unknown keys kept) and path checks; a component
+test of create and edit; an integration test: a new skill is listed and a chat reads it; the
+Linux GUI check. Check on Windows: a skill folder with spaces, CRLF `SKILL.md`; layout not
+verified on Windows.
+
+Release with `npm run release -- minor` (0.6.0), then the final report in `docs/PROGRESS.md`.
+
+## After 0.6
 
 Candidates, to be planned after real use:
 
@@ -331,5 +510,7 @@ Candidates, to be planned after real use:
 - **`think`** (`pkg/tools/builtin/think`): a scratchpad the model writes its reasoning steps to
   within one session; nothing is kept. Cheap to add to an agent file, little to show in the UI.
 - Stop idle runtimes (open problem of 0.4 milestone 5).
-- A full diff viewer and file browser, MCP server management, a skills list, session cost
-  history, visual agent editing, macOS.
+- macOS.
+
+Not planned (decided by the user on 2026-12-03): Mermaid diagrams in replies, visual agent
+editing (schema forms and agent graph).
