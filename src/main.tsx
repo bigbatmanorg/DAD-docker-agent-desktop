@@ -96,7 +96,15 @@ async function startRuntime(folder: string): Promise<void> {
 }
 
 async function openFolder(): Promise<void> {
-  const picked = await pickFolder();
+  let picked: string | null;
+  try {
+    picked = await pickFolder();
+  } catch (e) {
+    await log(`folder: dialog failed ${errText(e)}`);
+    ui().set({ folderProblem: `The folder dialog failed: ${errText(e)}` });
+    return;
+  }
+  await log(`folder: dialog returned ${picked ?? '(cancelled)'}`);
   if (!picked) return;
   const { folder, problem } = await checkFolder(picked);
   if (!folder) {
