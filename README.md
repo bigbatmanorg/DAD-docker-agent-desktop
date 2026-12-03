@@ -15,6 +15,7 @@ What it does (v0.4):
 - Per chat: the model (from the provider's list or typed), the permission mode (docker-agent's
   safety policies, from "Ask for everything" to "Allow everything"), attachments (text files and
   images), and steering or queueing messages while the agent works.
+- One shared memory for the built-in agents, listed and deleted on the Agents screen.
 - An agent manager: built-in, global and project agents; customize, create from a template, edit
   the YAML with a check by docker-agent before saving, open in your editor, set the default.
 - Links in replies open in your browser; after each turn in a Git folder you see how many files
@@ -155,6 +156,22 @@ agent's layer, model and sub-agents, its YAML, and these actions:
 `AGENTS.md` in the folder and skills (`.agents/skills`, `.claude/skills`, `~/.agents/skills`) are
 found by docker-agent itself.
 
+### Memory
+
+The built-in agents (`assistant` and every member of `team`) share one memory that lasts between
+chats, folders and restarts. When you tell them something worth keeping ("remember that my
+favourite editor is Helix", a preference, a project convention), they save it by themselves and
+look it up later, in any chat and any folder. Saving and updating run without asking; each one
+shows in the chat as **Remembered: …**. Deleting a memory from a chat asks first.
+
+- Stored in `~/.dad/memory/memory.db` (one SQLite file, docker-agent's own format).
+- **Memory (N entries)** at the bottom of the Agents screen lists the entries, newest first, with
+  **Delete** for each. DAD reads and deletes them itself, not through the model.
+- Your own agents keep their own memory: an agent file with `- type: memory` uses the `path` it
+  sets. To share the built-in agents' memory, write `path: ${env.DAD_MEMORY_DB}` (DAD sets this
+  variable for every runtime); add `permissions: { allow: [add_memory, update_memory] }` to the
+  file if saving should not ask.
+
 ## Where files live
 
 ```
@@ -165,6 +182,7 @@ found by docker-agent itself.
   bin/dad-bridge-<hash>         helper builds, one per DAD version (old ones removed after 7 days)
   runtime/<tag>/docker-agent    the pinned docker-agent
   engine/                       docker-agent's own config, data and cache (separate from a CLI install)
+  memory/memory.db              what the built-in agents remember (all folders)
   projects/<folder>-<hash>/
     sessions.db                 this folder's chats
     chats.json                  which agent each chat uses
