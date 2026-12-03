@@ -76,9 +76,10 @@ is chosen by a marker in the user message, for example `[[hello]] hi` or `[[writ
 
 A Windows lab machine is reachable with `ssh administrator@windev`. Read
 `docs/WINDOWS-TESTING.md` before the first check. Run every "Check on Windows" line there
-yourself; they are part of "Done when". Checks there are by log lines and process lists;
-screenshots are not possible, so window layout is verified on Linux only. Helper and client
-tests also run on `windows-latest` in CI.
+yourself; they are part of "Done when". Checks there are by log lines and process lists. While
+the user is logged on through RDP, `scripts/win/run.sh --desktop` runs a check on the visible
+desktop and screenshots are possible; otherwise window layout is verified on Linux only. Helper
+and client tests also run on `windows-latest` in CI.
 
 ---
 
