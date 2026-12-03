@@ -314,13 +314,13 @@ built-in agents, editing memory entries in the UI, RAG, model prices and context
 the menu, editing a provider's id, models from providers that have no OpenAI-compatible
 `GET /models` (they are typed by name as today).
 
-## Draft: v0.5.0 → v0.6.0 (features from the old project)
+## v0.5.0 → v0.6.0 (features from the old project)
 
-**Status: draft.** Chosen by the user on 2026-12-03 from a comparison with the old project
-(`/home/toor/projects/docker-agent-desktop/`, `contracts/features.json`); the user ruled out
-Mermaid diagrams and the visual agent editor. Work on it starts only after v0.5.0 is released
-and the user has approved this plan; the release approvals in `CLAUDE.md` cover 0.4.1–0.5.0
-only, not these versions.
+**Status: approved by the user on 2026-12-04.** Chosen by the user on 2026-12-03 from a
+comparison with the old project (`/home/toor/projects/docker-agent-desktop/`,
+`contracts/features.json`); the user ruled out Mermaid diagrams and the visual agent editor.
+Work on it starts after v0.5.0 is released. Pushing to `master` and cutting the 0.5.1–0.5.7 and
+0.6.0 releases are approved in advance under the rules in `CLAUDE.md` "Releasing".
 
 The old project pinned the same docker-agent (v1.168.1), so the upstream facts written in its
 source comments apply. Each milestone still starts with a **[run]** fact check of what it
@@ -330,14 +330,14 @@ milestone ends with the checks listed at the top of this file.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 5. Todo list of a chat | 0.5.1 | draft |
-| 6. Agent slash commands | 0.5.2 | draft |
-| 7. Chat actions | 0.5.3 | draft |
-| 8. Usage and activity panel | 0.5.4 | draft |
-| 9. Logs and doctor | 0.5.5 | draft |
-| 10. File browser and diff viewer | 0.5.6 | draft |
-| 11. MCP servers | 0.5.7 | draft |
-| 12. Skills | 0.6.0 | draft |
+| 5. Todo list of a chat | 0.5.1 | planned |
+| 6. Agent slash commands | 0.5.2 | planned |
+| 7. Chat actions | 0.5.3 | planned |
+| 8. Usage and activity panel | 0.5.4 | planned |
+| 9. Logs and doctor | 0.5.5 | planned |
+| 10. File browser and diff viewer | 0.5.6 | planned |
+| 11. MCP servers | 0.5.7 | planned |
+| 12. Skills | 0.6.0 | planned |
 
 ### Milestone 5 — Todo list of a chat (0.5.1)
 

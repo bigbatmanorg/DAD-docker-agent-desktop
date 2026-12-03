@@ -5,7 +5,8 @@ around the official `docker-agent` binary. v0.1.0 (self-updating shell), v0.2.0,
 are released (2026-12-03; final report in `docs/PROGRESS.md`). v0.4.0 runs several folders in one
 window (architecture section 2). The current roadmap, `docs/ROADMAP.md`, runs from 0.4.1 to
 v0.5.0: model management (endpoint model lists, several providers, a model per agent), then one
-shared memory for the built-in agents. The user
+shared memory for the built-in agents. After v0.5.0 the same file continues to v0.6.0 with
+features from the old project (approved by the user on 2026-12-04). The user
 approved milestone 2's design change on 2026-12-03. Finished plans are in `docs/ROADMAP-0.2.md`,
 `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 
@@ -97,7 +98,9 @@ releases are approved in advance. On 2026-12-03 the user also approved, for the 
 without asking, under the same rules (no release with a failing or skipped check; confirm that
 installed copies on Linux and Windows update themselves), and the design change of milestone 2
 (`provider` becomes `providers` plus `defaultModel`, one `config.yaml` block per custom
-provider). This covers this repository only. It does not cover anything
+provider). On 2026-12-04 the user approved the roadmap from 0.5.1 to v0.6.0 (milestones 5–12 of
+`docs/ROADMAP.md`) in the same way: pushing to `master` and cutting the 0.5.1–0.5.7 and 0.6.0
+releases without asking, under the same rules, after v0.5.0 is released. This covers this repository only. It does not cover anything
 else that leaves the machine (other repositories, issues elsewhere, messages, paid services).
 
 Releases reach every installed copy automatically, so the bar is the checks, not a question:
