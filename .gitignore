@@ -1,0 +1,8 @@
+node_modules/
+/bin/
+/dist/
+/resources/js/main.js
+/resources/js/main.js.map
+.storage/
+*.log
+.tmp/
