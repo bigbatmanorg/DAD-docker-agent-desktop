@@ -230,6 +230,26 @@ followed by one report per released milestone.
 - Change: `engines.node` is jsdom's range, and `pretest` (`scripts/check-node.mjs`) stops
   `npm test` with a message on an older Node (checked with the system Node 20.19.2: exit 1).
 
+### 2026-12-03 — 0.3.2: decisions taken while fixing the turn state
+
+- U10: the roadmap asks for "a generation token" per turn. The turn object itself is that token:
+  every store callback of a turn first checks that the chat entry still holds this turn, so a turn
+  from before `reset()` or `remove()` cannot re-create the entry. The new store test failed before
+  (the entry came back) and passes now.
+- U5: after a Stop, the turn waits up to 5 s for the runtime to go idle as before; then the state
+  is `unknown` (never "stopping" without a Stop button), the runtime is asked again every 2 s for
+  up to 10 minutes and the state becomes `cancelled` once it is idle. The header shows "Check
+  again" next to "state unknown".
+- U3: the first start also tolerates a rejected agent file (the review's "one bad custom agent
+  file sends the whole window to the error screen"): the window opens with the other agents and a
+  warning, so the file can be fixed on the Agents screen. A failure of the runtime itself still
+  shows the error screen.
+- U2: a tool call whose approval was closed this way is marked with the reason ("The turn was
+  stopped before an answer."); the "Blocked:" prefix is now kept for calls a hook blocked.
+- Windows UI Automation cannot type, so the U1 check there sets the reason one prefix at a time
+  (60 ms apart) and checks that the field keeps the focus; real key strokes were checked on Linux
+  (xdotool into the webview under Xvfb).
+
 ## Milestone reports
 
 ### Milestone 1 — Fix the shell (0.1.1), released 2026-12-03
