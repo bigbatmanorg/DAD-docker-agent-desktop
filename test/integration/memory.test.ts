@@ -1,7 +1,7 @@
 // Roadmap 0.5 milestone 4: one memory for the built-in agents. Fact check (step 1) and the
 // milestone's integration test: an agent with `type: memory` and `path: ${env.DAD_MEMORY_DB}`
 // stores in folder A; after a restart of both runtimes a new chat in folder B finds it; two
-// runtimes adding at the same time lose nothing; add_memory runs without a prompt (permissions:
+// runtimes adding at the same time lose nothing (several adds in one batch: see below); add_memory runs without a prompt (permissions:
 // allow), delete_memory asks; `dad-bridge memory` lists and deletes on the same file.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -87,13 +87,29 @@ describe.skipIf(!haveRuntime)('shared memory of the built-in agents', () => {
     const r = await turn(b, '[[recall]] which editor do I like?');
     expect(r.asked).toBe(false);
     expect(r.responses.find((x) => x.name === 'search_memories')?.response ?? '').toContain('favourite editor is Helix');
-    // Two runtimes adding at the same time lose nothing.
-    const before = ((await helperMemory({ db, op: 'list' })).ev.entries as unknown[]).length;
-    const [x, y] = await Promise.all([turn(a2, '[[memmany]]'), turn(b, '[[memmany]]')]);
-    expect([x.t.state.status, y.t.state.status]).toEqual(['finished', 'finished']);
+    // Two runtimes adding at the same time lose nothing: five rounds of one add_memory in each
+    // runtime, A and B in parallel.
+    const count = async () => ((await helperMemory({ db, op: 'list' })).ev.entries as unknown[]).length;
+    const before = await count();
+    for (let i = 0; i < 5; i++) {
+      const [x, y] = await Promise.all([turn(a2, '[[memory]] again'), turn(b, '[[memory]] again')]);
+      expect([x.t.state.status, y.t.state.status]).toEqual(['finished', 'finished']);
+    }
+    expect(await count()).toBe(before + 10);
+    // Several add_memory calls in one model batch run in parallel inside one runtime, and
+    // docker-agent v1.168.1 makes the id from time.Now().UnixNano(): on Windows (100 ns clock) some
+    // of them fail with "UNIQUE constraint failed" (DOCKER-AGENT-FACTS "Memory"). What DAD relies
+    // on: nothing is lost silently — every call either stored its entry or returned an error to
+    // the model (shown as a failed call in the timeline).
+    const mid = await count();
+    const many = await turn(b, '[[memmany]]');
+    const adds = many.responses.filter((x) => x.name === 'add_memory');
+    expect(adds).toHaveLength(5);
+    const ok = adds.filter((x) => /Memory added successfully/.test(x.response ?? '')).length;
+    expect(adds.filter((x) => !/Memory added successfully/.test(x.response ?? '')).every((x) => /UNIQUE constraint failed/.test(x.response ?? ''))).toBe(true);
+    expect(await count()).toBe(mid + ok);
+    if (process.platform !== 'win32') expect(ok).toBe(5);
     const after = (await helperMemory({ db, op: 'list' })).ev.entries as { id: string; memory: string }[];
-    expect(after.length).toBe(before + 10);
-    expect(after.filter((e) => e.memory.startsWith('parallel fact')).length).toBe(10);
     // dad-bridge memory delete while both runtimes run; the agents no longer find it.
     for (const e of after.filter((e) => e.memory === 'favourite editor is Helix')) {
       expect((await helperMemory({ db, op: 'delete', id: e.id })).code).toBe(0);

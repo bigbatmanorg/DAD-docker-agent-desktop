@@ -304,6 +304,14 @@ Done when:
 Check on Windows: the memory file under a `DAD_HOME` with spaces; store in one folder, recall in
 another after restarting the app; delete from the Agents screen; layout not verified on Windows.
 
+Open problems:
+
+- docker-agent v1.168.1 gives a new memory the id `time.Now().UnixNano()` and runs one model
+  batch's tool calls in parallel. On Windows (100 ns clock) several `add_memory` calls in one batch
+  collide: some fail with "UNIQUE constraint failed" as a visible tool error (the model may save
+  again). Across runtimes nothing is lost. A fix needs a unique id in docker-agent; check again
+  when the pin moves (`docs/DOCKER-AGENT-FACTS.md`, "Memory").
+
 Release with `npm run release -- minor` (0.5.0), then the final report in `docs/PROGRESS.md`.
 
 ---
@@ -605,6 +613,148 @@ history keeps the rows), the View menu setting kept after a restart; layout not 
 Windows.
 
 Release (after the user approves it): `npm run release -- patch` (0.6.1), then the report in
+`docs/PROGRESS.md`.
+
+## v0.6.1 → v0.7.0 (generative UI in conversations)
+
+**Status: product direction approved by the user on 2026-12-04; release not yet approved.**
+DAD becomes a generative UI-first agent interface: the built-in agents answer with OpenUI
+components (tables, metrics, charts, findings, forms) inside the normal conversation, mixed with
+Markdown; custom agents keep working as before. The precise spec is `docs/GENERATIVE-UI.md`; read
+it in full before step 1. Work starts after milestone 13 (0.6.1) is released. Cutting 0.7.0 is
+**not** covered by the approval in `CLAUDE.md` "Releasing": ask the user before
+`npm run release`. Every milestone check listed at the top of this file applies.
+
+| Milestone | Version | Status |
+|---|---|---|
+| 14. Generative UI in conversations (OpenUI) | 0.7.0 | planned |
+
+Why here: it renders the assistant's text rows that milestone 13 introduces and must keep that
+milestone's grouping, fold and scroll rules intact; a minor version because it changes what the
+built-in agents produce in every chat.
+
+### Milestone 14 — Generative UI in conversations (0.7.0)
+
+Goal: OpenUI blocks (```` ```openui-lang ```` fences) in any assistant message render as
+interactive components inside the conversation, live and from history, with Markdown around
+them; the built-in user-facing agents get generated OpenUI instructions and a presentation policy
+and use them without being asked; nothing can run, open or send anything without a click and the
+existing approvals.
+
+New dependencies this milestone may add (rule 12): `@openuidev/react-lang` and
+`@openuidev/lang-core` (MIT, exact versions, 1.2.0 or the latest 1.x at step 1), `zod` (their
+peer), and for charts `d3-scale` and `d3-shape` if step 3 needs them. `@openuidev/react-ui` only if
+step 1 finds option A of the spec viable. Never `--legacy-peer-deps`, `overrides` or a zustand
+downgrade. Every install runs with OpenUI's install telemetry off (spec section 13).
+
+Steps (one commit each, tests with the code):
+
+1. **Verification.** Exact package versions and peers; option A or B (spec section 6) with the
+   evidence; telemetry switched off for installs in `.npmrc`/CI/README and proven (no
+   `~/.config/openui/telemetry.json` written, no request in a network capture of `npm ci`);
+   a proof-of-concept bundle with `<Renderer>` and five DAD components: bundle growth, the
+   generated prompt size for the selected list, `zod/mini` acceptance, the CSP unchanged in the
+   built page, rendering in WebKitGTK and WebView2. Answer the open questions of spec section 15
+   and write the results into the spec and `docs/PROGRESS.md`. Stop and tell the user if a budget
+   of spec section 6 or the CSP cannot be kept.
+2. **Split and projection** (`src/client/openui-split.ts`, `src/client/openui-text.ts`): the
+   framing rules of spec section 5 and the text projection of section 11. Unit tests only.
+3. **Registry and components** (`src/openui/registry.ts`, `components.tsx`): the list of spec
+   section 6, DAD styling, light and dark. Component tests per component with fixtures.
+4. **Renderer and response text** (`src/openui/Renderer.tsx`, `src/ui/chat/ResponseText.tsx`):
+   streaming, limits, error containment, source toggle, plain mode (spec section 7). Wire it into
+   `AssistantItem` and milestone 13's text rows.
+5. **Instructions**: `scripts/gen-openui-prompt.mjs`, `resources/agents/_dad/` (role files with
+   the current instruction text unchanged, `presentation.md`, generated `openui-lang.md`),
+   `instruction_file` in the two user-facing built-in agents, staging of `_dad/` files, the
+   check-agent folder, the "instructions off" staging (spec section 8). **[run]** fact check
+   with the real runtime that the staged agents load and that the instruction reaches the model
+   (mock logs the system prompt), written into `docs/DOCKER-AGENT-FACTS.md`.
+6. **Actions and form state** (spec section 10): `onAction` handling, the rules for running turns,
+   old replies, restarts, duplicates and invalid forms; the state store with cleanup.
+7. **Conversation integration**: search and export (spec section 11), history reload, activity
+   grouping and the completed-turn fold of milestone 13, virtualization and scroll anchoring with
+   dynamically sized blocks, settings and their UI (spec section 12), README section "Interfaces
+   in replies".
+8. **Security and performance**: the checks of spec section 13 (allowlist, imports, CSP, no
+   network, no telemetry, limits, fuzz), and the measurements below.
+9. **Real models, GUI and packaging**: local-model runs, Linux GUI check with screenshots,
+   Windows checks, `npm run build` and an installed copy that renders the fixtures with no Node
+   and no network.
+
+Done when (numbers are the user's acceptance list of 2026-12-04; deterministic fixtures in
+`test/fixtures/openui/`, no live model in the automated suites):
+
+- [ ] Unit tests of the splitter: (1) plain text and (2) Markdown give one Markdown segment and
+      render exactly as before (snapshot against today's `Markdown`); (3) one block; (4) several
+      blocks; (5) text before, between and after; (6) ```` ```openui-example ````, ```` ```ts ````
+      with `x = y()`, a four-backtick fence around an `openui-lang` fence, an indented fence and
+      prose with `root =` are never blocks; (7) an unterminated last block while streaming and
+      after `done` (8); CRLF line endings.
+- [ ] Unit tests of the projection and of search/export (21): words inside a block are found,
+      component names are not; the export has the projection and the original fence; export,
+      branch ordinals and Copy of a plain Markdown chat are byte-identical to before (20).
+- [ ] Component tests (jsdom): (9) malformed syntax, (10) unknown component and invalid props
+      render the rest with an error note, (11) a component throwing stays inside its block and the
+      Markdown around it still renders; (12) Table, Metric, BarChart, LineChart, PieChart render
+      fixture data; (13) Form with Input, Select, RadioGroup, CheckBoxGroup, Slider, DatePicker;
+      (14) `@ToAssistant` sends one user message with the form values to the right chat;
+      (15) a double click sends once and the block shows "Sent"; (16) two chats in two folders
+      rendered at once: an action of one never reaches the other; disabled while a turn runs;
+      old reply → composer; removed chat → error, nothing sent; invalid form → errors, nothing
+      sent; (17) form values survive re-renders and streaming of later text; (18) they survive
+      unmount and remount of the row; (35) light and dark use DAD's variables; (36) every
+      interactive component is reachable with Tab and works with Enter/Space/arrow keys, the
+      Source toggle is a button with `aria-expanded`; (7) a block growing over 20 states keeps
+      the identity of its finished elements (no remount of a filled-in form above the tail).
+- [ ] Unit tests of the instructions: (22) `openui-lang.md` equals a fresh generation (stale file
+      fails `npm test`) and is within the token budget; (23) every registered component and
+      action, and only those, appear in it; the staged folder of a start contains `_dad/` and the
+      built-in YAML with `instruction_file`; (24) a global or project agent file is staged
+      byte-identical; (25) a global `assistant.yaml` with its own `instruction:` is staged
+      byte-identical and gets no OpenUI text; instructions off stages the plain policy and asks
+      for the restart while a turn runs.
+- [ ] Security tests: (29) fixtures with `<script>`, `<img onerror>`, `javascript:` links,
+      `[x](file:///etc/passwd)`, HTML in strings and very long strings render as text, run no
+      script and open nothing; (30) `src/openui/` imports no `src/platform/` module other than
+      the link and clipboard helpers, and no component calls `Neutralino`; (28) no `fetch`,
+      image or other request leaves the page while the fixtures render (jsdom request spy, and
+      the GUI network log in step 9); (32) a 5 MB block, 100 000 elements, depth 1 000 and random
+      or truncated input finish in under 1 s each with the "too large" or error view; the CSP in
+      `resources/index.html` is unchanged; the release bundle contains no PostHog host, `phc_`
+      key or devtools code.
+- [ ] Integration tests (mock model, real docker-agent): a `[[openui]]` mock scenario streaming
+      a reply with text, two blocks (a table and a form) and a closing sentence renders while
+      streaming and again after "Reload history" (19); clicking the form's button sends one user
+      message that reaches the mock; (31) a tool call during the same turn still waits for
+      approval in the default permission mode; (34) a team chat (lead with a block, a sub-agent's
+      plain report inside the delegation) and two folders at once; (33) with milestone 13's
+      compact view: the blocks stay outside activity groups, stay visible after the turn, and the
+      completed-turn fold keeps the final reply and any block with an enabled action.
+- [ ] Measurements, written into `docs/PROGRESS.md` (40): release bundle and `resources.neu` size
+      before and after; prompt size of `openui-lang.md` + `presentation.md` in characters and
+      estimated tokens; on a fixture chat of 200 replies (half Markdown, half with blocks): render
+      time of the conversation, the longest frame and frames over 50 ms while a reply with a large
+      table and a chart streams, DOM elements, memory of the webview after loading it, scrolling
+      to the top and back; the same chat rendered as plain Markdown (blocks as code) for
+      comparison. No claim without the numbers.
+- [ ] Real models (26), outside the automated suites: the development endpoint's models (`brain`,
+      `evilbrain`) and at least one other model family if the endpoint offers one; 10 prompts of
+      the kinds the user listed (server status, repository review, library comparison,
+      implementation status, what changed, performance investigation, architecture, configure a
+      service, options, a short thanks) × each model: share of blocks that parse without errors,
+      unknown components, invalid props, replies that stay plain where they should, latency and
+      output tokens, written into `docs/PROGRESS.md` with the raw replies kept under `.work/`.
+- [ ] Linux GUI check (37) with screenshots: ordinary Markdown, a rich technical report, a
+      comparison table, a chart, a project status dashboard, an interactive form, mixed Markdown
+      and OpenUI, OpenUI with compact activity grouping, an invalid block; (27) with the network
+      off.
+
+Check on Windows (38): the installed copy renders the fixture chat (table, chart, form), a form
+action sends its message, the plain mode and the instructions switch work, no Node on the
+machine's `PATH` is needed (39: run with Node removed from `PATH`); layout not verified on Windows.
+
+Release (after the user approves it): `npm run release -- minor` (0.7.0), then the report in
 `docs/PROGRESS.md`.
 
 ## After 0.6

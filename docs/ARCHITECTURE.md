@@ -522,7 +522,19 @@ providers:
   zustand store in memory, keyed by stable keys (tool call id, message id, first member), dropped
   with the chat. The detailed view skips the projection. Execution, approvals, storage, export,
   search, branching and usage do not read the projection.
-- Do not add Monaco, Mermaid, React Flow, a command palette or resizable panels:
+- **Assistant responses (planned, roadmap milestone 14, spec `docs/GENERATIVE-UI.md`).** An
+  assistant message is split deterministically into Markdown segments and OpenUI blocks (only
+  fences opened by exactly ```` ```openui-lang ```` at column 0, outside other fences); Markdown
+  segments render with `Markdown` as today, blocks with OpenUI's `<Renderer>` from
+  `@openuidev/react-lang` and DAD's component registry (`src/openui/`, the only folder that imports
+  OpenUI). The stored message text stays the only copy; search and export use a deterministic text
+  projection of each block plus its source. Components have no native, file, shell or network
+  access: actions only send an explicit user message to the block's own chat, open a link through
+  the existing link opener, or copy. The OpenUI instructions of the built-in user-facing agents are
+  generated from the same registry into `resources/agents/_dad/` and reach docker-agent through
+  `instruction_file`; custom agents are staged unchanged. The CSP is not changed for it.
+- Do not add Monaco, Mermaid, React Flow, a command palette or resizable panels (OpenUI's
+  renderer is allowed from milestone 14, within that milestone's size budget):
   `resources.neu` is downloaded on every update and must stay small.
 
 Source layout:
@@ -581,6 +593,9 @@ Screens:
 - `resources/index.html` carries a Content-Security-Policy meta tag:
   `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; object-src 'none'; base-uri 'none'; form-action 'none'`
 - Model and tool output is rendered as sanitized Markdown or plain text only.
+  From milestone 14, `openui-lang` blocks in assistant messages also render through DAD's
+  registered OpenUI components (allowlist, no script, no HTML, no native access, no network;
+  `docs/GENERATIVE-UI.md` section 13).
 - No command line is ever built from user, model or file content. Values travel on stdin, in
   environment variables, or in the JSON config for the helper.
 - Tool calls are never approved automatically unless the user chose a permission mode for the

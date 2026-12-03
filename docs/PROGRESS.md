@@ -1372,12 +1372,26 @@ Windows). docker-agent pins v1.64.0, which needs Go ≥ 1.26; this machine has G
 helper uses v1.40.0 (same on-disk format, `go.mod` now says `go 1.24.0`; `golang.org/x/sys` moved
 to v0.36.0). Cost: the helper grows from 6.9 MB to 10.5 MB (Linux), downloaded once per version.
 
+**Wrong fact, found by the Windows CI run (rule 3).** The roadmap's fact check said "two
+runtimes adding at the same time lose nothing", and the first integration test checked it with
+five `add_memory` calls in one model batch per runtime. On Windows only 4 of 10 entries were
+stored. Cause, reproduced on the lab machine (`.work/w50/memrace.mjs`): docker-agent v1.168.1
+makes the memory id from `time.Now().UnixNano()` and runs one batch's calls in parallel; with
+Windows' 100 ns clock, calls of one batch get the same id and fail with `UNIQUE constraint
+failed: memories.id` — inside one runtime, not across runtimes (one add per turn in two runtimes
+at once: 50 of 50, twice). The lock keeps the file safe and every failure is a visible tool error,
+so the design holds. Smallest change: the integration test now checks the cross-runtime case
+(one add per turn, two runtimes in parallel, all kept) and, for a batch, that every call either
+stored its entry or returned that error (all five stored on Linux); the fact is corrected in
+`docs/DOCKER-AGENT-FACTS.md`; the limit is listed under "Open problems" in the roadmap and in the
+README. A fix belongs in docker-agent (a unique id), outside DAD's pin.
+
 **Fact check** (`docs/DOCKER-AGENT-FACTS.md`, "Memory", **[run]**): `path: ${env.DAD_MEMORY_DB}`
 created the file at that path; `check-agent` accepts both built-in files and creates no file;
 `add_memory` ran without an approval in the default mode and in strict; `delete_memory` asked; an
 entry stored in folder A was found by `search_memories` in folder B after restarting both
-runtimes; two runtimes adding five entries each at the same time kept all ten; `dad-bridge memory`
-listed and deleted while both runtimes ran. Every roadmap fact held; nothing to correct.
+runtimes; two runtimes adding at the same time kept every entry (one add per turn; see the
+batch problem above); `dad-bridge memory` listed and deleted while both runtimes ran.
 
 **Evidence**
 - Go (`bridge/memory_test.go`): list newest first (non-ASCII escaped), delete, missing file (empty
@@ -1409,3 +1423,42 @@ listed and deleted while both runtimes ran. Every roadmap fact held; nothing to 
   helper list empty); clean shutdown.
 
 **Not verified**: window layout on Windows.
+
+### Planning — generative UI in conversations (milestone 14, 0.7.0), 2026-12-04
+
+Planning only; no production code, no dependency added, no agent file changed. The user approved
+the product direction: DAD becomes generative UI-first with OpenUI. Written:
+`docs/GENERATIVE-UI.md` (spec), milestone 14 in `docs/ROADMAP.md` (after milestone 13, version
+0.7.0, release not yet approved), architecture section 8 ("Assistant responses") and the
+rendering rule in section 9, `CLAUDE.md` (references, rule 8 exception for registered OpenUI
+components, release gate).
+
+**OpenUI** read at `thesysdev/openui` `54e8cac` and npm `@openuidev/lang-core` 1.2.0,
+`react-lang` 1.2.0, `react-ui` 0.20.3, `react-headless` 0.20.3 (all MIT), installed only in a
+scratch folder with `--ignore-scripts`. Decisive findings: `react-ui` requires `zustand ^4.5.5`
+and `react-headless` as peers (ERESOLVE next to DAD's zustand 5.1.0), so the default plan is
+`react-lang` + `lang-core` with DAD's own implementations under OpenUI's component names
+(option B of the spec), unless step 1 finds a compatible `react-ui`; `lang-core`'s
+**postinstall sends install telemetry to PostHog by default** (must be switched off for every
+install); there is no official way to mix prose and UI (`stripFences` merges every code fence of
+any language into the program), so DAD splits strictly on ```` ```openui-lang ```` fences itself;
+no `eval`/`new Function`, devtools only with `NODE_ENV=development`; react-ui's Markdown is
+unsanitized, its images and favicons are remote; the full library bundles to 3.3 MB minified and
+its generated prompt is ~9 000 tokens.
+
+**docker-agent** (v1.168.1 source): `instruction_file` reads relative files inside the config's
+folder and excludes `instruction`; the agents folder loader ignores non-YAML files and
+sub-folders; `add_prompt_files` only searches the working folder and home. So generated
+instructions ship as `resources/agents/_dad/*.md`, are staged every start, and only the two
+built-in user-facing agents reference them.
+
+**Probe** with the development endpoint (`brain`, `evilbrain`; spec section 16): short replies
+stayed plain; with the full reference `brain` ignored OpenUI, with a 41-component subset it used
+it; errors were positional-argument errors, never unknown components; interfaces cost 2.5–3×
+the output tokens; a reasoning model ran out of tokens before writing. One run each: indications,
+not results.
+
+**Not done / open**: Kilo-style live behaviour was not observed in a running OpenUI app; nothing
+rendered in WebKitGTK or WebView2 yet; zustand 5 with react-ui untested; `zod/mini` acceptance;
+form-state labels in `@ToAssistant` events. Note: the other session's commit `fd7604e` picked up
+an early skeleton of `docs/GENERATIVE-UI.md`; this planning commit replaces it.

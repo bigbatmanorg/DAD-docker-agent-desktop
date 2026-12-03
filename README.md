@@ -245,6 +245,9 @@ manifest.
   their generated configuration is unit-tested.
 - Linux: a turn that streams very large tool output (20 MB) raises the WebKit process to about
   950 MB while it streams; it falls back afterwards (docs/PROGRESS.md).
+- Memory on Windows: when an agent saves several memories in one step, some of them can fail with
+  "UNIQUE constraint failed" (docker-agent gives each a time-based id). The failed calls show in the
+  chat; ask the agent to save them again.
 
 ## Development
 

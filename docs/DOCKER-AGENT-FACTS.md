@@ -167,8 +167,19 @@ Each fact is marked:
   approval in the default mode and in `strict` ("Ask for everything"); `delete_memory`, not in the
   list, asked in the default mode. **[run]**
 - An entry stored by a runtime of folder A was found by `search_memories` in a new chat of a
-  runtime of folder B, after both were restarted; two runtimes each adding five entries at the
-  same time on the same file kept all ten. **[run]**
+  runtime of folder B, after both were restarted. **[run]**
+- Two runtimes adding at the same time on the same file lose nothing: five rounds of one
+  `add_memory` in each runtime in parallel stored all ten (Linux), and 25 rounds stored all 50 on
+  Windows (lab machine), twice. **[run]**
+- `add_memory` makes the entry id from `time.Now().UnixNano()` (`pkg/tools/builtin/memory/memory.go`
+  `handleAddMemory`), and docker-agent runs the calls of one model batch in parallel
+  (`pkg/runtime/toolexec/dispatcher.go`). On Windows the clock has 100 ns steps: of five
+  `add_memory` calls in one batch, one to three stored and the rest failed with
+  `failed to add memory: constraint failed: UNIQUE constraint failed: memories.id (1555)`, returned
+  to the model as a tool error (lab machine, three of three runs; Windows CI the same). On Linux all
+  five stored. Nothing is lost silently: a failed call is an error result the model and the
+  timeline see. `parallel_tool_calls` is a request option of a named model, not available for
+  `model: auto`, and does not stop the dispatcher from running a batch in parallel. **[run]**
 - `dad-bridge memory` (DAD's own reader, same lock) listed and deleted entries while two
   runtimes ran on the file; afterwards `search_memories` no longer found the deleted entry.
   **[run]** (all in `test/integration/memory.test.ts`)

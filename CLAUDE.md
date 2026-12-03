@@ -8,7 +8,9 @@ v0.5.0: model management (endpoint model lists, several providers, a model per a
 shared memory for the built-in agents. After v0.5.0 the same file continues to v0.6.0 with
 features from the old project (approved by the user on 2026-12-04), and then to v0.6.1 with the
 compact activity view (milestone 13, spec `docs/ACTIVITY-VIEW.md`; requirement approved
-2026-12-04, its release not yet approved). The user
+2026-12-04, its release not yet approved), and then to v0.7.0 with generative UI in conversations
+(milestone 14, OpenUI, spec `docs/GENERATIVE-UI.md`; product direction approved 2026-12-04, its
+release not yet approved). The user
 approved milestone 2's design change on 2026-12-03. Finished plans are in `docs/ROADMAP-0.2.md`,
 `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 
@@ -20,6 +22,8 @@ approved milestone 2's design change on 2026-12-03. Finished plans are in `docs/
 4. `docs/PORTING.md` — which files to copy from the old project and what to change in them.
 5. `docs/WINDOWS-TESTING.md` — the Windows lab machine and how to run checks on it.
 6. `docs/ACTIVITY-VIEW.md` — the spec of roadmap milestone 13 (compact activity view); read it
+   before working on that milestone.
+7. `docs/GENERATIVE-UI.md` — the spec of roadmap milestone 14 (OpenUI in conversations); read it
    before working on that milestone.
 
 Find the first milestone in the roadmap's status table that is not released and work on that one.
@@ -63,8 +67,10 @@ Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/R
    quoted arguments with the existing `q()` helper.
 7. **Secrets.** API keys go only into `DAD_HOME/.env` through `dad-bridge write-private`. Never log
    them, never store them in settings, never print them in a report.
-8. **Model output is untrusted.** Render it as sanitized Markdown or plain text. Never
-   `dangerouslySetInnerHTML`, never `eval`, never loosen the Content-Security-Policy.
+8. **Model output is untrusted.** Render it as sanitized Markdown or plain text; from milestone 14
+   also as `openui-lang` blocks through DAD's registered OpenUI components only
+   (`docs/GENERATIVE-UI.md`). Never `dangerouslySetInnerHTML`, never `eval`, never loosen the
+   Content-Security-Policy.
 9. **No automatic approval.** A tool call runs only after the user approved it, unless the user
    switched auto-approve on for that chat. One exception, decided by the user on 2026-12-03: the
    built-in agents save to and update their shared memory (`add_memory`, `update_memory`) without
@@ -104,8 +110,8 @@ installed copies on Linux and Windows update themselves), and the design change 
 (`provider` becomes `providers` plus `defaultModel`, one `config.yaml` block per custom
 provider). On 2026-12-04 the user approved the roadmap from 0.5.1 to v0.6.0 (milestones 5–12 of
 `docs/ROADMAP.md`) in the same way: pushing to `master` and cutting the 0.5.1–0.5.7 and 0.6.0
-releases without asking, under the same rules, after v0.5.0 is released. The 0.6.1 release (milestone 13) is not
-approved yet: ask the user before cutting it. This covers this repository only. It does not cover anything
+releases without asking, under the same rules, after v0.5.0 is released. The 0.6.1 and 0.7.0 releases (milestones 13
+and 14) are not approved yet: ask the user before cutting them. This covers this repository only. It does not cover anything
 else that leaves the machine (other repositories, issues elsewhere, messages, paid services).
 
 Releases reach every installed copy automatically, so the bar is the checks, not a question:

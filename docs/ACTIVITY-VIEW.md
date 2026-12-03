@@ -415,6 +415,8 @@ Assistant: <final answer>   ← always visible
 - Folded: every activity group and every `text` row except the turn's **last** `text` row of
   the root session. Never folded: the `user` item (with attachments), the final text, warning and
   error notices, gaps, unknown items, elicitations, and any item that is not terminal.
+  From milestone 14 (`docs/GENERATIVE-UI.md`): also never a `text` row holding an OpenUI block
+  with an enabled action or unsent form values.
 - Duration: from the `user` item's `receivedAt` to the `receivedAt` of the turn's last item,
   only when both are non-zero and come from the same clock (both live, or both stored
   `created_at`); otherwise the label is "Show activity". Rounded: "<1s", "Ns", "Nm Ns". Never
