@@ -4,7 +4,8 @@ A Neutralinojs + TypeScript desktop app for Linux x64 and Windows x64 that puts 
 around the official `docker-agent` binary. v0.1.0 (self-updating shell), v0.2.0, v0.3.0 and v0.4.0
 are released (2026-12-03; final report in `docs/PROGRESS.md`). v0.4.0 runs several folders in one
 window (architecture section 2). The current roadmap, `docs/ROADMAP.md`, runs from 0.4.1 to
-v0.5.0: model management (endpoint model lists, several providers, a model per agent). Milestone 2
+v0.5.0: model management (endpoint model lists, several providers, a model per agent), then one
+shared memory for the built-in agents. Milestone 2
 needs the user's approval of its design change first. Finished plans are in `docs/ROADMAP-0.2.md`,
 `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 

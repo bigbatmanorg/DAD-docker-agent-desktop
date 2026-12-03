@@ -4,10 +4,11 @@ v0.4.0 is released. Its finished plan is kept in `docs/ROADMAP-0.4.md`; the 0.3 
 in `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.2.md`. The section "Checks used in every milestone"
 in `docs/ROADMAP-0.2.md` (GUI check, mock model, scratch folder) still applies.
 
-v0.5.0 has one goal, asked for by the user on 2026-12-03:
+v0.5.0 has two goals, asked for by the user on 2026-12-03:
 
 > Manage models: see every model an endpoint offers, use several providers at once, and choose
-> easily in the UI which model runs a chat and which model each agent starts with.
+> easily in the UI which model runs a chat and which model each agent starts with. Then give the
+> built-in agents one shared memory that lasts between sessions and folders.
 
 Read first: `CLAUDE.md`, `docs/ARCHITECTURE.md` (sections 4 and 7), `docs/DOCKER-AGENT-FACTS.md`
 ("Models and credentials", "Model per chat"), `docs/WINDOWS-TESTING.md`.
@@ -34,7 +35,8 @@ before the first release of this roadmap whether it extends to 0.4.x and 0.5.0.
 |---|---|---|
 | 1. Models of an endpoint in the model menu | 0.4.1 | planned |
 | 2. Several providers at once | 0.4.2 | planned |
-| 3. A model for each agent | 0.5.0 | planned |
+| 3. A model for each agent | 0.4.3 | planned |
+| 4. Shared memory for the built-in agents | 0.5.0 | planned |
 
 The testing rules of the 0.3 and 0.4 roadmaps still apply:
 - Per milestone: tests for the code that changed, the automated suites, and one GUI pass on each
@@ -180,7 +182,7 @@ a chat between providers; layout not verified on Windows.
 
 ---
 
-## Milestone 3 — A model for each agent (0.5.0)
+## Milestone 3 — A model for each agent (0.4.3)
 
 Goal: each agent can have its own default model; a new chat with that agent starts on it.
 
@@ -219,12 +221,88 @@ Done when:
 Check on Windows: per-agent model for a chat started from the "+" picker; restart keeps it;
 layout not verified on Windows.
 
+---
+
+## Milestone 4 — Shared memory for the built-in agents (0.5.0)
+
+Goal: when the user tells an agent to remember something, every built-in agent (assistant and
+every member of the team) can recall it later, in any chat and any folder. Decided by the user on
+2026-12-03: **one global memory, no project scope.** The user's own agents keep whatever memory
+`path` they set in their own files; DAD does not change them.
+
+Facts (read in the source of v1.168.1, to be confirmed with **[run]** in step 1 and then written
+into `docs/DOCKER-AGENT-FACTS.md`):
+
+- `type: memory` is a built-in toolset (`pkg/tools/builtin/memory`): tools `add_memory`,
+  `search_memories`, `get_memories`, `update_memory`, `delete_memory`; entries have an optional
+  category. Its instructions tell the model to search memory before answering and to store
+  lasting facts by itself, without mentioning it. Storage is one SQLite file per toolset, with a
+  file lock (`pkg/memory/database`).
+- Without `path`, the file is `<data dir>/memory/<file name>-<hash of the agent file's path>/memory.db`
+  (`create.go`, `teamloader.go` `configNameFromSource`). DAD stages agent files in a new
+  `agents-<pid>/` folder at every start, so **the default path changes at every start and memories
+  would seem lost.** The built-in agents must set `path`.
+- `path` expands `${env.NAME}` from docker-agent's environment and `~`; an absolute path is used
+  as given (`pkg/tools/toolsetpath`, `pkg/path`).
+- An agent can have only one memory toolset: a second one has the same tool names and docker-agent
+  keeps the first (`pkg/agent/agent.go`).
+- `search_memories` and `get_memories` are read-only. `add_memory`, `update_memory` and
+  `delete_memory` are not, so under the default permission mode they wait for approval like any
+  other change (rule 9 stays as it is).
+
+Design (update architecture sections 4, 5 and 7):
+
+- The memory file is `DAD_HOME/memory/memory.db`, one for every folder and every window.
+- Every runtime start sets `DAD_MEMORY_DB=<that path>` in the environment the helper passes to
+  docker-agent (`writeEngineConfig`; a path derived from `DAD_HOME`, so rule 6 allows it).
+- `resources/agents/assistant.yaml` and every agent of `team.yaml` get
+  `- type: memory` with `path: ${env.DAD_MEMORY_DB}`. Agent instructions do not repeat what the
+  toolset's own instructions say.
+- Several folders run several docker-agents on the same file at the same time; the file lock must
+  keep that safe (checked in step 1).
+
+Steps:
+
+1. **Fact check** with the mock model: an agent with the memory toolset and `path` from an
+   environment variable; a `[[memory]]` mock script that calls `add_memory`, then a second
+   session (and a second runtime on another folder) that calls `search_memories` and gets the
+   entry back; two runtimes adding at the same time lose nothing. Record the results with
+   **[run]**.
+2. `DAD_MEMORY_DB` in `writeEngineConfig` (unit test), the toolset in the built-in agent files,
+   and the agent-file check (`dad-bridge check-agent`) still passes for both.
+3. **Approval card:** memory tool calls show the memory text and category in the approval card
+   (and in the timeline), so the user sees what is stored before approving.
+4. **Memory list** on the Agents screen: "Memory (N entries)" with the entries, newest first,
+   and Delete per entry. DAD reads and deletes through the helper (a new `dad-bridge memory`
+   sub-command: `list` and `delete <id>` on the SQLite file, the values on stdin, never on a
+   command line), not through the model. Update architecture section 3.4.
+5. README: what the built-in agents remember, where it is stored, how to delete it, and how a
+   user's own agent can use the same file (`path: ${env.DAD_MEMORY_DB}`) or its own.
+
+Done when:
+
+- [ ] Unit tests: the environment of a runtime start contains `DAD_MEMORY_DB` under `DAD_HOME`
+      (also with spaces in the path); the built-in agent files declare the toolset with that path.
+- [ ] Go tests for `dad-bridge memory`: list, delete, a missing file (empty list), a locked file
+      (waits, then reports an error), an id that does not exist.
+- [ ] Integration test against the mock: a memory stored in a chat of folder A is found by
+      `search_memories` in a new chat of folder B, after a restart of both runtimes.
+- [ ] GUI check (Linux): approve an `add_memory` call (the card shows the text); the entry appears
+      on the Agents screen; delete it there; a new chat no longer finds it.
+- [ ] Real check on the development endpoint: "remember that my favourite editor is Helix" in a
+      chat with `assistant`; a new chat with the team in another folder answers "which editor do
+      I like?" from memory.
+
+Check on Windows: the memory file under a `DAD_HOME` with spaces; store in one folder, recall in
+another after restarting the app; delete from the Agents screen; layout not verified on Windows.
+
 Release with `npm run release -- minor` (0.5.0), then the final report in `docs/PROGRESS.md`.
 
 ---
 
 Out of scope for 0.5: a model for each sub-agent of a team (would mean writing models into the
-staged agent files), reasoning effort and thinking switches, model prices and context sizes in
+staged agent files), reasoning effort and thinking switches, project-scoped memory for the
+built-in agents, editing memory entries in the UI, RAG, model prices and context sizes in
 the menu, editing a provider's id, models from providers that have no OpenAI-compatible
 `GET /models` (they are typed by name as today).
 
@@ -238,6 +316,12 @@ Candidates, to be planned after real use:
   is one more line in `config.yaml`. A per-model or per-chat switch needs named model entries and
   is a larger step.
 - **A model for each sub-agent** of a team, through the staged agent files.
+- **Shared plans** (`type: plan`, `pkg/tools/builtin/plan`): named documents with a status and a
+  revision that every agent using the toolset can read and write, stored in
+  `<data dir>/plans` (for DAD: `DAD_HOME/engine/data/plans`, shared by all folders). Made for agents
+  of a team handing work to each other. Listed as "plans" in architecture section 10.
+- **`think`** (`pkg/tools/builtin/think`): a scratchpad the model writes its reasoning steps to
+  within one session; nothing is kept. Cheap to add to an agent file, little to show in the UI.
 - Stop idle runtimes (open problem of 0.4 milestone 5).
 - A full diff viewer and file browser, MCP server management, a skills list, session cost
   history, visual agent editing, macOS.
