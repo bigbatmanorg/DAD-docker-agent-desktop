@@ -265,11 +265,11 @@ describe('agent picker', () => {
     fireEvent.click(screen.getByLabelText('New chat in f'));
     expect(acts.ensureStarted).toHaveBeenCalledWith(F);
     const group = screen.getByRole('group', { name: 'Choose the agent for the new chat in f' });
-    const names = [...group.querySelectorAll('button')].map((b) => b.textContent ?? '');
+    const names = [...group.querySelectorAll('button')].map((b) => b.textContent ?? '').filter((t) => !t.startsWith('Model:'));
     expect(names[0]).toMatch(/^assistant/);
     expect(names[0]).toMatch(/default/);
     fireEvent.click(screen.getByText('mine'));
-    expect(s.createSession).toHaveBeenCalledWith(F, 'mine');
+    expect(s.createSession).toHaveBeenCalledWith(F, 'mine', null);
     expect(screen.queryByText('Choose the agent for the new chat')).toBeNull();
   });
   test('"+" says the runtime is starting while the folder has no agents', () => {
@@ -318,15 +318,16 @@ describe('chat header menus (milestone 2)', () => {
   });
   test('the model menu offers Default and a typed model with the provider prefix', async () => {
     const { ModelMenu } = await import('../src/ui/chat/ChatMenus.tsx');
-    useSettings.setState({ settings: { ...DEFAULT_SETTINGS, provider: { kind: 'custom', baseUrl: 'http://h/v1', model: 'brain', hasKey: false } } });
+    useSettings.setState({ settings: { ...DEFAULT_SETTINGS, provider: { kind: 'catalog', name: 'anthropic', model: 'claude-x', keyVar: 'ANTHROPIC_API_KEY' } } });
     setApi({ getSessionModels: async () => { throw new Error('404'); } });
     render(<ModelMenu entry={entry()} />);
-    expect(screen.getByLabelText('Model').textContent).toContain('Default (brain)');
+    expect(screen.getByLabelText('Model').textContent).toContain('Default (claude-x)');
     fireEvent.click(screen.getByLabelText('Model'));
+    // Catalog providers: docker-agent's list only exists after the first run.
     await screen.findByText(/lists models after the first message/);
-    fireEvent.change(screen.getByLabelText('Search or type a model'), { target: { value: 'evilbrain' } });
-    fireEvent.click(screen.getByText('Use endpoint/evilbrain'));
-    expect(s.setModel).toHaveBeenCalledWith('s1', 'endpoint/evilbrain', null);
+    fireEvent.change(screen.getByLabelText('Search or type a model'), { target: { value: 'claude-y' } });
+    fireEvent.click(screen.getByText('Use anthropic/claude-y'));
+    expect(s.setModel).toHaveBeenCalledWith('s1', 'anthropic/claude-y', null);
   });
   test('back to Default after an override sends the default once', async () => {
     const { ModelMenu } = await import('../src/ui/chat/ChatMenus.tsx');

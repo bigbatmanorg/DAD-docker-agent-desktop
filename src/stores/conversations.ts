@@ -82,7 +82,8 @@ interface ConversationsStore {
   /** Reads chats.json, and the sessions when the folder's runtime runs. */
   refreshSessions(folder: string): Promise<void>;
   select(sel: Selection | null): void;
-  createSession(folder: string, agent: string): Promise<string | null>;
+  /** A new chat with its agent and, optionally, its model (null = Default). */
+  createSession(folder: string, agent: string, model?: string | null): Promise<string | null>;
   setAgent(id: string, agent: string): Promise<void>;
   loadHistory(id: string): Promise<void>;
   /** run starts a turn; steer and queue go to the running turn (POST /steer, POST /followup). */
@@ -291,12 +292,12 @@ export const useConversations = create<ConversationsStore>((set, get) => {
         if (useRuntime.getState().projects[sel.folder]?.api) void get().loadHistory(sel.sessionId);
       } else if (sel) patch(sel.sessionId, { lastViewed: Date.now() });
     },
-    async createSession(folder, agent) {
+    async createSession(folder, agent, model = null) {
       set({ createError: null });
       try {
         const s = await apiOf(folder).createSession({ working_dir: folder });
-        await writeChat(folder, s.id!, { agent, model: null, title: null, updated: new Date().toISOString() });
-        await log(`chat: created session=${s.id} agent=${agent}`);
+        await writeChat(folder, s.id!, { agent, model, title: null, updated: new Date().toISOString() });
+        await log(`chat: created session=${s.id} agent=${agent}${model ? ` model=${model}` : ''}`);
         await get().refreshSessions(folder);
         get().select({ folder, sessionId: s.id! });
         return s.id!;

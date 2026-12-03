@@ -2,13 +2,14 @@
 // across all folders, and per folder a header (name, runtime state, collapse, new chat, menu) with
 // its chats under it. A folder's chats come from its runtime when it runs and from chats.json
 // otherwise, so a collapsed or stopped folder still lists them.
-import { AlertTriangle, Bot, Check, ChevronDown, ChevronRight, Ellipsis, FolderOpen, FolderPlus, Loader2, MessageSquare, Pencil, Plus, RefreshCw, Search, ShieldAlert, SquareArrowOutUpRight, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Bot, Check, ChevronDown, ChevronRight, Cpu, Ellipsis, FolderOpen, FolderPlus, Loader2, MessageSquare, Pencil, Plus, RefreshCw, Search, ShieldAlert, SquareArrowOutUpRight, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { matchesQuery, MESSAGE_SEARCH_CAP, sessionText } from '../../client/search.ts';
 import type { DockerAgentApi } from '../../client/api.ts';
 import { basename } from '../../platform/paths.ts';
 import { cachedChatList } from '../../runtime/chats.ts';
 import { effectiveDefault } from '../../runtime/agent-files.ts';
+import { defaultModelName, modelLabel } from '../../runtime/models.ts';
 import type { RuntimeState } from '../../runtime/project-runtime.ts';
 import { useAgents, useFolderDefault } from '../../stores/agents.ts';
 import { useConversations, useFolderChats, type FolderChats } from '../../stores/conversations.ts';
@@ -20,6 +21,7 @@ import { confirmAction } from '../kit/confirm.tsx';
 import { Input } from '../kit/input.tsx';
 import { cn, formatDate } from '../utils.ts';
 import { AgentRow, orderedAgents } from './AgentPicker.tsx';
+import { ModelList } from './ChatMenus.tsx';
 
 /** One chat in the tree: from the runtime's session list or from chats.json. */
 export interface ChatItem { id: string; title: string; date: string | null; agent: string | null }
@@ -147,13 +149,19 @@ export function ChatRow({ folder, item, running }: { folder: string; item: ChatI
   );
 }
 
-/** "+" on a folder header: the folder's agents, default first; starts the runtime when needed. */
+/**
+ * "+" on a folder header: the folder's agents, default first, and the model the new chat starts
+ * on (roadmap 0.5 milestone 1); starts the runtime when needed.
+ */
 function NewChatMenu({ folder }: { folder: string }) {
   const agents = useFolderAgents(folder);
   const folderDefault = useFolderDefault(folder);
   const globalDefault = useSettings((s) => s.settings.defaultAgent);
+  const provider = useSettings((s) => s.settings.provider);
   const create = useConversations((s) => s.createSession);
   const [open, setOpen, ref] = usePopover();
+  const [model, setModel] = useState<string | null>(null);
+  const [choosingModel, setChoosingModel] = useState(false);
   const defaultAgent = effectiveDefault(folderDefault, globalDefault, agents.map((a) => a.name));
   const name = folderName(folder);
   return (
@@ -167,6 +175,7 @@ function NewChatMenu({ folder }: { folder: string }) {
         aria-expanded={open}
         onClick={() => {
           setOpen(!open);
+          setChoosingModel(false);
           if (!open) void workspaceActions().ensureStarted(folder);
         }}
       >
@@ -174,6 +183,16 @@ function NewChatMenu({ folder }: { folder: string }) {
       </Button>
       {open ? (
         <div role="group" aria-label={`Choose the agent for the new chat in ${name}`} className="absolute inset-x-0 top-full z-40 mt-1 flex flex-col gap-0.5 rounded-md border bg-popover p-1 shadow-md">
+          <button className="flex items-center gap-1 rounded-sm px-2 py-1 text-left text-[11px] hover:bg-accent" aria-label="Model for the new chat" aria-expanded={choosingModel} onClick={() => setChoosingModel(!choosingModel)}>
+            <Cpu className="size-3.5 text-muted-foreground" />
+            <span className="truncate">Model: {model ? modelLabel(model) : `Default (${defaultModelName(provider)})`}</span>
+            <ChevronDown className="size-3 text-muted-foreground" />
+          </button>
+          {choosingModel ? (
+            <div role="group" aria-label="Choose the model" className="flex flex-col gap-0.5 border-b pb-1">
+              <ModelList chosen={model} onPick={(m) => { setModel(m); setChoosingModel(false); }} />
+            </div>
+          ) : null}
           <div className="px-2 py-1 text-[11px] font-medium text-muted-foreground">Choose the agent for the new chat</div>
           {agents.length === 0 ? <div className="px-2 py-1.5 text-[12px] text-muted-foreground">Starting the runtime of this folder…</div> : null}
           {orderedAgents(agents, defaultAgent).map((a) => (
@@ -184,7 +203,7 @@ function NewChatMenu({ folder }: { folder: string }) {
                 setOpen(false);
                 useAgents.getState().setView('chats');
                 useRuntime.getState().setFolder(folder);
-                void create(folder, a.name);
+                void create(folder, a.name, model);
               }}
             >
               <AgentRow a={a} isDefault={a.name === defaultAgent} />
