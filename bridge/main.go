@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 	"unicode/utf16"
 )
 
@@ -34,7 +35,7 @@ func main() {
 	case "serve":
 		os.Exit(runServe(os.Stdin, out))
 	case "fetch":
-		os.Exit(runFetch(os.Args[2:], out))
+		os.Exit(runFetch(os.Args[2:], os.Stdin, out))
 	case "write-private":
 		os.Exit(runWritePrivate(os.Args[2:], os.Stdin, out))
 	case "version":
@@ -109,11 +110,26 @@ func runWritePrivate(args []string, stdin io.Reader, out *emitter) int {
 	return 0
 }
 
+// renameFile is os.Rename; tests replace it.
+var renameFile = os.Rename
+
+// removeStalePrivate deletes temporary key files that a killed earlier run left behind. Files
+// younger than a minute may belong to a writer that is still running.
+func removeStalePrivate(dir string) {
+	matches, _ := filepath.Glob(filepath.Join(dir, ".dad-private-*"))
+	for _, m := range matches {
+		if st, err := os.Stat(m); err == nil && time.Since(st.ModTime()) > time.Minute {
+			_ = os.Remove(m)
+		}
+	}
+}
+
 func writePrivate(path string, data []byte) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
+	removeStalePrivate(dir)
 	f, err := os.CreateTemp(dir, ".dad-private-*")
 	if err != nil {
 		return err
@@ -140,7 +156,16 @@ func writePrivate(path string, data []byte) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	// Windows refuses the rename while another process (docker-agent, an editor) has the
+	// target open; that is usually brief.
+	for attempt := 1; ; attempt++ {
+		err = renameFile(tmp, path)
+		if err == nil || attempt == 5 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if err != nil {
 		return err
 	}
 	ok = true

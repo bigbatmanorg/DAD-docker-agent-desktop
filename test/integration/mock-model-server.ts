@@ -51,6 +51,20 @@ export const DEFAULT_SCENARIOS: Record<string, MockScenario> = {
       { kind: 'text', chunks: ['Shell ', 'done.'] },
     ],
   },
+  // Long-running shell command (stop test): a foreground sleep, plus on Linux a background job
+  // in its own session (outside the process group docker-agent stops).
+  sleeper: {
+    steps: [
+      {
+        kind: 'tools',
+        calls: [{
+          name: 'shell',
+          args: { cmd: process.platform === 'win32' ? 'Start-Sleep -Seconds 3011' : 'setsid sleep 3021 & sleep 3011' },
+        }],
+      },
+      { kind: 'text', chunks: ['Slept.'] },
+    ],
+  },
   // Delegation to a sub-agent named "helper".
   delegate: {
     steps: [

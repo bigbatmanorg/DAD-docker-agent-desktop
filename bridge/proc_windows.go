@@ -70,3 +70,9 @@ func processAlive(pid int) bool {
 }
 
 func stopSignals() []os.Signal { return []os.Signal{os.Interrupt, syscall.SIGTERM} }
+
+// ignoreBrokenPipe: Windows has no SIGPIPE; a write to a closed pipe returns an error.
+func ignoreBrokenPipe() {}
+
+// reapOrphans: nothing to do on Windows (no zombies; the Job Object holds the tree).
+func reapOrphans(keep int) {}

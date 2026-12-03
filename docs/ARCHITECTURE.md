@@ -64,14 +64,19 @@ Config line:
 What it does, in order:
 
 1. Generates two random 32-byte hex tokens: `runtimeToken` and `bridgeToken`.
-2. Starts docker-agent:
+2. Starts watching every reason to stop (stdin end, `hostPid`, signals; see step 6), so closing
+   the window during the start-up also ends it. Then starts docker-agent:
    `<runtime> serve api <agentsDir> --listen 127.0.0.1:0 --auth-token <runtimeToken> --working-dir <workingDir> --session-db <sessionDb> --config-dir <configDir> --data-dir <dataDir> --cache-dir <cacheDir>`
    plus `--env-from-file <envFile>` when `envFile` is not empty.
    - Environment: the helper's own environment, plus `env` from the config, plus
      `TELEMETRY_ENABLED=false` and `DOCKER_AGENT_HIDE_TELEMETRY_BANNER=1`, minus
-     `DOCKER_AGENT_AUTO_UPDATE`.
-   - docker-agent's stdout and stderr are appended to `logFile` (truncate it first if it is larger
-     than 5 MB).
+     `DOCKER_AGENT_AUTO_UPDATE` (from either source; case-insensitive on Windows).
+   - docker-agent's stderr is the log file itself; its stdout is an `os.Pipe` whose write end the
+     helper closes after the start, read line by line into the log file. The helper waits for
+     the process at once, so its exit is seen even while a grandchild (a shell command) still
+     holds an inherited handle.
+   - `logFile` is created with mode 0600 and its folder set to 0700. When it is larger than
+     5 MB (checked at start and every 10 s) only its last 1 MB is kept.
 3. Waits (30 s limit) for the stdout line `Listening on <host:port>` and then for `GET /health`
    to return 200.
 4. Opens its own listener on `127.0.0.1:0` and prints
@@ -79,9 +84,12 @@ What it does, in order:
 5. Proxies until told to stop (rules below).
 6. Stops when: stdin reaches end of file, or `hostPid` no longer exists (check every 2 s), or it
    receives SIGINT, SIGTERM or SIGHUP (all three handled the same way; Neutralino's `exit` request
-   sends SIGINT to the process group on Linux), or docker-agent exits. On stop it kills the whole docker-agent
-   process tree (Windows: Job Object with kill-on-close; Linux: own process group, SIGTERM, then
-   SIGKILL after 5 s) and exits. Before exiting because docker-agent died it prints
+   sends SIGINT to the process group on Linux), or docker-agent exits. SIGPIPE never ends the
+   helper before its cleanup. On stop it kills the whole docker-agent process tree and exits.
+   Windows: Job Object with kill-on-close. Linux: the helper is a child subreaper (so orphaned
+   background jobs are re-parented to it); it collects every descendant by walking `/proc`
+   (parent pid chain), sends SIGTERM to all of them and docker-agent's group, waits up to 5 s,
+   then sends SIGKILL to every collected pid still there. Exited orphans are reaped every 10 s. Before exiting because docker-agent died it prints
    `{"event":"runtime-exit","code":<n>}`. On any startup failure it prints
    `{"event":"error","message":"..."}` and exits with code 1.
 
@@ -95,6 +103,7 @@ Proxy rules:
 | `OPTIONS` request with `Origin` equal to `allowedOrigin` | 204 with `Access-Control-Allow-Origin: <allowedOrigin>`, `Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS`, `Access-Control-Allow-Headers: authorization, content-type, accept, idempotency-key`, `Access-Control-Max-Age: 600`. No token needed. |
 | `Origin` present and different from `allowedOrigin` | 403 |
 | Missing or wrong `Authorization: Bearer <bridgeToken>` | 401 |
+| Client gone before docker-agent answered | 499 |
 | Anything else | Forward to docker-agent. Remove `Origin`, `Referer`, `Cookie` and every `Sec-Fetch-*` header. Replace `Authorization` with `Bearer <runtimeToken>`. Add `Access-Control-Allow-Origin: <allowedOrigin>` and `Vary: Origin` to the response. Flush every write immediately (`FlushInterval: -1`). When the client disconnects, cancel the upstream request. |
 
 Cancelling a turn is done by aborting the `fetch`; docker-agent has no cancel route.
@@ -103,16 +112,27 @@ Cancelling a turn is done by aborting the `fetch`; docker-agent has no cancel ro
 
 `dad-bridge fetch --url <https url> --sha256 <hex> --out <abs path> [--mode 755]`
 
-Downloads to `<out>.part` (https only, follows https redirects), prints
-`{"event":"progress","received":<bytes>,"total":<bytes or 0>}` at most 5 times per second, checks
-the SHA-256, sets the mode (ignored on Windows), renames to `<out>`, prints `{"event":"done"}`.
-On failure removes the `.part` file, prints `{"event":"error","message":"..."}`, exits 1.
+If `<out>` already exists with the expected SHA-256, prints `{"event":"done"}` without
+downloading. Otherwise downloads (https only, follows https redirects) into a unique temporary file
+`<out>.part-<random>` in the same folder, prints
+`{"event":"progress","received":<bytes>,"total":<bytes or 0>}` at most 5 times per second, syncs
+the file, hashes it again from disk, sets the mode (ignored on Windows), renames it to `<out>`, and
+prints `{"event":"done"}`. If the rename fails but `<out>` now has the right hash (another process
+won the race, or Windows refuses to replace a running file), that is success. So several windows
+can fetch one target at the same time.
+
+The download is cancelled when no response headers or no bytes arrive for 30 s ("the download
+stalled"), on SIGINT/SIGTERM/SIGHUP, and when stdin ends (the app went away). On every failure
+the temporary file is removed and `{"event":"error","message":"..."}` is printed, exit code 1.
 Used for the 140–162 MB docker-agent binary, which is too large to hash inside the webview.
 
 ### 3.3 `dad-bridge write-private`
 
 `dad-bridge write-private --out <abs path>` writes stdin to the file with mode 0600 (atomic:
-temp file + rename). Used for the API-key file so no secret passes through a shell command line.
+temp file `.dad-private-*` + rename; the rename is retried 5 times 100 ms apart, because Windows
+refuses it while another process has the target open). Temporary files older than one minute
+that a killed run left behind are deleted first. Used for the API-key file so no secret passes
+through a shell command line.
 
 ### 3.4 `dad-bridge version`
 

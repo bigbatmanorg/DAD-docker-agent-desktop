@@ -208,3 +208,23 @@ func TestUpstreamDownGives502WithCORS(t *testing.T) {
 		t.Fatalf("status %d acao %q", resp.StatusCode, resp.Header.Get("Access-Control-Allow-Origin"))
 	}
 }
+
+// H9: a request whose client went away before the upstream answered gets status 499, not an
+// implicit 200 with an empty body.
+func TestCancelledRequestGets499(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer up.Close()
+	target, _ := url.Parse(up.URL)
+	h := newProxy(target, runtimeTok, bridgeTok, testOrigin)
+	ctx, cancel := context.WithCancel(context.Background())
+	req := httptest.NewRequest(http.MethodPost, "/run", nil).WithContext(ctx)
+	req.Header.Set("Authorization", bridgeBearer)
+	rec := httptest.NewRecorder()
+	go func() { time.Sleep(100 * time.Millisecond); cancel() }()
+	h.ServeHTTP(rec, req)
+	if rec.Code != 499 {
+		t.Fatalf("status %d", rec.Code)
+	}
+}

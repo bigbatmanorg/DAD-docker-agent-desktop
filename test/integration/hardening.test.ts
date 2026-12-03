@@ -1,9 +1,10 @@
 // Hardening checks against docker-agent and the mock model (roadmap milestone 7).
+import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TurnController } from '../../src/client/turn.ts';
-import { haveRuntime, startHarness, type Harness } from './harness.ts';
+import { haveRuntime, startHarness, waitFor, type Harness } from './harness.ts';
 import { startMockModelServer, type MockModelServer } from './mock-model-server.ts';
 
 describe.skipIf(!haveRuntime)('two windows on one folder', () => {
@@ -70,4 +71,38 @@ describe.skipIf(!haveRuntime)('long streams', () => {
       expect(t.state.maxLog).toBe(2000);
     }, 60_000);
   }
+});
+
+/** Processes started by the [[sleeper]] scenario (the patterns do not match the query itself). */
+function sleepers(): number {
+  if (process.platform === 'win32') {
+    const ps = "@(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like ('*Start-Sleep -Seconds 30' + '11*') }).Count";
+    return Number(execFileSync('powershell.exe', ['-NoProfile', '-Command', ps], { encoding: 'utf8' }).trim() || '0');
+  }
+  try {
+    return execFileSync('pgrep', ['-f', 'sleep 30[12]1'], { encoding: 'utf8' }).trim().split('\n').filter(Boolean).length;
+  } catch {
+    return 0; // pgrep exits 1 when nothing matches
+  }
+}
+
+describe.skipIf(!haveRuntime)('stopping the helper ends shell commands', () => {
+  it('[[sleeper]]: no sleep process is left within 10 s after the window closes', async () => {
+    const h = await startHarness({ name: 'sleeper' });
+    try {
+      expect(sleepers()).toBe(0);
+      const s = await h.api.createSession({ working_dir: h.project });
+      await h.api.toggleToolsApproved(s.id!);
+      const t = new TurnController(h.api, s.id!);
+      await t.start({ agentId: 'mock', messages: [{ role: 'user', content: '[[sleeper]] go' }] });
+      const want = process.platform === 'win32' ? 1 : 2;
+      await waitFor(() => sleepers() >= want, 20_000, 'sleep processes');
+      t.cancel();
+    } finally {
+      await h.close();
+    }
+    const until = Date.now() + 10_000;
+    while (sleepers() > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 200));
+    expect(sleepers()).toBe(0);
+  }, 60_000);
 });

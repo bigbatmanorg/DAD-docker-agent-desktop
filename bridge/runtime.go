@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -38,8 +39,9 @@ type serveConfig struct {
 }
 
 const (
-	startupLimit   = 30 * time.Second
 	maxRuntimeLog  = 5 * 1024 * 1024
+	keepRuntimeLog = 1024 * 1024
+	logCheckEvery  = 10 * time.Second
 	hostCheckEvery = 2 * time.Second
 )
 
@@ -91,19 +93,22 @@ func runtimeArgs(c *serveConfig, token string) []string {
 
 // runtimeEnv: own environment + config env + telemetry off, minus DOCKER_AGENT_AUTO_UPDATE.
 func runtimeEnv(base []string, extra map[string]string) []string {
-	set := map[string]string{}
-	for k, v := range extra {
-		set[k] = v
-	}
-	set["TELEMETRY_ENABLED"] = "false"
-	set["DOCKER_AGENT_HIDE_TELEMETRY_BANNER"] = "1"
 	norm := func(k string) string {
 		if isWindows() {
 			return strings.ToUpper(k)
 		}
 		return k
 	}
-	drop := map[string]bool{norm("DOCKER_AGENT_AUTO_UPDATE"): true}
+	autoUpdate := norm("DOCKER_AGENT_AUTO_UPDATE")
+	set := map[string]string{}
+	for k, v := range extra {
+		if norm(k) != autoUpdate {
+			set[k] = v
+		}
+	}
+	set["TELEMETRY_ENABLED"] = "false"
+	set["DOCKER_AGENT_HIDE_TELEMETRY_BANNER"] = "1"
+	drop := map[string]bool{autoUpdate: true}
 	for k := range set {
 		drop[norm(k)] = true
 	}
@@ -133,14 +138,53 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	return l.w.Write(p)
 }
 
+// openRuntimeLog opens runtime.log for appending. It holds prompts and paths, so the file is 0600
+// and its folder 0700 (modes are not used on Windows).
 func openRuntimeLog(path string) (*os.File, error) {
-	if st, err := os.Stat(path); err == nil && st.Size() > maxRuntimeLog {
-		_ = os.Truncate(path, 0)
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	return os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if !isWindows() {
+		_ = os.Chmod(dir, 0o700)
+	}
+	rotateRuntimeLog(path, maxRuntimeLog, keepRuntimeLog)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if !isWindows() {
+		_ = f.Chmod(0o600)
+	}
+	return f, nil
+}
+
+// rotateRuntimeLog keeps only the last keep bytes (from a line start) once the file is larger than
+// limit. Writers append (docker-agent writes its stderr straight into the file), so they continue
+// at the new end. Lines written during the rotation itself may be lost; that is accepted.
+func rotateRuntimeLog(path string, limit, keep int64) {
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || st.Size() <= limit {
+		return
+	}
+	tail := make([]byte, keep)
+	n, err := f.ReadAt(tail, st.Size()-keep)
+	if err != nil && err != io.EOF {
+		return
+	}
+	tail = tail[:n]
+	if i := bytes.IndexByte(tail, '\n'); i >= 0 && i < len(tail)-1 {
+		tail = tail[i+1:]
+	}
+	if f.Truncate(0) != nil {
+		return
+	}
+	_, _ = f.WriteAt(tail, 0)
 }
 
 // runtimeProc is a started docker-agent.
@@ -151,22 +195,43 @@ type runtimeProc struct {
 	code   int
 }
 
-func startRuntime(c *serveConfig, token string, logw io.Writer) (*runtimeProc, error) {
+// startRuntime starts docker-agent with real files as stdout and stderr: stderr goes straight into
+// the log file, stdout through a pipe that only the child holds open. Wait runs at once, so the
+// exit is noticed even while a grandchild (a shell command) still holds an inherited handle.
+func startRuntime(c *serveConfig, token string, logFile *os.File, logw io.Writer) (*runtimeProc, error) {
 	cmd := exec.Command(c.Runtime, runtimeArgs(c, token)...)
 	cmd.Env = runtimeEnv(os.Environ(), c.Env)
 	cmd.Dir = c.WorkingDir
-	cmd.Stderr = logw
+	cmd.Stderr = logFile
 	cmd.Stdin = nil
-	stdout, err := cmd.StdoutPipe()
+	pr, pw, err := os.Pipe()
 	if err != nil {
 		return nil, err
 	}
+	cmd.Stdout = pw
 	p := &runtimeProc{cmd: cmd, addr: make(chan string, 1), exited: make(chan struct{})}
 	started := make(chan error, 1)
 	// startChild runs fn on a goroutine locked to its OS thread for the life of the child
 	// (Linux: Pdeathsig belongs to the thread that started the child).
 	go startChild(cmd, started, func() {
-		sc := bufio.NewScanner(stdout)
+		err := cmd.Wait()
+		p.code = 0
+		if cmd.ProcessState != nil {
+			p.code = cmd.ProcessState.ExitCode()
+		} else if err != nil {
+			p.code = -1
+		}
+		close(p.exited)
+	})
+	err = <-started
+	_ = pw.Close() // the child has its own copy
+	if err != nil {
+		_ = pr.Close()
+		return nil, err
+	}
+	go func() {
+		defer pr.Close()
+		sc := bufio.NewScanner(pr)
 		sc.Buffer(make([]byte, 64*1024), 1024*1024)
 		sent := false
 		for sc.Scan() {
@@ -179,19 +244,8 @@ func startRuntime(c *serveConfig, token string, logw io.Writer) (*runtimeProc, e
 				}
 			}
 		}
-		_, _ = io.Copy(logw, stdout)
-		err := cmd.Wait()
-		p.code = 0
-		if cmd.ProcessState != nil {
-			p.code = cmd.ProcessState.ExitCode()
-		} else if err != nil {
-			p.code = -1
-		}
-		close(p.exited)
-	})
-	if err := <-started; err != nil {
-		return nil, err
-	}
+		_, _ = io.Copy(logw, pr)
+	}()
 	return p, nil
 }
 
@@ -227,6 +281,9 @@ func (p *runtimeProc) waitReady(deadline time.Time) (string, error) {
 	}
 }
 
+// startupLimit is a variable so tests can shorten it.
+var startupLimit = 30 * time.Second
+
 // runServe implements `dad-bridge serve`.
 func runServe(stdin io.Reader, out *emitter) int {
 	br := bufio.NewReader(stdin)
@@ -260,11 +317,30 @@ func runServe(stdin io.Reader, out *emitter) int {
 	defer logFile.Close()
 	logw := &lockedWriter{w: logFile}
 
-	// Stop signals are watched from the start so a SIGINT during startup also cleans up.
+	// Every reason to stop is watched before docker-agent starts, so closing the window during
+	// the start-up also ends it.
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, stopSignals()...)
+	ignoreBrokenPipe()
+	stdinEOF := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(io.Discard, br) // stdin is the lifeline: EOF means stop
+		close(stdinEOF)
+	}()
+	hostGone := make(chan struct{})
+	if cfg.HostPid > 0 {
+		go func() {
+			for {
+				if !processAlive(cfg.HostPid) {
+					close(hostGone)
+					return
+				}
+				time.Sleep(hostCheckEvery)
+			}
+		}()
+	}
 
-	rt, err := startRuntime(&cfg, runtimeToken, logw)
+	rt, err := startRuntime(&cfg, runtimeToken, logFile, logw)
 	if err != nil {
 		return out.fail("serve: starting docker-agent: %v", err)
 	}
@@ -288,6 +364,12 @@ func runServe(stdin io.Reader, out *emitter) int {
 	case s := <-sigs:
 		stopTree(rt)
 		return out.fail("serve: stopped by %v during startup", s)
+	case <-stdinEOF:
+		stopTree(rt)
+		return out.fail("serve: stdin closed during startup")
+	case <-hostGone:
+		stopTree(rt)
+		return out.fail("serve: the app exited during startup")
 	}
 
 	target, err := url.Parse("http://" + addr)
@@ -314,32 +396,26 @@ func runServe(stdin io.Reader, out *emitter) int {
 		"runtimePid": rt.pid(),
 	})
 
-	stdinEOF := make(chan struct{})
-	go func() {
-		_, _ = io.Copy(io.Discard, br) // stdin is the lifeline: EOF means stop
-		close(stdinEOF)
-	}()
-	hostGone := make(chan struct{})
-	if cfg.HostPid > 0 {
-		go func() {
-			for {
-				time.Sleep(hostCheckEvery)
-				if !processAlive(cfg.HostPid) {
-					close(hostGone)
-					return
-				}
-			}
-		}()
-	}
-
+	housekeeping := time.NewTicker(logCheckEvery)
+	defer housekeeping.Stop()
 	code := 0
-	select {
-	case <-stdinEOF:
-	case <-hostGone:
-	case <-sigs:
-	case <-rt.exited:
-		out.emit(map[string]any{"event": "runtime-exit", "code": rt.code})
-		code = 1
+loop:
+	for {
+		select {
+		case <-stdinEOF:
+			break loop
+		case <-hostGone:
+			break loop
+		case <-sigs:
+			break loop
+		case <-rt.exited:
+			out.emit(map[string]any{"event": "runtime-exit", "code": rt.code})
+			code = 1
+			break loop
+		case <-housekeeping.C:
+			rotateRuntimeLog(cfg.LogFile, maxRuntimeLog, keepRuntimeLog)
+			reapOrphans(rt.pid())
+		}
 	}
 	_ = srv.Close()
 	stopTree(rt)

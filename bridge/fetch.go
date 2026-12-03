@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -18,7 +19,17 @@ import (
 )
 
 // runFetch implements `dad-bridge fetch --url <https url> --sha256 <hex> --out <abs path> [--mode 755]`.
-func runFetch(args []string, out *emitter) int {
+// stallLimit: a download that receives no bytes (or no response headers) for this long is cancelled.
+var stallLimit = 30 * time.Second
+
+// fetchClient may carry a test transport; nil means the default.
+var fetchClient *http.Client
+
+var errStalled = errors.New("the download stalled: no data for 30 s")
+
+// runFetch implements `dad-bridge fetch --url <https url> --sha256 <hex> --out <abs path> [--mode 755]`.
+// It stops when stdin ends (the app went away) or on a stop signal.
+func runFetch(args []string, stdin io.Reader, out *emitter) int {
 	fs := flag.NewFlagSet("fetch", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	u := fs.String("url", "", "https URL")
@@ -36,10 +47,25 @@ func runFetch(args []string, out *emitter) int {
 		}
 		perm = os.FileMode(m)
 	}
-	err := fetchFile(context.Background(), httpsClient(nil), *u, *sum, *dest, perm, func(received, total int64) {
+	ctx, cancel := signal.NotifyContext(context.Background(), stopSignals()...)
+	defer cancel()
+	ctx, cancelCause := context.WithCancelCause(ctx)
+	defer cancelCause(nil)
+	go func() {
+		_, _ = io.Copy(io.Discard, stdin)
+		cancelCause(errors.New("cancelled: stdin closed"))
+	}()
+	err := fetchFile(ctx, httpsClient(fetchClient), *u, *sum, *dest, perm, func(received, total int64) {
 		out.emit(map[string]any{"event": "progress", "received": received, "total": total})
 	})
 	if err != nil {
+		if ctx.Err() != nil && !errors.Is(err, errStalled) {
+			if c := context.Cause(ctx); c != nil && c != context.Canceled {
+				err = c
+			} else {
+				err = errors.New("cancelled")
+			}
+		}
 		return out.fail("fetch: %v", err)
 	}
 	out.emit(map[string]any{"event": "done"})
@@ -64,8 +90,10 @@ func httpsClient(base *http.Client) *http.Client {
 	return c
 }
 
-// fetchFile downloads rawURL to dest+".part", checks the SHA-256, sets the mode and renames it to
-// dest. progress is called at most 5 times per second. On failure no file is left behind.
+// fetchFile downloads rawURL into a unique temporary file next to dest, syncs it, hashes the file
+// on disk, sets the mode and renames it to dest. When dest already has the expected hash nothing
+// is downloaded, so several processes fetching one target all succeed. progress is called at most
+// 5 times per second. On failure the temporary file is removed.
 func fetchFile(ctx context.Context, client *http.Client, rawURL, wantSum, dest string, perm os.FileMode,
 	progress func(received, total int64)) (err error) {
 	parsed, err := url.Parse(rawURL)
@@ -79,15 +107,35 @@ func fetchFile(ctx context.Context, client *http.Client, rawURL, wantSum, dest s
 	if !filepath.IsAbs(dest) {
 		return errors.New("--out must be an absolute path")
 	}
+	if hashFile(dest) == wantSum {
+		return nil
+	}
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return err
 	}
-	part := dest + ".part"
+	f, err := os.CreateTemp(filepath.Dir(dest), filepath.Base(dest)+".part-*")
+	if err != nil {
+		return err
+	}
+	part := f.Name()
 	defer func() {
+		_ = f.Close() // a no-op error when already closed
 		if err != nil {
 			_ = os.Remove(part)
 		}
 	}()
+
+	// One watchdog covers both the wait for response headers and the gaps between body reads.
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	watchdog := time.AfterFunc(stallLimit, func() { cancel(errStalled) })
+	defer watchdog.Stop()
+	stalled := func(e error) error {
+		if errors.Is(context.Cause(ctx), errStalled) {
+			return errStalled
+		}
+		return e
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
@@ -95,7 +143,7 @@ func fetchFile(ctx context.Context, client *http.Client, rawURL, wantSum, dest s
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return err
+		return stalled(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -106,22 +154,16 @@ func fetchFile(ctx context.Context, client *http.Client, rawURL, wantSum, dest s
 		total = 0
 	}
 
-	f, err := os.OpenFile(part, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	h := sha256.New()
 	var received int64
 	last := time.Time{}
 	buf := make([]byte, 256*1024)
 	for {
+		watchdog.Reset(stallLimit)
 		n, rerr := resp.Body.Read(buf)
 		if n > 0 {
 			if _, werr := f.Write(buf[:n]); werr != nil {
-				_ = f.Close()
 				return werr
 			}
-			h.Write(buf[:n])
 			received += int64(n)
 			if progress != nil && time.Since(last) >= 200*time.Millisecond {
 				last = time.Now()
@@ -132,9 +174,12 @@ func fetchFile(ctx context.Context, client *http.Client, rawURL, wantSum, dest s
 			break
 		}
 		if rerr != nil {
-			_ = f.Close()
-			return rerr
+			return stalled(rerr)
 		}
+	}
+	watchdog.Stop()
+	if err := f.Sync(); err != nil {
+		return err
 	}
 	if err := f.Close(); err != nil {
 		return err
@@ -142,7 +187,7 @@ func fetchFile(ctx context.Context, client *http.Client, rawURL, wantSum, dest s
 	if total > 0 && received != total {
 		return fmt.Errorf("incomplete download: %d of %d bytes", received, total)
 	}
-	if got := hex.EncodeToString(h.Sum(nil)); got != wantSum {
+	if got := hashFile(part); got != wantSum {
 		return fmt.Errorf("checksum mismatch: expected %s, got %s", wantSum, got)
 	}
 	if perm != 0 && !isWindows() {
@@ -150,5 +195,28 @@ func fetchFile(ctx context.Context, client *http.Client, rawURL, wantSum, dest s
 			return err
 		}
 	}
-	return os.Rename(part, dest)
+	if rerr := os.Rename(part, dest); rerr != nil {
+		// Windows cannot replace a file another process is running. If a concurrent download
+		// already put the right file in place, that is success.
+		if hashFile(dest) == wantSum {
+			_ = os.Remove(part)
+			return nil
+		}
+		return rerr
+	}
+	return nil
+}
+
+// hashFile returns the hex SHA-256 of the file at path, or "" when it cannot be read.
+func hashFile(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }

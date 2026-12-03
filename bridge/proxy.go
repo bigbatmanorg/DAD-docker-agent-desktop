@@ -45,7 +45,10 @@ func newProxy(target *url.URL, runtimeToken, bridgeToken, allowedOrigin string) 
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			if errors.Is(err, context.Canceled) {
-				return // the client went away; nothing to answer
+				// The client went away. Nobody reads this answer, but it must not look like a
+				// successful empty response in logs or to a client that is still there.
+				w.WriteHeader(499)
+				return
 			}
 			w.Header().Set("Access-Control-Allow-Origin", allowedOrigin)
 			w.Header().Add("Vary", "Origin")

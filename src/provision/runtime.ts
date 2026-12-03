@@ -55,5 +55,6 @@ export async function resolveRuntime(
   if (done && code === 0) return { path, tag: lock.tag };
   const message = failure ?? (proc.stderrText().trim() || `helper exited with ${code}`);
   if (/checksum mismatch/i.test(message)) throw new ChecksumError(`Checksum mismatch for docker-agent ${lock.tag}: ${message}`);
+  if (/stalled/i.test(message)) throw new DownloadError(`The download stalled: docker-agent ${lock.tag} received no data for 30 seconds. Check the network connection and retry.`);
   throw new DownloadError(`Could not download docker-agent ${lock.tag}. Check the network connection. (${errText(message)})`);
 }
