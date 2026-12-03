@@ -1,14 +1,14 @@
 #!/bin/sh
 # DAD installer / updater for Linux (x86_64).
 #
-#   curl -fsSL https://github.com/bigbatmanorg/DAD-docker-agent-desktop/releases/latest/download/install.sh | sh
+#   curl -q -fsSL https://github.com/bigbatmanorg/DAD-docker-agent-desktop/releases/latest/download/install.sh | sh
 #
 # Environment:
 #   DAD_VERSION=0.1.0   install that release instead of the latest
 #   DAD_RELAUNCH=1      start DAD after installing (used by the in-app updater)
 #   DAD_RELAUNCH_PATH   folder to reopen when relaunching
 # Uninstall:
-#   curl -fsSL .../install.sh | sh -s -- --uninstall
+#   curl -q -fsSL .../install.sh | sh -s -- --uninstall
 set -eu
 
 REPO="bigbatmanorg/DAD-docker-agent-desktop"
@@ -45,7 +45,7 @@ trap 'rm -rf "$TMP"' EXIT INT TERM
 
 say "downloading from $BASE"
 for f in SHA256SUMS update.json dad-linux_x64 resources.neu dad.png; do
-  curl -fsSL --retry 3 -o "$TMP/$f" "$BASE/$f" || die "failed to download $f"
+  curl -q -fsSL --retry 3 -o "$TMP/$f" "$BASE/$f" || die "failed to download $f"
 done
 (cd "$TMP" && grep -E '  (update\.json|dad-linux_x64|resources\.neu|dad\.png)$' SHA256SUMS | sha256sum -c --quiet -) \
   || die "checksum verification failed"

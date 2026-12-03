@@ -30,10 +30,40 @@ export interface UpdateManifest {
   installers: { linux: string; windows: string };
 }
 
+export type UpdatePlan =
+  | { kind: 'up-to-date'; latest: string }
+  | { kind: 'skipped'; reason: string }
+  | { kind: 'deferred'; to: string } // other windows are open
+  | { kind: 'resources'; to: string }
+  | { kind: 'installer'; to: string };
+
+/**
+ * Decides what to do with a manifest. Pure: no Neutralino calls, so it is unit-tested.
+ * Order: not newer -> up-to-date; already attempted -> skipped; other windows open -> deferred;
+ * same Neutralino version -> resources; else installer.
+ */
+export function planUpdate(i: {
+  current: string;
+  hostVersion: string;
+  manifest: UpdateManifest;
+  attempted: string | null;
+  otherWindows: number;
+}): UpdatePlan {
+  const m = i.manifest;
+  if (compareVersions(m.version, i.current) <= 0) return { kind: 'up-to-date', latest: m.version };
+  if (i.attempted === m.version) {
+    return { kind: 'skipped', reason: `update to ${m.version} was already attempted and did not take effect` };
+  }
+  if (i.otherWindows > 0) return { kind: 'deferred', to: m.version };
+  if (m.neutralinoVersion === i.hostVersion) return { kind: 'resources', to: m.version };
+  return { kind: 'installer', to: m.version };
+}
+
 export type UpdateStatus =
   | { kind: 'disabled' }
   | { kind: 'up-to-date'; latest: string }
   | { kind: 'skipped'; reason: string }
+  | { kind: 'deferred'; to: string }
   | { kind: 'restarting'; to: string }
   | { kind: 'installer-started'; to: string }
   | { kind: 'error'; message: string };
@@ -51,7 +81,8 @@ async function exec(command: string): Promise<string> {
 }
 
 async function download(url: string, dest: string): Promise<void> {
-  await exec(`${curl()} -fsSL --retry 2 --connect-timeout 15 -o ${q(dest)} ${q(url)}`);
+  // -q first: ignore ~/.curlrc. No total time limit: resources.neu may be slow to arrive.
+  await exec(`${curl()} -q -fsSL --retry 2 --connect-timeout 15 -o ${q(dest)} ${q(url)}`);
 }
 
 async function sha256Hex(path: string): Promise<string> {
@@ -70,7 +101,8 @@ async function exists(path: string): Promise<boolean> {
 }
 
 export async function fetchManifest(url = UPDATE_MANIFEST_URL): Promise<UpdateManifest> {
-  const text = await exec(`${curl()} -fsSL --retry 2 --connect-timeout 15 ${q(url)}`);
+  // Bounded so an offline start does not hang: at most about 20 s, usually far less.
+  const text = await exec(`${curl()} -q -fsSL --connect-timeout 5 --max-time 10 --retry 1 ${q(url)}`);
   const m = JSON.parse(text) as UpdateManifest;
   if (m.applicationId !== window.NL_APPID || !m.version || !m.resourcesURL) {
     throw new Error('Invalid update manifest or mismatching applicationId');
@@ -116,6 +148,30 @@ async function applyResourcesUpdate(m: UpdateManifest): Promise<void> {
   await filesystem.remove(bak).catch(() => {});
 }
 
+/**
+ * Number of other DAD processes running the same executable file as this one.
+ * Only the numeric NL_PID goes into the command. Failure -> 0 (behaviour of 0.1.0).
+ */
+export async function countOtherWindows(): Promise<number> {
+  const pid = Number(window.NL_PID);
+  if (!Number.isInteger(pid) || pid <= 0) return 0;
+  const command = isWindows()
+    ? `powershell -NoProfile -Command "$s=(Get-Process -Id ${pid}).Path; @(Get-Process | Where-Object { $_.Path -eq $s }).Count"`
+    : `self=$(readlink /proc/${pid}/exe); n=0; for p in /proc/[0-9]*; do [ "$(readlink $p/exe 2>/dev/null)" = "$self" ] && n=$((n+1)); done; echo $n`;
+  try {
+    const r = await os.execCommand(command);
+    const n = parseInt(r.stdOut.trim(), 10);
+    if (r.exitCode !== 0 || !Number.isFinite(n)) {
+      await log(`window count failed (exit ${r.exitCode}): ${r.stdErr.trim() || r.stdOut.trim()}`);
+      return 0;
+    }
+    return Math.max(0, n - 1);
+  } catch (e) {
+    await log(`window count failed: ${e instanceof Error ? e.message : String(e)}`);
+    return 0;
+  }
+}
+
 async function startInstaller(m: UpdateManifest, reopenPath: string | null): Promise<void> {
   // Values travel as environment variables (inherited by the installer), so
   // nothing user-controlled is spliced into a shell command.
@@ -124,7 +180,7 @@ async function startInstaller(m: UpdateManifest, reopenPath: string | null): Pro
   await os.setEnv('DAD_RELAUNCH_PATH', reopenPath ?? '');
   const command = isWindows()
     ? `cmd /c start "" /min powershell -NoProfile -ExecutionPolicy Bypass -Command "irm '${m.installers.windows}' | iex"`
-    : `setsid nohup sh -c "curl -fsSL '${m.installers.linux}' | sh" >/dev/null 2>&1 &`;
+    : `setsid nohup sh -c "curl -q -fsSL '${m.installers.linux}' | sh" >/dev/null 2>&1 &`;
   await os.execCommand(command, { background: true, cwd: window.NL_CWD });
 }
 
@@ -143,22 +199,37 @@ export async function checkAndUpdate(reopenPath: string | null = null): Promise<
     if (compareVersions(m.version, current) <= 0) {
       return { kind: 'up-to-date', latest: m.version };
     }
-    if ((await readAttempted()) === m.version) {
-      const reason = `update to ${m.version} was already attempted and did not take effect`;
-      await log(`skipping update: ${reason}`);
-      return { kind: 'skipped', reason };
-    }
-    await writeAttempted(m.version);
-
-    if (m.neutralinoVersion === window.NL_VERSION) {
-      await log(`updating resources ${current} -> ${m.version}`);
-      await applyResourcesUpdate(m);
-      await log(`resources updated to ${m.version}, restarting`);
-      await app.restartProcess();
-      return { kind: 'restarting', to: m.version };
+    const plan = planUpdate({
+      current,
+      hostVersion: window.NL_VERSION,
+      manifest: m,
+      attempted: await readAttempted(),
+      otherWindows: await countOtherWindows(),
+    });
+    await log(`update plan: ${plan.kind} ${'to' in plan ? plan.to : ''}`.trimEnd());
+    switch (plan.kind) {
+      case 'up-to-date':
+        return plan;
+      case 'skipped':
+        await log(`skipping update: ${plan.reason}`);
+        return plan;
+      case 'deferred':
+        return plan;
+      case 'resources':
+        await log(`updating resources ${current} -> ${m.version}`);
+        await applyResourcesUpdate(m);
+        // Recorded only after the new resources.neu is in place: a failed download must not
+        // block this version forever.
+        await writeAttempted(m.version);
+        await log(`resources updated to ${m.version}, restarting`);
+        await app.restartProcess();
+        return { kind: 'restarting', to: m.version };
+      case 'installer':
+        break;
     }
 
     await log(`runtime ${window.NL_VERSION} -> ${m.neutralinoVersion}: running installer for ${m.version}`);
+    await writeAttempted(m.version);
     await startInstaller(m, reopenPath);
     setTimeout(() => app.exit(), 500);
     return { kind: 'installer-started', to: m.version };

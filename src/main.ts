@@ -21,6 +21,7 @@ function describe(s: UpdateStatus): string {
     case 'disabled': return 'Auto-update disabled (DAD_NO_UPDATE=1)';
     case 'up-to-date': return `Up to date (latest release ${s.latest})`;
     case 'skipped': return `Update skipped: ${s.reason}`;
+    case 'deferred': return `Update ${s.to} is ready. Close the other DAD windows and start DAD again.`;
     case 'restarting': return `Updated to ${s.to}, restarting...`;
     case 'installer-started': return `Installing ${s.to}...`;
     case 'error': return `Update check failed: ${s.message}`;

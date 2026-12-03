@@ -12,7 +12,7 @@ dad <folder>      # open DAD on a folder
 **Linux (x86_64)** — needs WebKitGTK (`sudo apt install libwebkit2gtk-4.1-0` on Debian/Ubuntu):
 
 ```bash
-curl -fsSL https://github.com/bigbatmanorg/DAD-docker-agent-desktop/releases/latest/download/install.sh | sh
+curl -q -fsSL https://github.com/bigbatmanorg/DAD-docker-agent-desktop/releases/latest/download/install.sh | sh
 ```
 
 Installs to `~/.local/share/dad`, the `dad` command to `~/.local/bin`, and a desktop menu entry.
@@ -27,7 +27,7 @@ Installs to `%LOCALAPPDATA%\Programs\DAD`, adds it to the user `PATH` (so `dad <
 terminal), creates a Start menu shortcut and installs the WebView2 runtime if it is missing.
 
 Pin a version with `DAD_VERSION=0.1.0` (`$env:DAD_VERSION='0.1.0'` on Windows).
-Uninstall: `curl -fsSL …/install.sh | sh -s -- --uninstall` / `$env:DAD_UNINSTALL='1'; irm …/install.ps1 | iex`.
+Uninstall: `curl -q -fsSL …/install.sh | sh -s -- --uninstall` / `$env:DAD_UNINSTALL='1'; irm …/install.ps1 | iex`.
 
 ## How auto-update works
 
