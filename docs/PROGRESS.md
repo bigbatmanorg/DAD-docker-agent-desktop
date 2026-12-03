@@ -965,3 +965,42 @@ approval.
   `[0.3.1] agents:`).
 - Not verified: the S2 question on Windows (only the Linux GUI ran it; the code path has no
   platform branch). Window layout not verified on Windows.
+
+### 0.4 Milestone 2 — Turn and approval state, crash containment (0.3.2), released 2026-12-03
+
+- U1, U13: the approval panel focuses once when it appears (not if another approval panel has the
+  focus); Alt+Y/Alt+N act on the focused panel, else the first. Component tests with
+  `@testing-library/user-event` (new dev dependency, 14.6.14): typing a reason keeps every
+  character, a re-render does not take the focus from the message box, one Alt+Y with two
+  approvals approves one, Alt+Y goes to the focused panel. All failed on the old panel.
+- U2, U5, U12: `RunState` got `markFailed`, `markDisconnected`, `markUnknown`, `markCancelled`;
+  `turn.ts` assigns no status (a test reads the source). A stream ending without `stream_stopped`
+  closes approvals, the step limit and questions; panels render only while the turn runs; a slow
+  cancel ends `unknown` and becomes `cancelled` once the runtime is idle; `lastError` resets on
+  the root `stream_started`. Reducer and turn tests failed before.
+- U9, U10, U11: hooks above the early return; a turn's callbacks check that its chat entry still
+  holds it; `resetModel` is cleared only once the run is open. Store tests (with the native host
+  mocked) failed before.
+- U4: tool arguments are type-checked (`edit_file` with `edits:[null]`, `newText: 1`, wrong types
+  for `write_file` and `shell`); `RowErrorBoundary` around each timeline row and the approval
+  arguments; `AppErrorBoundary` around the window with "Copy diagnostics" and "Reload window"
+  (stops the helper first, since it would outlive a page reload).
+- U3: `restartRuntime(reason)` via `guardedRestart` for Reload agents, the Restart button, saving
+  the provider and the Agents screen; the first start also tolerates rejected agent files. Unit
+  test and an integration test (`[[slow3]]` turn against docker-agent: asked once, cancel keeps the
+  turn, no restart; without a turn no question).
+- Checks: typecheck, `npm test` (179 passed), `go vet`/`go test`, `npm run build`; integration suite
+  on both CI systems (7 files). Linux GUI (Xvfb, AT-SPI + xdotool key strokes): a typed reason
+  "not this file, thanks" stayed whole and reached docker-agent ("The user rejected the tool call.
+  Reason: not this file, thanks"); Stop during a `[[write]]` approval closed the panel, the
+  header showed "stopped" and the message box had the focus; Reload agents during `[[slow]]`
+  asked "Restart the runtime?", Cancel kept the turn streaming and nothing restarted.
+- Windows (lab machine, UI Automation, built copy, folder with spaces): reject with a reason (the
+  field kept the focus while the reason was set one prefix at a time; the timeline showed the
+  reason); Stop during an approval (cancelled, panel gone, "stopped", focus in the message box);
+  Reload agents during a turn asked first and Cancel kept the turn. One of four runs failed on a
+  UI Automation "Unrecognized error" while setting the message box; the reruns passed.
+- Release: `update.json` reports 0.3.2; the sandbox-installed copy on Linux and the installed copy
+  on the lab machine updated from 0.3.1 to 0.3.2 and reached `agents:`.
+- Not verified: window layout on Windows; "Reload window" from the crash screen in the real
+  webview (no way to make the real UI throw without a test build).

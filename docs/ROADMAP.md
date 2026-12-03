@@ -30,7 +30,7 @@ release in this roadmap, up to v0.4.0, on 2026-12-03.
 | Milestone | Version | Status |
 |---|---|---|
 | 1. Test baseline and security | 0.3.1 | released 2026-12-03 |
-| 2. Turn and approval state, crash containment | 0.3.2 | planned |
+| 2. Turn and approval state, crash containment | 0.3.2 | released 2026-12-03 |
 | 3. Shared files, small losses, memory | 0.3.3 | planned |
 | 4. One runtime object per folder (no visible change) | 0.3.4 | planned |
 | 5. Several folders in one window | 0.4.0 | planned |
@@ -90,16 +90,16 @@ Goal: no stuck prompts, spinners or badges, and no blank window from bad model o
 
 Done when:
 
-- [ ] Component tests use real typing (`@testing-library/user-event`, a new dev dependency
+- [x] Component tests use real typing (`@testing-library/user-event`, a new dev dependency
       allowed by this roadmap): typing a reject reason keeps every character; one Alt+Y with two
       pending approvals approves one.
-- [ ] Reducer and turn tests: Stop during a pending approval leaves no approval; a slow cancel
+- [x] Reducer and turn tests: Stop during a pending approval leaves no approval; a slow cancel
       ends in `cancelled` or `unknown`, never `cancelling` without Stop; a follow-up after an
       earlier error ends `finished`.
-- [ ] Component test: `edit_file` with `edits:[null]` and `newText: 1` renders without throwing;
+- [x] Component test: `edit_file` with `edits:[null]` and `newText: 1` renders without throwing;
       a thrown row shows the row-level fallback.
-- [ ] Integration test: Reload agents while `[[slow]]` runs asks first; cancel keeps the turn.
-- [ ] GUI check: reject with a typed reason during `[[write]]`; Stop during `[[write]]` approval;
+- [x] Integration test: Reload agents while `[[slow]]` runs asks first; cancel keeps the turn.
+- [x] GUI check: reject with a typed reason during `[[write]]`; Stop during `[[write]]` approval;
       the composer has focus afterwards.
 
 Check on Windows: reject with a typed reason; Stop during an approval; Reload agents during a
