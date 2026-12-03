@@ -1,0 +1,63 @@
+// Roadmap 0.5 milestone 1: the endpoint's model list, kept per window and refreshed on demand.
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+vi.mock('@neutralinojs/lib', () => {
+  const fail = new Proxy({}, { get: () => async () => { throw new Error('no native host in tests'); } });
+  return { filesystem: fail, os: fail, app: fail, events: fail, init: () => {}, window: fail, computer: fail, clipboard: fail };
+});
+import { endpointKey, endpointRequest, useEndpointModels, type EndpointRequest } from '../src/runtime/endpoint-models.ts';
+
+const req: EndpointRequest = { baseUrl: 'http://h:1/v1/', keyVar: null, envFile: '/home/.env' };
+
+beforeEach(() => useEndpointModels.setState({ lists: {}, runner: null }));
+
+describe('endpointRequest', () => {
+  test('only for a custom endpoint; the key variable only when a key was saved', () => {
+    expect(endpointRequest({ kind: 'catalog', name: 'anthropic', model: 'm', keyVar: 'ANTHROPIC_API_KEY' }, '/h')).toBeNull();
+    expect(endpointRequest({ kind: 'environment' }, '/h')).toBeNull();
+    expect(endpointRequest({ kind: 'custom', baseUrl: 'http://x/v1', model: 'm', hasKey: false }, null)).toBeNull();
+    const r = endpointRequest({ kind: 'custom', baseUrl: 'http://x/v1', model: 'm', hasKey: true }, '/h');
+    expect(r?.baseUrl).toBe('http://x/v1');
+    expect(r?.keyVar).toBe('DAD_ENDPOINT_KEY');
+    expect(r?.envFile.replace(/\\/g, '/')).toBe('/h/.env');
+    expect(endpointRequest({ kind: 'custom', baseUrl: 'http://x/v1', model: 'm', hasKey: false }, '/h')?.keyVar).toBeNull();
+  });
+});
+
+describe('useEndpointModels', () => {
+  test('lists once, keeps the list, and lists again on refresh', async () => {
+    const runner = vi.fn(async () => ['a', 'b']);
+    useEndpointModels.getState().setRunner(runner);
+    await useEndpointModels.getState().load(req);
+    await useEndpointModels.getState().load(req);
+    expect(runner).toHaveBeenCalledTimes(1);
+    expect(useEndpointModels.getState().lists[endpointKey(req)]).toEqual({ ids: ['a', 'b'], error: null, loading: false });
+    runner.mockResolvedValueOnce(['c']);
+    await useEndpointModels.getState().load(req, true);
+    expect(runner).toHaveBeenCalledTimes(2);
+    expect(useEndpointModels.getState().lists[endpointKey(req)]?.ids).toEqual(['c']);
+  });
+  test('two loads at the same time run the helper once', async () => {
+    let release!: () => void;
+    const runner = vi.fn(() => new Promise<string[]>((r) => (release = () => r(['x']))));
+    useEndpointModels.getState().setRunner(runner);
+    const a = useEndpointModels.getState().load(req);
+    const b = useEndpointModels.getState().load(req, true);
+    expect(useEndpointModels.getState().lists[endpointKey(req)]?.loading).toBe(true);
+    release();
+    await Promise.all([a, b]);
+    expect(runner).toHaveBeenCalledTimes(1);
+  });
+  test('an error is kept with its message and the next load tries again', async () => {
+    const runner = vi.fn(async (): Promise<string[]> => { throw new Error('http://h:1/v1/models answered 401 Unauthorized'); });
+    useEndpointModels.getState().setRunner(runner);
+    await useEndpointModels.getState().load(req);
+    expect(useEndpointModels.getState().lists[endpointKey(req)]).toEqual({ ids: null, error: 'http://h:1/v1/models answered 401 Unauthorized', loading: false });
+    runner.mockResolvedValueOnce(['m']);
+    await useEndpointModels.getState().load(req);
+    expect(useEndpointModels.getState().lists[endpointKey(req)]?.ids).toEqual(['m']);
+  });
+  test('a different key variable is a different list', () => {
+    expect(endpointKey(req)).toBe(endpointKey({ ...req, baseUrl: 'http://h:1/v1' }));
+    expect(endpointKey(req)).not.toBe(endpointKey({ ...req, keyVar: 'K' }));
+  });
+});

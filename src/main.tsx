@@ -21,6 +21,7 @@ import { useWorkspace, type WorkspaceActions } from './stores/workspace.ts';
 import { removeFromSidebar, setFolderCollapsed, type FolderOps } from './runtime/folder-ops.ts';
 import { openNewWindow } from './platform/app.ts';
 import { openWithSystem } from './runtime/agent-ops.ts';
+import { helperListModels, useEndpointModels } from './runtime/endpoint-models.ts';
 import { useStartup } from './stores/startup.ts';
 import { anyTurnRunning, useConversations } from './stores/conversations.ts';
 import { AppErrorBoundary } from './ui/ErrorBoundary.tsx';
@@ -130,6 +131,7 @@ async function provision(focus: string | null): Promise<void> {
     );
     provisioned = { home, bridge, runtime: runtime.path, tag: runtime.tag };
     useAgents.setState({ app: { home, bridge, runtime: runtime.path } });
+    useEndpointModels.getState().setRunner(helperListModels(bridge));
     if (!useSettings.getState().settings.provider) {
       ui().set({ phase: 'provider', progress: null, savedKeys: await savedKeyNames(home) });
       await log('provider: setup needed');
