@@ -10,7 +10,7 @@ import { log } from '../../log.ts';
 import { exists, readText, remove, writeText } from '../../platform/fs.ts';
 import { dirname, join } from '../../platform/paths.ts';
 import { agentNameProblem, agentsDir, agentTemplate, customizeTargets, type AgentKind, type AgentLocation } from '../../runtime/agent-files.ts';
-import { checkAgentText, openWithSystem, saveFolderDefault } from '../../runtime/agent-ops.ts';
+import { checkAgentText, openWithSystem, saveFolderDefault, saveProjectAgents } from '../../runtime/agent-ops.ts';
 import { useAgents } from '../../stores/agents.ts';
 import { useRuntime, type AgentInfo } from '../../stores/runtime.ts';
 import { useSettings } from '../../stores/settings.ts';
@@ -46,6 +46,59 @@ async function restartAfter(reason: string, file: string | null): Promise<string
   return null;
 }
 
+/**
+ * Writing a project agent is the user's own choice, so it switches this folder's own agents on
+ * (review S2). Returns the sentence the confirmation adds when others were switched off.
+ */
+function folderAgentsNote(): string {
+  const { names, choice } = useAgents.getState().projectAgents;
+  return choice === 'deny' && names.length ? ` This also switches this folder's other agents on again (${names.join(', ')}).` : '';
+}
+async function allowFolderAgents(projectDir: string): Promise<void> {
+  if (useAgents.getState().projectAgents.choice === 'allow') return;
+  await saveProjectAgents(projectDir, 'allow');
+  useAgents.setState((s) => ({ projectAgents: { ...s.projectAgents, choice: 'allow' } }));
+}
+
+/** Shown when the folder has its own agent files: whether they are used, and a switch. */
+function FolderAgentsChoice() {
+  const { names, choice } = useAgents((s) => s.projectAgents);
+  const control = useAgents((s) => s.control);
+  const [busy, setBusy] = useState(false);
+  if (!names.length || !control) return null;
+  const used = choice === 'allow';
+  const change = async () => {
+    const next = used ? 'deny' : 'allow';
+    if (next === 'allow') {
+      const ok = await confirmAction({
+        title: 'Use this folder\'s own agents?',
+        body: `${names.join(', ')} from ${join(control.folder, '.dad', 'agents')}. An agent file can replace the default agent and can run commands through hooks without asking you. Use them only if you trust this folder.`,
+        confirmLabel: 'Use them',
+      });
+      if (!ok) return;
+    }
+    setBusy(true);
+    try {
+      await saveProjectAgents(control.projectDir, next);
+      useAgents.setState({ projectAgents: { names, choice: next } });
+      await log(`agents: folder agents ${next === 'allow' ? 'allowed' : 'denied'} on the Agents screen`);
+      await restartAfter(next === 'allow' ? 'This folder\'s own agents are used now.' : 'This folder\'s own agents are no longer used.', null);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mx-1 mb-1 flex flex-col gap-1 rounded-md border p-2 text-[11px]" aria-label="This folder's own agents">
+      <span>
+        This folder has its own agents ({names.join(', ')}): <strong>{used ? 'used' : 'not used'}</strong>.
+      </span>
+      <Button size="sm" variant="outline" disabled={busy} onClick={() => void change()}>
+        {used ? 'Stop using them' : 'Use them'}
+      </Button>
+    </div>
+  );
+}
+
 function NewAgentForm({ onDone }: { onDone: () => void }) {
   const agents = useRuntime((s) => s.agents);
   const control = useAgents((s) => s.control);
@@ -67,7 +120,7 @@ function NewAgentForm({ onDone }: { onDone: () => void }) {
     if (location === 'project') {
       const ok = await confirmAction({
         title: 'Create the agent in this folder?',
-        body: `DAD writes ${file}. It creates the .dad folder in your project only when you add a project agent like this.`,
+        body: `DAD writes ${file}. It creates the .dad folder in your project only when you add a project agent like this.${folderAgentsNote()}`,
         confirmLabel: 'Create',
       });
       if (!ok) return;
@@ -81,6 +134,7 @@ function NewAgentForm({ onDone }: { onDone: () => void }) {
       return setProblem(err);
     }
     await writeText(file, text);
+    if (location === 'project') await allowFolderAgents(control.projectDir);
     await log(`agents: created ${file}`);
     const r = await restartAfter(`Added the agent “${n}”.`, file);
     setBusy(false);
@@ -175,12 +229,13 @@ function AgentDetail({ agent }: { agent: AgentInfo }) {
     const ok = await confirmAction({
       title: `Customize “${agent.name}”?`,
       body: to === 'project'
-        ? `DAD copies it to ${file}; the copy is used in this folder instead of the ${agent.source} agent. This is the only case where DAD creates a .dad folder in your project.`
+        ? `DAD copies it to ${file}; the copy is used in this folder instead of the ${agent.source} agent. This is the only case where DAD creates a .dad folder in your project.${folderAgentsNote()}`
         : `DAD copies it to ${file}; the copy is used in every folder instead of the built-in agent.`,
       confirmLabel: 'Customize',
     });
     if (!ok) return;
     await writeText(file, text);
+    if (to === 'project') await allowFolderAgents(control.projectDir);
     await log(`agents: customized ${agent.name} into ${file}`);
     const r = await restartAfter(`Customized “${agent.name}” for ${LOCATION_LABEL[to]}.`, file);
     if (r && r !== 'cancelled') throw new Error(r);
@@ -331,6 +386,7 @@ export function AgentsScreen() {
             <Plus /> New agent
           </Button>
         </div>
+        <FolderAgentsChoice />
         <nav aria-label="Agent list" className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
           {agents.map((a) => (
             <button

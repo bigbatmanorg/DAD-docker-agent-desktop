@@ -221,7 +221,8 @@ DAD_HOME/
                               (v0.2 wrote "<session id>": "<agent name>"; still read)
     agents/                   staged agent files the runtime is started on (rebuilt each start)
     runtime.log               docker-agent output for this folder
-    project.json              this folder's settings: { "defaultAgent": "<name>" } (optional)
+    project.json              this folder's settings (both optional): { "defaultAgent": "<name>",
+                              "projectAgents": "allow" | "deny" } (section 5)
   agent-check/                temporary copies checked by `dad-bridge check-agent` (deleted after)
 
 <folder>/.dad/agents/*.yaml|*.yml   project agents (the user creates these)
@@ -256,7 +257,13 @@ Three layers, later ones win when the file name (without extension) is the same:
 1. Built-in: `resources/agents/*.yaml`, shipped in the app. `assistant` (default agent) and `team`
    (default team). They were validated against docker-agent v1.168.1 and are committed files.
 2. Global: `DAD_HOME/agents/`.
-3. Project: `<folder>/.dad/agents/`.
+3. Project: `<folder>/.dad/agents/`. A repository can ship these files, and an agent file can
+   replace the default agent and run commands through docker-agent hooks without an approval.
+   So the first time a folder with project agents starts, DAD asks "Use this folder's own agents?"
+   (listing the names) before staging them, and stores the answer as `projectAgents` in
+   `projects/<key>/project.json`. With `"deny"` only the built-in and global layers are staged.
+   The Agents screen shows the choice and can change it (restart). Creating or customizing an
+   agent for this folder on the Agents screen sets `"allow"`.
 
 On every runtime start the app deletes `projects/<key>/agents/`, recreates it, and copies the
 winning file of each name into it (built-ins are read with `fetch('/agents/<name>.yaml')`).

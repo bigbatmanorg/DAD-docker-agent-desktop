@@ -32,3 +32,27 @@ describe('agent files (milestone 3)', () => {
     expect(effectiveDefault(null, 'assistant', ['assistant'])).toBe('assistant');
   });
 });
+
+describe("a folder's own agents (S2)", () => {
+  test('the stored choice is read from project.json', async () => {
+    const { parseProjectAgents } = await import('../src/runtime/agent-files.ts');
+    expect(parseProjectAgents('{"projectAgents":"allow"}')).toBe('allow');
+    expect(parseProjectAgents('{"projectAgents":"deny","defaultAgent":"x"}')).toBe('deny');
+    expect(parseProjectAgents('{"projectAgents":"yes"}')).toBeNull();
+    expect(parseProjectAgents('{}')).toBeNull();
+    expect(parseProjectAgents('broken')).toBeNull();
+    expect(parseProjectAgents(null)).toBeNull();
+  });
+  test('ask only when the folder has agent files and nothing is stored', async () => {
+    const { projectAgentsStep } = await import('../src/runtime/agent-files.ts');
+    expect(projectAgentsStep([], null)).toBe('none');
+    expect(projectAgentsStep([], 'deny')).toBe('none');
+    expect(projectAgentsStep(['assistant'], null)).toBe('ask');
+    expect(projectAgentsStep(['assistant'], 'allow')).toBe('use');
+    expect(projectAgentsStep(['assistant'], 'deny')).toBe('skip');
+  });
+  test('agent names of a layer folder', async () => {
+    const { agentNamesOf } = await import('../src/runtime/agent-files.ts');
+    expect(agentNamesOf(['assistant.yaml', 'b.YML', 'notes.txt', '.hidden'])).toEqual(['assistant', 'b']);
+  });
+});

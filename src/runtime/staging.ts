@@ -2,6 +2,7 @@
 // DAD_HOME/agents, then <folder>/.dad/agents; a later layer wins for the same name.
 import { copyFile, isDirectory, list, mkdirp, move, remove, writeText } from '../platform/fs.ts';
 import { join } from '../platform/paths.ts';
+import { agentNamesOf } from './agent-files.ts';
 
 /** Built-in agents shipped in resources/agents/. */
 export const BUILT_IN_AGENTS = ['assistant', 'team'] as const;
@@ -59,17 +60,22 @@ async function layerFiles(dir: string): Promise<LayerFile[]> {
   return (await list(dir)).filter((e) => e.isFile).map((e) => ({ file: e.name, path: e.path }));
 }
 
+/** Agent names in a layer folder (none when it does not exist). */
+export async function layerAgentNames(dir: string): Promise<string[]> {
+  return agentNamesOf((await layerFiles(dir)).map((f) => f.file));
+}
+
 /**
  * Rebuilds stageDir with the winning file of each name as <name>.yaml (built in a private folder,
  * then swapped into place).
- * Returns where each staged agent came from.
+ * Returns where each staged agent came from. projectDir null leaves the folder's own agents out.
  */
-export async function stageAgents(stageDir: string, globalDir: string, projectDir: string): Promise<StagedAgent[]> {
+export async function stageAgents(stageDir: string, globalDir: string, projectDir: string | null): Promise<StagedAgent[]> {
   const builtIn: LayerFile[] = BUILT_IN_AGENTS.map((n) => ({ file: `${n}.yaml`, path: `/agents/${n}.yaml` }));
   const merged = mergeAgentLayers([
     { source: 'built-in', files: builtIn },
     { source: 'global', files: await layerFiles(globalDir) },
-    { source: 'project', files: await layerFiles(projectDir) },
+    { source: 'project', files: projectDir ? await layerFiles(projectDir) : [] },
   ]);
   const staged = `${stageDir}.new-${Math.random().toString(36).slice(2, 10)}`;
   await mkdirp(staged);

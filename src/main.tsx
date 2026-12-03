@@ -10,7 +10,7 @@ import { canonicalFolder, dadHome, join, projectKey } from './platform/paths.ts'
 import { errText, pruneOldHelpers, resolveBridge } from './provision/bridge.ts';
 import { resolveRuntime } from './provision/runtime.ts';
 import { writeEngineConfig } from './runtime/engine-config.ts';
-import { stageAgents } from './runtime/staging.ts';
+import { layerAgentNames, stageAgents } from './runtime/staging.ts';
 import { runtimeLogTail, stripAnsi } from './runtime/diagnostics.ts';
 import { savedKeyNames, saveKey } from './runtime/secrets.ts';
 import { Supervisor } from './runtime/supervisor.ts';
@@ -21,7 +21,8 @@ import { useRuntime } from './stores/runtime.ts';
 import { ChatScreen } from './ui/chat/ChatScreen.tsx';
 import { StartupScreen } from './ui/StartupScreen.tsx';
 import { confirmAction, ConfirmHost } from './ui/kit/confirm.tsx';
-import { loadFolderDefault } from './runtime/agent-ops.ts';
+import { loadFolderDefault, loadProjectAgents, saveProjectAgents } from './runtime/agent-ops.ts';
+import { projectAgentsStep } from './runtime/agent-files.ts';
 import { useAgents, type AgentControl } from './stores/agents.ts';
 import { Toaster } from './ui/Toaster.tsx';
 import { useToasts } from './stores/toasts.ts';
@@ -168,7 +169,9 @@ async function launch(opts: { tolerateAgentErrors?: boolean } = {}): Promise<str
     // A restart from the Agents screen keeps the chat screen (and an open editor) in place.
     if (!opts.tolerateAgentErrors) ui().set({ phase: 'starting', step: 'Starting the runtime…', progress: null, setupOpen: false });
     projectDir = join(home, 'projects', await projectKey(folder));
-    const staged = await stageAgents(join(projectDir, 'agents'), join(home, 'agents'), join(folder, '.dad', 'agents'));
+    const folderAgents = join(folder, '.dad', 'agents');
+    const useFolderAgents = await folderAgentsAllowed(projectDir, folderAgents);
+    const staged = await stageAgents(join(projectDir, 'agents'), join(home, 'agents'), useFolderAgents ? folderAgents : null);
     const { env, envFile } = await writeEngineConfig(home, useSettings.getState().settings.provider);
     await supervisor?.stop();
     supervisor = new Supervisor({
@@ -208,6 +211,29 @@ async function launch(opts: { tolerateAgentErrors?: boolean } = {}): Promise<str
   } finally {
     busy = false;
   }
+}
+
+/**
+ * Review S2: a folder's own agents (`<folder>/.dad/agents`) are used only after the user agreed
+ * once for this folder; the answer is kept in project.json and can be changed on the Agents screen.
+ */
+async function folderAgentsAllowed(projectDir: string, folderAgents: string): Promise<boolean> {
+  const names = await layerAgentNames(folderAgents);
+  let choice = await loadProjectAgents(projectDir);
+  const step = projectAgentsStep(names, choice);
+  if (step === 'ask') {
+    const ok = await confirmAction({
+      title: 'Use this folder\'s own agents?',
+      body: `This folder has its own agents (${names.join(', ')}) in ${folderAgents}. An agent file can replace the default agent and can run commands through hooks without asking you. Use them only if you trust this folder. You can change this later on the Agents screen.`,
+      confirmLabel: 'Use them',
+      cancelLabel: 'Don\'t use them',
+    });
+    choice = ok ? 'allow' : 'deny';
+    await saveProjectAgents(projectDir, choice);
+    await log(`agents: folder agents ${choice === 'allow' ? 'allowed' : 'denied'} (${names.join(',')})`);
+  }
+  useAgents.setState({ projectAgents: { names, choice } });
+  return step === 'use' || (step === 'ask' && choice === 'allow');
 }
 
 /** What the Agents screen may do with the runtime of this window. */

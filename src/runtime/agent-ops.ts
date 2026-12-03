@@ -3,7 +3,7 @@
 import { readText, remove, withLock, writeText, exists } from '../platform/fs.ts';
 import { join } from '../platform/paths.ts';
 import { spawnHelper } from '../platform/proc.ts';
-import { parseProjectDefault } from './agent-files.ts';
+import { parseProjectAgents, parseProjectDefault, type ProjectAgentsChoice } from './agent-files.ts';
 
 /**
  * Runs `dad-bridge <command>` (a constant word) with one JSON line on stdin. Returns the error
@@ -79,13 +79,21 @@ export async function checkAgentText(bridge: string, runtime: string, home: stri
 
 const projectJson = (projectDir: string) => join(projectDir, 'project.json');
 
-export async function loadFolderDefault(projectDir: string): Promise<string | null> {
+async function readProjectJson(projectDir: string): Promise<string | null> {
   const p = projectJson(projectDir);
-  return parseProjectDefault((await exists(p)) ? await readText(p) : null);
+  return (await exists(p)) ? readText(p) : null;
 }
 
-/** Sets (or clears with null) the folder's default agent in projects/<key>/project.json. */
-export async function saveFolderDefault(projectDir: string, name: string | null): Promise<void> {
+export async function loadFolderDefault(projectDir: string): Promise<string | null> {
+  return parseProjectDefault(await readProjectJson(projectDir));
+}
+
+export async function loadProjectAgents(projectDir: string): Promise<ProjectAgentsChoice | null> {
+  return parseProjectAgents(await readProjectJson(projectDir));
+}
+
+/** Read-modify-write of projects/<key>/project.json under its lock. */
+async function updateProjectJson(projectDir: string, change: (obj: Record<string, unknown>) => void): Promise<void> {
   const p = projectJson(projectDir);
   await withLock(p, async () => {
     let obj: Record<string, unknown> = {};
@@ -94,9 +102,23 @@ export async function saveFolderDefault(projectDir: string, name: string | null)
     } catch {
       obj = {};
     }
+    change(obj);
+    await writeText(p, JSON.stringify(obj, null, 2) + '\n');
+  });
+}
+
+/** Sets (or clears with null) the folder's default agent in projects/<key>/project.json. */
+export async function saveFolderDefault(projectDir: string, name: string | null): Promise<void> {
+  await updateProjectJson(projectDir, (obj) => {
     if (name) obj.defaultAgent = name;
     else delete obj.defaultAgent;
-    await writeText(p, JSON.stringify(obj, null, 2) + '\n');
+  });
+}
+
+/** Stores whether this folder's own agents may be used (review S2). */
+export async function saveProjectAgents(projectDir: string, choice: ProjectAgentsChoice): Promise<void> {
+  await updateProjectJson(projectDir, (obj) => {
+    obj.projectAgents = choice;
   });
 }
 

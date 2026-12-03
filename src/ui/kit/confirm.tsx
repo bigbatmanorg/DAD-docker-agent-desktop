@@ -8,6 +8,7 @@ interface ConfirmRequest {
   title: string;
   body: React.ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
   destructive?: boolean;
   resolve: (ok: boolean) => void;
 }
@@ -35,7 +36,7 @@ export function ConfirmHost() {
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={() => close(false)} autoFocus>
-            Cancel
+            {req?.cancelLabel ?? 'Cancel'}
           </Button>
           <Button variant={req?.destructive ? 'destructive' : 'default'} onClick={() => close(true)}>
             {req?.confirmLabel}

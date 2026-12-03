@@ -129,3 +129,35 @@ export function descriptionOf(yamlText: string): string | null {
     return v;
   }
 }
+
+/** Whether this folder's own agents (`<folder>/.dad/agents`) may be used: project.json `projectAgents`. */
+export type ProjectAgentsChoice = 'allow' | 'deny';
+
+export function parseProjectAgents(text: string | null): ProjectAgentsChoice | null {
+  if (!text) return null;
+  try {
+    const v = (JSON.parse(text) as { projectAgents?: unknown })?.projectAgents;
+    return v === 'allow' || v === 'deny' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What the start does with a folder's own agents (review S2): a repository can ship agent files
+ * that replace the default agent and run commands through hooks, so they are used only after the
+ * user said yes once for this folder.
+ */
+export function projectAgentsStep(names: string[], stored: ProjectAgentsChoice | null): 'none' | 'ask' | 'use' | 'skip' {
+  if (!names.length) return 'none';
+  if (stored === null) return 'ask';
+  return stored === 'allow' ? 'use' : 'skip';
+}
+
+/** Agent names (file names without .yaml/.yml) among the file names of a layer folder. */
+export function agentNamesOf(files: string[]): string[] {
+  return files.flatMap((f) => {
+    const m = /^(.+)\.(ya?ml)$/i.exec(f);
+    return m ? [m[1]!] : [];
+  });
+}
