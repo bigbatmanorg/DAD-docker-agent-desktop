@@ -97,4 +97,24 @@ describe.skipIf(!haveRuntime)('teams and chat management', () => {
     expect(r.stopped).toBe(true);
     expect((await h.api.listSessions()).some((s) => s.id === t.sessionId)).toBe(false);
   }, 30_000);
+
+  for (const decision of ['continue', 'stop'] as const) {
+    it(`step limit (max_iterations: 1): ${decision}`, async () => {
+      if (existsSync(file())) rmSync(file());
+      const s = await h.api.createSession({ working_dir: h.project });
+      const t = new TurnController(h.api, s.id!);
+      await t.start({ agentId: 'limited', messages: [{ role: 'user', content: '[[write]] go' }] });
+      await waitFor(() => t.state.status === 'waiting-approval', 15_000, 'approval');
+      await t.approve('approve');
+      await waitFor(() => t.state.iterationLimit !== null, 15_000, 'max_iterations_reached');
+      expect(t.state.iterationLimit?.max).toBe(1);
+      expect(t.state.status).toBe('waiting-input');
+      await t.answerIterationLimit(decision);
+      await t.finished;
+      expect(t.state.status).toBe('finished');
+      const text = t.state.items.filter((i) => i.kind === 'assistant').map((i) => (i as { text: string }).text).join('');
+      if (decision === 'continue') expect(text).toContain('File written.');
+      else expect(text).not.toContain('File written.');
+    }, 30_000);
+  }
 });
