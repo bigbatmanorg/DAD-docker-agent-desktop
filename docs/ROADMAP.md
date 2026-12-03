@@ -247,8 +247,9 @@ into `docs/DOCKER-AGENT-FACTS.md`):
 - An agent can have only one memory toolset: a second one has the same tool names and docker-agent
   keeps the first (`pkg/agent/agent.go`).
 - `search_memories` and `get_memories` are read-only. `add_memory`, `update_memory` and
-  `delete_memory` are not, so under the default permission mode they wait for approval like any
-  other change (rule 9 stays as it is).
+  `delete_memory` are not, so under the default permission mode they would wait for approval.
+- An agent file's `permissions: { allow: [<tool names>] }` approves those tools in every mode, even
+  "Ask for everything"; a `deny` rule still wins (`pkg/runtime/toolexec/permissions.go` `Decide`).
 
 Design (update architecture sections 4, 5 and 7):
 
@@ -258,6 +259,10 @@ Design (update architecture sections 4, 5 and 7):
 - `resources/agents/assistant.yaml` and every agent of `team.yaml` get
   `- type: memory` with `path: ${env.DAD_MEMORY_DB}`. Agent instructions do not repeat what the
   toolset's own instructions say.
+- **Saving runs without asking** (decided by the user on 2026-12-03; recorded as the exception in
+  `CLAUDE.md` rule 9): the built-in agent files get `permissions: { allow: [add_memory,
+  update_memory] }`. `delete_memory` still asks. The timeline shows every saved memory, so
+  nothing is stored unseen.
 - Several folders run several docker-agents on the same file at the same time; the file lock must
   keep that safe (checked in step 1).
 
@@ -270,8 +275,9 @@ Steps:
    **[run]**.
 2. `DAD_MEMORY_DB` in `writeEngineConfig` (unit test), the toolset in the built-in agent files,
    and the agent-file check (`dad-bridge check-agent`) still passes for both.
-3. **Approval card:** memory tool calls show the memory text and category in the approval card
-   (and in the timeline), so the user sees what is stored before approving.
+3. **Timeline:** memory tool calls show the memory text and category as a compact "Remembered: …"
+   line (and in the approval card for `delete_memory`). Fact check: `add_memory` runs without a
+   prompt in every permission mode, `delete_memory` asks in the default mode.
 4. **Memory list** on the Agents screen: "Memory (N entries)" with the entries, newest first,
    and Delete per entry. DAD reads and deletes through the helper (a new `dad-bridge memory`
    sub-command: `list` and `delete <id>` on the SQLite file, the values on stdin, never on a
@@ -287,7 +293,8 @@ Done when:
       (waits, then reports an error), an id that does not exist.
 - [ ] Integration test against the mock: a memory stored in a chat of folder A is found by
       `search_memories` in a new chat of folder B, after a restart of both runtimes.
-- [ ] GUI check (Linux): approve an `add_memory` call (the card shows the text); the entry appears
+- [ ] GUI check (Linux): an `add_memory` call runs without a prompt in the default mode and the
+      timeline shows the text; the entry appears
       on the Agents screen; delete it there; a new chat no longer finds it.
 - [ ] Real check on the development endpoint: "remember that my favourite editor is Helix" in a
       chat with `assistant`; a new chat with the team in another folder answers "which editor do
