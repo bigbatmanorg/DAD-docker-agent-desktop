@@ -238,16 +238,16 @@ Steps:
 
 Done when:
 
-- [ ] Unit and component tests: workspace migration and add/remove; `ProjectTree` (expand
+- [x] Unit and component tests: workspace migration and add/remove; `ProjectTree` (expand
       starts, collapse keeps the runtime, remove asks while a turn runs); the chat list from the
       cache with no runtime; search across folders.
-- [ ] Integration test: two runtimes started from two `ProjectRuntime`s in one process. A turn
+- [x] Integration test: two runtimes started from two `ProjectRuntime`s in one process. A turn
       in folder A and a turn in folder B run at the same time, and each reaches its own mock
       request log with its own `AGENTS.md`.
-- [ ] GUI check (Linux): three folders. A `[[slow]]` turn runs in one while a `[[write]]`
+- [x] GUI check (Linux): three folders. A `[[slow]]` turn runs in one while a `[[write]]`
       approval waits in another. Approve it from its chat. Switch back: the first turn's output
       is complete. Close the window: no helper or docker-agent is left within 10 s.
-- [ ] Reopen: the same folders in the same order, collapsed state kept, chats listed before any
+- [x] Reopen: the same folders in the same order, collapsed state kept, chats listed before any
       runtime starts.
 
 Check on Windows: three folders including a path with spaces; turns in two folders at once;
@@ -255,6 +255,13 @@ close through the window → "shutdown: clean" and no `dad-bridge` or `docker-ag
 from sidebar stops that folder's runtime; layout not verified on Windows.
 
 Release with `npm run release -- minor` (0.4.0), then the final report in `docs/PROGRESS.md`.
+
+Open problems:
+
+- Step 5 (memory): five folders at idle took 925 MB with the window (app 166 MB, WebKit 281 MB,
+  each helper about 9 MB and each docker-agent about 88 MB); with turns run, docker-agent grows to
+  105–120 MB and three used folders took 822 MB, so five used folders exceed 1 GB. "Stop idle
+  runtimes" goes into the next roadmap.
 
 Out of scope for 0.4: one docker-agent for several folders, stopping idle runtimes (unless step
 5 makes it necessary, then it goes into the next roadmap), drag-and-drop ordering of folders,

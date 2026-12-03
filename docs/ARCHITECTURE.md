@@ -488,12 +488,17 @@ Screens:
 - Both tokens exist only in memory. docker-agent's token is visible in the process list to other
   processes of the same user; this is accepted (they can already read `DAD_HOME/.env`).
 
-## 10. Not in v0.3
+## 10. Not in v0.4
 
 Visual agent editing (schema forms, agent graph), model catalog screen, MCP manager, skills
 manager, file browser, full diff viewer or Git panel (v0.3 shows only the list of changed files),
 plans, evaluations, agent sharing, protocol servers, remote runtimes, in-app runtime version
-switching, session cost history, PDF and binary attachments, macOS, ARM.
+switching, session cost history, PDF and binary attachments, macOS, ARM. For several folders: one
+docker-agent shared by several folders, stopping idle runtimes, drag-and-drop ordering of folders,
+message search in folders whose runtime is stopped.
+
+v0.4 added (roadmap `docs/ROADMAP.md`): the fixes of `docs/REVIEW-0.3.md`, one `ProjectRuntime`
+per folder, and several folders in one window (section 2).
 
 v0.3 added (roadmap `docs/ROADMAP-0.3.md`): per-chat model and permission mode, steering and
 follow-up queues, attachments (text and images), the Agents screen (a manager, not an editor),

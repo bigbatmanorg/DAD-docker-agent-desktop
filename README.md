@@ -1,32 +1,36 @@
 # DAD — Docker Agent Desktop
 
 A small desktop window around the official [`docker-agent`](https://github.com/docker/docker-agent)
-binary for Linux x64 and Windows x64. Open a folder, choose a model provider, and chat with an agent
-or a team of agents that works in that folder. Every tool call that changes something waits for
-your approval unless you choose a looser permission mode for the chat.
+binary for Linux x64 and Windows x64. Open one or more folders, choose a model provider, and chat
+with an agent or a team of agents that works in a folder. Every tool call that changes something
+waits for your approval unless you choose a looser permission mode for the chat.
 
-What it does (v0.3):
+What it does (v0.4):
 
-- Chats per folder, with search (titles and message text), branching from any of your messages,
-  and export to Markdown.
+- Several folders in one window: the sidebar lists your folders with each folder's chats under it.
+  Add folders, fold them away, remove them from the sidebar; any chat of any folder opens in the
+  same window, and turns in different folders run at the same time.
+- Chats per folder, with search across all folders (titles and message text), branching from any
+  of your messages, and export to Markdown.
 - Per chat: the model (from the provider's list or typed), the permission mode (docker-agent's
   safety policies, from "Ask for everything" to "Allow everything"), attachments (text files and
   images), and steering or queueing messages while the agent works.
 - An agent manager: built-in, global and project agents; customize, create from a template, edit
   the YAML with a check by docker-agent before saving, open in your editor, set the default.
 - Links in replies open in your browser; after each turn in a Git folder you see how many files
-  changed. Other or recent folders open in new windows.
+  changed. A folder can also open in a window of its own.
 - Updates itself from GitHub Releases, also while it stays open; an About dialog with versions,
   log locations and a diagnostics text for bug reports.
 
 ```
-dad <folder>      # open DAD on a folder
-dad               # choose a folder (recent folders are listed)
+dad <folder>      # open DAD with that folder added to the sidebar
+dad               # open DAD with the folders of last time (or choose one)
 ```
 
 DAD starts its own copy of docker-agent (pinned in `src/runtime.lock.json`, currently v1.168.1) for
-the open folder, through a small helper program (`dad-bridge`). One window = one folder = one
-docker-agent process.
+each folder you use, through a small helper program (`dad-bridge`): one helper and one docker-agent
+per folder, started when you expand the folder or open one of its chats, and stopped when the
+window closes or the folder is removed from the sidebar. Each costs about 100–130 MB of memory.
 
 ## Install
 
@@ -62,8 +66,8 @@ Uninstall: `curl -q -fsSL …/install.sh | sh -s -- --uninstall` / `$env:DAD_UNI
      base URL such as `http://localhost:11434/v1`, model name, optional key.
    - **Advanced**: use keys already in your environment; docker-agent picks the provider.
    The key is stored only in `~/.dad/.env` (mode 0600 on Linux). Change it later with the gear button.
-3. Click **New chat**, pick an agent, and type. Enter sends, Shift+Enter adds a line, Stop (or Esc)
-   ends the turn.
+3. Click **+** next to a folder, pick an agent, and type. Enter sends, Shift+Enter adds a line, Stop
+   (or Esc) ends the turn.
 
 While a turn runs the message box stays open: **Queue** (Enter) runs your message after the turn,
 **Steer** hands it to the agent at its next step. Both show as pending until the agent takes them.
@@ -72,13 +76,20 @@ message); you can also paste an image. Images reach the model only when docker-a
 model accepts images (for a custom endpoint: declare `capabilities: { image: true }` on the model
 in an agent file).
 
-The chat list has a search field (chat titles; with **Messages** on, also the text of the 200 most
-recent chats). Hover a message of yours and choose **Branch from here** to start a new chat with
+The sidebar starts with **Add folder…** (a folder dialog or one of your recent folders). Each
+folder has a header: its name, a dot for its runtime (grey stopped, blue starting, green running,
+red failed, with **Restart**), a chevron to fold its chats away, **+** for a new chat, and a menu:
+Agents, Reload agents, Reveal folder, Open in new window, Remove from sidebar. A folder whose runtime
+is not running still lists its chats (from `chats.json`); opening one starts the runtime. A chat
+with a running turn shows a spinner, one waiting for your approval a shield. The chat header shows
+the chat's folder.
+
+The search field filters chat titles across all folders; with **Messages** on, it also searches the
+text of the 200 most recent chats of the folders whose runtime runs. Hover a message of yours and choose **Branch from here** to start a new chat with
 the history before it; the message is put back in the box. The header's download button exports
 the chat as Markdown. Links in replies open in your browser (http and https only; the first link
 to a site asks first). After each turn in a Git folder, the header shows how many files are
-changed, with a list. The folder name at the top of the sidebar is a menu: open another folder or
-a recent one in a new window.
+changed, with a list.
 
 The chat header has two menus:
 
@@ -114,7 +125,8 @@ A folder's own agents (`<folder>/.dad/agents`) can replace the default agent and
 through hooks, and a downloaded repository may ship them. The first time DAD opens a folder that
 has them it asks whether to use them; the Agents screen shows the answer and can change it.
 
-The **Agents** button (robot icon, top of the sidebar) opens the agent manager: the list with each
+The **Agents** button (robot icon, top of the sidebar, or **Agents** in a folder's menu) opens the
+agent manager for one folder (a picker at its top switches the folder): the list with each
 agent's layer, model and sub-agents, its YAML, and these actions:
 
 - **Customize** a built-in (for this folder or for all folders) or a global agent (for this
@@ -179,10 +191,14 @@ its files and logs, opens the log folder, and copies a diagnostics text (version
 Set `DAD_NO_UPDATE=1` to disable updates, or `DAD_UPDATE_URL=<manifest url>` to point at another
 manifest.
 
-## Known limits (v0.3)
+## Known limits (v0.4)
 
 - Linux x64 and Windows x64 only. No macOS, no ARM.
-- One window works on one folder; several windows (also on the same folder) are fine.
+- Each folder in use runs its own docker-agent (about 100–130 MB each); runtimes are not stopped
+  when idle, only when the window closes or the folder is removed from the sidebar. Five folders in
+  use take about 0.9–1.1 GB with the window.
+- Message search covers only folders whose runtime runs; folders cannot be reordered by dragging.
+- Several windows (also on the same folder) are fine; they share the list of folders in settings.
 - No visual agent editor (agents are edited as YAML), MCP manager, skills manager, file browser,
   diff viewer or remote runtimes.
 - PDFs and other binary files cannot be attached.
