@@ -747,3 +747,39 @@ entry uses the same `openNewWindow`; the dialog itself is the one from v0.2). Th
 
 Released 0.2.4 on 2026-12-03 (CI green, `update.json` reports 0.2.4). The Linux sandbox install and
 the Windows lab install updated themselves 0.2.3 → 0.2.4 and started (`dad.log`).
+
+### 0.3 Milestone 5 — Staying current: updates and the docker-agent pin (0.2.5)
+
+What was built: update checks while running (every 6 hours, and on focus after more than an hour;
+`DAD_UPDATE_CHECK_MS` shortens the interval for checks), the "Update available" button (restart
+into the new version; refuses while a turn runs; explains when other windows are open), the
+update applied when the last window closes; the About dialog (versions, paths, Open log folder,
+Copy diagnostics with redaction; `dad-bridge open` now also opens a folder holding `dad.log` or
+`runtime.log`); `.github/workflows/runtime-compat.yml`; `scripts/verify-facts.mjs`;
+`scripts/sync-sdk.mjs` and `fetch-runtime.mjs --tag/--write-lock`; "Bumping the pin" in the facts
+file.
+
+Evidence:
+
+- Unit tests: `checkDue` (6 h timer, focus after 1 h, custom interval) and `runningOffer` built on
+  `planUpdate` (none for up-to-date and skipped, offer, offer blocked by other windows); the
+  diagnostics text (last 50 lines, token and OAuth code redacted); `open` of a log folder (Go).
+- Linux, built 0.2.4 copy with a local manifest that changed to 0.2.99 while it ran: "update:
+  0.2.99 available while running (timer)" after 3 s, button "Update available: 0.2.99"
+  (screenshot); click → "resources updated to 0.2.99, restarting" → "[0.2.99] started" and its
+  runtime ran. Same copy, not clicked, window closed: "applying 0.2.99 while closing the last
+  window", `resources.neu` 0.2.99 afterwards, "shutdown: clean".
+- Windows lab machine, the same built-copy test through UI Automation: offer logged, button
+  "Update to 0.2.99" present, invoked → restarted into 0.2.99 with its runtime.
+- `runtime-compat.yml`: manual run → "pin is current: v1.168.1" (run 47170609905). A second
+  manual run with `tag=v1.168.0` exercised the test and report jobs: both systems passed (Go
+  tests, 45 integration tests) and it opened issue #1 "docker-agent v1.168.0: compatible", which
+  was closed as a test run.
+- `node scripts/verify-facts.mjs` against v1.168.1 on Linux: 34 server facts PASS, 41 suite tests
+  passed. `sync-sdk.mjs` run against the v1.168.1 checkout reproduces `src/sdk/` and the event
+  type list (only the generator comment differs).
+- Step 5: the latest docker-agent release is v1.168.1 (GitHub API), the pin; no bump needed.
+
+Not verified: the focus-triggered check (only the decision function is tested; the timer path
+was run); the "other windows open" explanation and the installer path of the button (same
+`planUpdate` outcomes as at start, tested as functions only); About on Windows.

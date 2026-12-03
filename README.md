@@ -147,6 +147,15 @@ While other DAD windows are open no update is applied (swapping `resources.neu` 
 window breaks it). The window shows "Update <version> is ready. Close the other DAD windows and
 start DAD again." The manifest check gives up after about 10 seconds when offline.
 
+A window that stays open checks again every 6 hours and when it regains focus after more than an
+hour. A newer release shows **Update available** in the sidebar: it restarts the window into the
+new version (not while a turn is running; with other DAD windows open it asks you to close them
+first). If you do not click it, closing the last DAD window installs the update for the next start.
+
+The **About** button (ⓘ) shows the versions of DAD, the helper and docker-agent, where DAD keeps
+its files and logs, opens the log folder, and copies a diagnostics text (versions, system, the last
+50 lines of `dad.log` with keys and tokens removed) for a bug report.
+
 Set `DAD_NO_UPDATE=1` to disable updates, or `DAD_UPDATE_URL=<manifest url>` to point at another
 manifest.
 

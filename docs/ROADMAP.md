@@ -26,7 +26,7 @@ same commit.
 | 2. Composer: model, permission mode, steering, attachments | 0.2.2 | released 2026-12-03 |
 | 3. Agents screen | 0.2.3 | released 2026-12-03 |
 | 4. Chats: search, branch, export, links, folders | 0.2.4 | released 2026-12-03 |
-| 5. Staying current: updates and the docker-agent pin | 0.2.5 | not started |
+| 5. Staying current: updates and the docker-agent pin | 0.2.5 | in progress |
 | 6. Hardening and release | 0.3.0 | not started |
 
 Testing must not slow development down. Per milestone: tests for the code that changed, the
@@ -261,12 +261,12 @@ Steps:
 
 Done when:
 
-- [ ] Unit tests for the periodic-check decision (reuse `planUpdate`).
-- [ ] Built copy with a newer manifest appearing while it runs: the button appears, and applying
+- [x] Unit tests for the periodic-check decision (reuse `planUpdate`).
+- [x] Built copy with a newer manifest appearing while it runs: the button appears, and applying
       it restarts into the new version (Linux and Windows).
-- [ ] The compatibility workflow ran once on GitHub (manual trigger) and produced its issue or a
+- [x] The compatibility workflow ran once on GitHub (manual trigger) and produced its issue or a
       "pin is current" result.
-- [ ] `node scripts/verify-facts.mjs` passes against the pinned binary on Linux.
+- [x] `node scripts/verify-facts.mjs` passes against the pinned binary on Linux.
 
 ---
 
