@@ -632,3 +632,6 @@ Evidence:
 
 Not verified: pasting an image in the real webviews (tested in a component test only); an image
 reaching a real vision model (the development endpoint is not declared as image-capable).
+
+Released 0.2.2 on 2026-12-03 (CI green, `update.json` reports 0.2.2). The Linux sandbox install and
+the Windows lab install updated themselves 0.2.1 → 0.2.2 and started (`dad.log`).
