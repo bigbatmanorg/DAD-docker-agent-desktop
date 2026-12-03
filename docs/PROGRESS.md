@@ -694,3 +694,6 @@ Evidence:
 Not verified: Open in editor on a Windows machine where `.yaml` has no registered program, through
 the GUI (only through the Go test of the same function). Delete and Reveal folder were not
 clicked in a GUI check (both go through the same file and `open` code paths that were).
+
+Released 0.2.3 on 2026-12-03 (CI green, `update.json` reports 0.2.3). The Linux sandbox install and
+the Windows lab install updated themselves 0.2.2 → 0.2.3 and started (`dad.log`).
