@@ -3,7 +3,7 @@
 // next step (POST /steer), Stop (Esc) ends the turn. Files are attached through the native dialog or
 // by pasting an image (roadmap 0.3 milestone 2); the composer of the old project was the model.
 import { ListPlus, Navigation, Paperclip, Send, Square } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { attachmentName, checkRequestBudget, MAX_FILE_BYTES, prepareAttachment, type PreparedAttachment } from '../../client/attachments.ts';
 import { log } from '../../log.ts';
 import { pickFiles } from '../../platform/dialogs.ts';
@@ -18,6 +18,7 @@ export function Composer({ entry }: { entry: ConversationEntry }) {
   const [text, setText] = useState('');
   const [files, setFiles] = useState<PreparedAttachment[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
   const send = useConversations((s) => s.send);
   const cancel = useConversations((s) => s.cancel);
   const active = !!entry.turn?.active;
@@ -63,6 +64,7 @@ export function Composer({ entry }: { entry: ConversationEntry }) {
     setText('');
     setFiles([]);
     setProblem(null);
+    box.current?.focus(); // after a click on Steer or Queue, typing continues in the box
     void send(entry.sessionId, t, { mode, parts: files.map((f) => f.part) });
   };
   const empty = !text.trim() && !files.length;
@@ -78,6 +80,7 @@ export function Composer({ entry }: { entry: ConversationEntry }) {
             <Paperclip />
           </Button>
           <Textarea
+            ref={box}
             aria-label="Message"
             placeholder={active ? 'Queue a message for after this turn, or steer the agent…' : 'Message the agent'}
             rows={2}

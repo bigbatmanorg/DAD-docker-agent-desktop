@@ -1,8 +1,26 @@
 // Entry point of `npm run mock-model`: the mock model on a fixed port for GUI checks.
+// MOCK_MODEL_LOG=<file> appends one JSON line per model request: the model name, the parts of the
+// last user message (text shortened, data URLs cut) and whether it was a title request.
+import { appendFileSync } from 'node:fs';
 import { startMockModelServer } from './mock-model-server.ts';
 
 const port = Number(process.env.MOCK_MODEL_PORT || process.argv[2] || 18765);
+const logFile = process.env.MOCK_MODEL_LOG;
 const server = await startMockModelServer({ port });
 console.log(server.url);
+if (logFile) {
+  let seen = 0;
+  setInterval(() => {
+    for (; seen < server.requests.length; seen++) {
+      const body = server.requests[seen]!.body as { model?: string; messages?: { role: string; content?: unknown }[] };
+      const msgs = body.messages ?? [];
+      const title = JSON.stringify(msgs).includes('generates concise, descriptive titles');
+      const user = [...msgs].reverse().find((m) => m.role === 'user');
+      const content = typeof user?.content === 'string' ? user.content : JSON.stringify(user?.content ?? '');
+      const short = content.replace(/data:([\w/+.-]+);base64,[A-Za-z0-9+/=]{20,}/g, 'data:$1;base64,…').slice(0, 400);
+      appendFileSync(logFile, JSON.stringify({ at: new Date().toISOString(), model: body.model, title, user: short }) + '\n');
+    }
+  }, 200);
+}
 process.on('SIGINT', () => void server.close().then(() => process.exit(0)));
 process.on('SIGTERM', () => void server.close().then(() => process.exit(0)));

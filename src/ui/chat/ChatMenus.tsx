@@ -116,7 +116,7 @@ export function PolicyMenu({ entry }: { entry: ConversationEntry }) {
   const loose = current === 'autonomous';
   return (
     <div className="relative" ref={ref}>
-      <button className={cn(triggerClass, loose && 'border-destructive font-semibold text-destructive')} aria-expanded={open} aria-label="Permission mode" title={cur.description} disabled={!entry.session} onClick={() => setOpen(!open)}>
+      <button className={cn(triggerClass, loose && 'border-destructive font-semibold text-destructive')} aria-expanded={open} aria-label="Permission mode" disabled={!entry.session} onClick={() => setOpen(!open)}>
         {loose ? <ShieldOff className="size-3.5" /> : <Shield className="size-3.5 text-muted-foreground" />}
         <span>{cur.label}</span>
         <ChevronDown className="size-3 text-muted-foreground" />
