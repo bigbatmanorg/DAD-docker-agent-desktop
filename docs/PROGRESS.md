@@ -65,6 +65,7 @@ Evidence (all run on 2026-12-03):
 - Linux: 0.1.0 installed with `install.sh` into a sandbox `HOME` under `.work/` updated itself to
   0.1.1 and restarted (`dad.log`).
 
-Not verified: `install.ps1` from 0.1.1 on a fresh Windows install (the PATH/`dad.cmd` part was
-exercised through the app's migration, which writes the same files); it is covered by the fresh
-install in milestone 8.
+- Windows: uninstall and fresh install with the 0.1.1 `install.ps1`: the user PATH holds only
+  `<app>\bin`, `dad.cmd` is written, and `dad C:\dadwork\proj` from cmd.exe opened the window.
+
+Not verified: nothing open for this milestone.
