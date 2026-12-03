@@ -49,12 +49,16 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     if (follow && items.length) v.scrollToIndex(items.length - 1, { align: 'end' });
   }, [items, follow, v]);
+  // Subscribing to chatAgents re-renders when the agent is chosen. All hooks run before the early
+  // return below (review U9).
+  useConversations((s) => s.chatAgents[sessionId]);
+  const recheck = useConversations((s) => s.recheck);
   if (!entry) return null;
   const state = entry.turn?.state;
-  const approvals = state ? [...state.approvals.values()] : [];
+  // Approval, step-limit and question panels only while the turn runs (review U2).
+  const live = !!entry.turn?.active;
+  const approvals = state && live ? [...state.approvals.values()] : [];
   const title = state?.title ?? entry.session?.title ?? 'Untitled chat';
-  // Subscribing to chatAgents re-renders when the agent is chosen.
-  useConversations((s) => s.chatAgents[sessionId]);
   const agent = chatAgent(sessionId);
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -70,6 +74,11 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
           <ModelMenu entry={entry} />
           <PolicyMenu entry={entry} />
           {state ? <RunStatusBadge status={state.status} /> : null}
+          {state?.status === 'unknown' && !live ? (
+            <Button size="sm" variant="outline" onClick={() => void recheck(sessionId)} title="Ask the runtime whether this turn still runs">
+              Check again
+            </Button>
+          ) : null}
           {state && state.transport === 'error' ? <Badge variant="destructive">transport error</Badge> : null}
           <ExportButton entry={entry} title={title || 'Untitled chat'} />
           <Button size="icon-sm" variant="ghost" aria-label="Reload history from the runtime" title="Reload history from the runtime" onClick={() => void loadHistory(sessionId)} disabled={!!entry.turn?.active}>
@@ -140,7 +149,7 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
           <AlertTriangle className="mt-0.5 size-4 shrink-0" /> <span className="min-w-0 break-words">{entry.lastError}</span>
         </div>
       ) : null}
-      {state?.iterationLimit ? <IterationLimitPanel sessionId={sessionId} max={state.iterationLimit.max} /> : null}
+      {live && state?.iterationLimit ? <IterationLimitPanel sessionId={sessionId} max={state.iterationLimit.max} /> : null}
       {approvals.map((a) => (
         <ApprovalPanel key={`${a.sessionId}|${a.toolCallId}`} sessionId={sessionId} approval={a} />
       ))}

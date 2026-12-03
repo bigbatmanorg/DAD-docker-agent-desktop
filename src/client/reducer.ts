@@ -213,13 +213,53 @@ export class RunState {
   markTransportEnded(how: 'eof' | 'cancelled' | 'error', message?: string): void {
     this.transport = how === 'error' ? 'error' : 'closed';
     if (!this.sawStop) {
-      // No terminal event from the runtime: do not claim completion.
+      // No terminal event from the runtime: do not claim completion. Nothing can be answered
+      // without the stream, so approvals, the step limit and questions are closed (review U2).
       this.status = how === 'cancelled' ? 'cancelling' : 'disconnected';
+      this.closeWaiting(how === 'cancelled' ? 'The turn was stopped before an answer.' : 'The connection ended before an answer.');
       if (how !== 'cancelled') this.push({ kind: 'gap', text: message ? `Stream ended without stream_stopped: ${message}` : 'Stream ended without stream_stopped; state will be reconciled from the runtime.' }, this.rootSessionId, 'explicit', null, Date.now());
     }
     for (const s of this.sessions.values()) s.streaming = false;
     this.stack = [];
     this.bump();
+  }
+  /** The run could not start (the request failed). */
+  markFailed(message: string): void {
+    this.status = 'failed';
+    this.lastError = message;
+    this.transport = 'error';
+    this.closeWaiting('The turn failed before an answer.');
+    this.bump();
+  }
+  /** The runtime is gone (helper stopped): nothing to ask. */
+  markDisconnected(): void {
+    this.status = 'disconnected';
+    this.closeWaiting('The runtime stopped before an answer.');
+    this.bump();
+  }
+  /** The runtime could not tell whether the turn still runs (it keeps being checked). */
+  markUnknown(): void {
+    this.status = 'unknown';
+    this.closeWaiting('The turn state is unknown.');
+    this.bump();
+  }
+  /** The runtime is idle after a Stop. */
+  markCancelled(): void {
+    if (this.status !== 'finished' && this.status !== 'failed') this.status = 'cancelled';
+    this.closeWaiting('The turn was stopped before an answer.');
+    this.bump();
+  }
+  /** Closes everything that waits for the user: no panel may stay without a running turn. */
+  private closeWaiting(why: string): void {
+    for (const a of this.approvals.values()) {
+      const idx = this.byTool.get(a.toolCallId);
+      const it = idx !== undefined ? this.items[idx] : undefined;
+      if (idx !== undefined && it && it.kind === 'tool' && it.status === 'awaiting-approval') this.patchTool(idx, { status: 'error', blockedMessage: why });
+    }
+    this.approvals.clear();
+    this.iterationLimit = null;
+    for (const el of this.elicitations.values()) this.setElicitationItem(el.itemId, { status: 'closed', answer: null });
+    this.elicitations.clear();
   }
   /** Apply authoritative status from GET /status or /snapshot after a transport loss or cancel. */
   reconcile(streaming: boolean): void {
@@ -438,7 +478,11 @@ export class RunState {
         n.streaming = true;
         n.agent = ctx.agent ?? n.agent;
         this.stack.push({ sessionId: sid, agent: ctx.agent });
-        if (sid === this.rootSessionId) this.status = 'running';
+        if (sid === this.rootSessionId) {
+          // A new root turn (a follow-up in the same stream) starts without the last turn's error (U12).
+          this.status = 'running';
+          this.lastError = null;
+        }
         else if (!this.delegations.has(sid)) {
           const idx = this.push({ kind: 'delegation', childSessionId: sid, childAgent: ctx.agent ?? '?', status: 'running' }, n.parentSessionId, 'explicit', null, at);
           this.delegations.set(sid, idx);

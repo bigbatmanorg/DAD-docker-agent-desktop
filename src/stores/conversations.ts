@@ -74,6 +74,8 @@ interface ConversationsStore {
   approve(id: string, confirmation: ResumeConfirmation, opts?: { reason?: string; toolName?: string; sessionId?: string }): Promise<void>;
   answerElicitation(id: string, key: string, action: 'accept' | 'decline' | 'cancel', content: Record<string, unknown> | null): Promise<void>;
   answerLimit(id: string, decision: 'continue' | 'stop'): Promise<void>;
+  /** Asks the runtime again about a turn whose state is unknown. */
+  recheck(id: string): Promise<void>;
   rename(id: string, title: string): Promise<void>;
   remove(id: string): Promise<void>;
   /** Forget everything (runtime restarted on another folder or stopped). */
@@ -255,7 +257,11 @@ export const useConversations = create<ConversationsStore>((set, get) => {
         const prev = entry.turn;
         let lastTitle: string | null = null;
         const askedFor = new Set<string>();
+        // This turn may outlive its chat entry (reset() after a restart, remove()): its callbacks
+        // touch the store only while the entry still holds this turn (review U10).
+        const mine = () => get().open[id]?.turn === turn;
         const turn: TurnController = new TurnController(api(), id, () => {
+          if (!mine()) return;
           bump(id);
           // A steering or follow-up message is picked up when its user_message arrives in the stream.
           const cur = get().open[id];
@@ -277,18 +283,22 @@ export const useConversations = create<ConversationsStore>((set, get) => {
           }
         });
         const model = get().chatModels[id] ?? entry.resetModel ?? undefined;
-        patch(id, { turn, pastStates: prev ? [...entry.pastStates, prev.state] : entry.pastStates, pending: [], resetModel: null });
+        prev?.dispose();
+        patch(id, { turn, pastStates: prev ? [...entry.pastStates, prev.state] : entry.pastStates, pending: [] });
         await log(`chat: turn started session=${id} agent=${agent}${model ? ` model=${model}` : ''}${parts ? ` attachments=${opts.parts!.length}` : ''}`);
         // start() replaces `finished` synchronously, so the handler below sees this turn's end.
         const started = turn.start({ agentId: agent, messages: [message], ...(model ? { model } : {}) });
         void turn.finished.then(async () => {
-          patch(id, { pending: [] });
           await log(`chat: turn ended status=${turn.state.status}`);
+          if (!mine()) return;
+          patch(id, { pending: [] });
           void get().refreshChanges();
           bump(id);
           await get().refreshSessions();
         });
         await started;
+        // The override reset reached docker-agent only once the run is open (review U11).
+        if (entry.resetModel && mine() && turn.state.transport !== 'error') patch(id, { resetModel: null });
       } catch (e) {
         patch(id, { lastError: errText(e) });
       }
@@ -333,6 +343,12 @@ export const useConversations = create<ConversationsStore>((set, get) => {
       }
       bump(id);
     },
+    async recheck(id) {
+      const t = get().open[id]?.turn;
+      if (!t) return;
+      await t.recheck();
+      bump(id);
+    },
     async rename(id, title) {
       try {
         await api().updateTitle(id, title);
@@ -352,6 +368,7 @@ export const useConversations = create<ConversationsStore>((set, get) => {
         await log(`chat: deleted session=${id}`);
         set(chatMaps(await updateChat(projectDir(), id, null)));
         const open = { ...get().open };
+        open[id]?.turn?.dispose();
         delete open[id];
         set({ open, selected: get().selected === id ? null : get().selected });
         await get().refreshSessions();
@@ -360,10 +377,16 @@ export const useConversations = create<ConversationsStore>((set, get) => {
       }
     },
     reset() {
+      for (const e of Object.values(get().open)) e.turn?.dispose();
       set({ sessions: [], sessionsError: null, createError: null, selected: null, open: {}, chatAgents: {}, chatModels: {}, changes: null });
     },
   };
 });
+
+/** Whether a turn runs in any chat of this window (asked before restarts, updates and closing). */
+export function anyTurnRunning(): boolean {
+  return Object.values(useConversations.getState().open).some((e) => e.turn?.active);
+}
 
 /** Items to render: native history plus live items of turns started in this window. */
 export function visibleItems(entry: ConversationEntry): TimelineItem[] {

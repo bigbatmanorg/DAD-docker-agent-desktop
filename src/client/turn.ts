@@ -15,6 +15,17 @@ export interface TurnOptions {
   model?: string;
 }
 
+export interface TurnTimings {
+  /** How long reconcile() waits for the runtime to go idle after a Stop or a lost stream. */
+  reconcileMs?: number;
+  /** Poll interval within reconcile(). */
+  pollMs?: number;
+  /** After that, how often the runtime is asked again while the state is unknown (review U5). */
+  watchMs?: number;
+  /** And for how long. */
+  watchForMs?: number;
+}
+
 export class TurnController {
   readonly state: RunState;
   private readonly api: DockerAgentApi;
@@ -23,13 +34,16 @@ export class TurnController {
   private cancelRequested = false;
   private running = false;
   private abort: AbortController | null = null;
+  private readonly timings: Required<TurnTimings>;
+  private watching: ReturnType<typeof setTimeout> | null = null;
   /** Resolves when the turn has fully ended and been reconciled. */
   finished: Promise<void> = Promise.resolve();
 
-  constructor(api: DockerAgentApi, sessionId: string, onChange: () => void = () => undefined, state?: RunState) {
+  constructor(api: DockerAgentApi, sessionId: string, onChange: () => void = () => undefined, state?: RunState, timings: TurnTimings = {}) {
     this.api = api;
     this.state = state ?? new RunState(sessionId);
     this.onChange = onChange;
+    this.timings = { reconcileMs: 5000, pollMs: 150, watchMs: 2000, watchForMs: 10 * 60_000, ...timings };
   }
 
   get sessionId(): string {
@@ -72,10 +86,7 @@ export class TurnController {
         end();
         return;
       }
-      this.state.status = 'failed';
-      this.state.lastError = e instanceof Error ? e.message : String(e);
-      this.state.transport = 'error';
-      this.state.version++;
+      this.state.markFailed(e instanceof Error ? e.message : String(e));
       end();
       throw e;
     }
@@ -103,41 +114,80 @@ export class TurnController {
     })();
   }
 
-  /** Server-verified reconciliation after cancel or transport loss (never replays the prompt). */
-  async reconcile(maxWaitMs = 5000): Promise<void> {
+  /**
+   * Server-verified reconciliation after cancel or transport loss (never replays the prompt). When
+   * the runtime still runs the turn after `reconcileMs`, the state becomes `unknown` and the runtime
+   * keeps being asked in the background until it is idle (review U5): a turn never stays
+   * "stopping" or "running" after it has ended here.
+   */
+  async reconcile(maxWaitMs = this.timings.reconcileMs): Promise<void> {
     const deadline = Date.now() + maxWaitMs;
     for (;;) {
-      try {
-        const st = await this.api.getStatus(this.sessionId);
-        if (!st.streaming || Date.now() > deadline) {
-          this.state.reconcile(st.streaming);
-          this.onChange();
-          return;
-        }
-      } catch (e) {
-        // 404: the session never ran on this server (for example cancelled before the request
-        // arrived), so nothing is streaming.
-        if (e instanceof AgentClientError && e.category === 'not_found') {
-          this.state.reconcile(false);
-          this.onChange();
-          return;
-        }
-        // The runtime is gone (helper stopped): the turn is disconnected; nothing to ask.
-        if (e instanceof AgentClientError && e.category === 'unavailable') {
-          this.state.status = 'disconnected';
-          this.state.version++;
-          this.onChange();
-          return;
-        }
-        if (Date.now() > deadline) {
-          this.state.status = 'unknown';
-          this.state.version++;
-          this.onChange();
-          return;
-        }
+      const r = await this.askStatus();
+      if (r !== 'streaming' && r !== 'error') return;
+      if (Date.now() > deadline) {
+        this.state.markUnknown();
+        this.onChange();
+        this.watchUntilIdle();
+        return;
       }
-      await new Promise((r) => setTimeout(r, 150));
+      await new Promise((res) => setTimeout(res, this.timings.pollMs));
     }
+  }
+
+  /** One status question; applies a final answer to the state. */
+  private async askStatus(): Promise<'idle' | 'streaming' | 'gone' | 'error'> {
+    try {
+      const st = await this.api.getStatus(this.sessionId);
+      if (st.streaming) return 'streaming';
+      this.settleIdle();
+      return 'idle';
+    } catch (e) {
+      // 404: the session never ran on this server (for example cancelled before the request
+      // arrived), so nothing is streaming.
+      if (e instanceof AgentClientError && e.category === 'not_found') {
+        this.settleIdle();
+        return 'idle';
+      }
+      // The runtime is gone (helper stopped): the turn is disconnected; nothing to ask.
+      if (e instanceof AgentClientError && e.category === 'unavailable') {
+        this.state.markDisconnected();
+        this.onChange();
+        return 'gone';
+      }
+      return 'error';
+    }
+  }
+
+  private settleIdle(): void {
+    if (this.cancelRequested) this.state.markCancelled();
+    else this.state.reconcile(false);
+    this.onChange();
+  }
+
+  private watchUntilIdle(): void {
+    this.dispose();
+    const until = Date.now() + this.timings.watchForMs;
+    const tick = async () => {
+      this.watching = null;
+      const r = await this.askStatus();
+      if ((r === 'streaming' || r === 'error') && Date.now() < until && this.state.status === 'unknown') {
+        this.watching = setTimeout(() => void tick(), this.timings.watchMs);
+      }
+    };
+    this.watching = setTimeout(() => void tick(), this.timings.watchMs);
+  }
+
+  /** "Check again" for a turn whose state is unknown. */
+  async recheck(): Promise<void> {
+    if (this.running) return;
+    await this.askStatus();
+  }
+
+  /** Stops background status checks (the chat was closed or the runtime restarted). */
+  dispose(): void {
+    if (this.watching) clearTimeout(this.watching);
+    this.watching = null;
   }
 
   /**
