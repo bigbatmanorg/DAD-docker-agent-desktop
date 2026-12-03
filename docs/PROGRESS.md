@@ -105,6 +105,30 @@ followed by one report per released milestone.
   start-up. Windows check: 5 rounds × 3 windows started at once on one folder: 15/15 reached
   `agents:`, no failures, one `agents` folder left. Released as 0.1.9.
 
+### 2026-12-03 — 0.3 M1: the shell-tool stop test needs a job outside docker-agent's process group
+
+- Evidence: the first version of the `[[sleeper]]` integration test (`sleep` in the foreground
+  plus `sh -c 'sleep … &'`) passed against the old helper too: on SIGTERM docker-agent kills the
+  shell tool's own process group, which also holds a plain background job.
+- Change: the scenario starts the background job with `setsid` (its own session and group), which
+  is what the old helper left behind. With it the old helper fails (1 `sleep` left) and the new
+  one passes. On Windows the scenario runs `Start-Sleep` (Job Object; passed before and after).
+
+### 2026-12-03 — 0.3 M1: component tests need `@testing-library/dom` too
+
+- Evidence: `@testing-library/react` 16 declares `@testing-library/dom` ^10 as a peer dependency;
+  without it the tests cannot run.
+- Change: dev dependencies `@testing-library/react` 16.3.3, `@testing-library/dom` 10.4.2 and
+  `jsdom` 31.0.1 (the roadmap names the first and the last).
+
+### 2026-12-03 — 0.3 M1: the helper download raced like the runtime download
+
+- Evidence: `resolveBridge` downloaded to the fixed name `<helper>.download` and removed it first,
+  so two windows starting at once on an empty `DAD_HOME` could delete each other's file (same
+  defect as H1, in the app instead of the helper).
+- Change: a unique temporary name; when the final rename fails but the target already has the
+  expected hash, that is success. Verified by the two-window first starts (5 rounds per system).
+
 ## Milestone reports
 
 ### Milestone 1 — Fix the shell (0.1.1), released 2026-12-03
@@ -458,3 +482,67 @@ install fixed a bug in a file after approving `edit_file` and a test command (sc
 **Tools installed for the work**: Go 1.24.4 on the Windows lab machine (go.dev zip, `C:\go-sdk`),
 Node 22.23.5 on the Linux machine (nodejs.org tarball, `/opt/node22`; vitest 5's failure reporter
 needs Node 21+), tcpdump on Linux (Debian package, for the WebKit stream investigation).
+
+### 0.3 Milestone 1 — Fix what the review found (0.2.1)
+
+Helper (`bridge/`), each with a test that failed on the old code:
+
+- H1 `fetch`: unique `<out>.part-<random>`, `Sync`, hash from disk, rename; success when the
+  target already has the hash or another process won the race. Tests: 4 concurrent downloads of
+  one target (old: 2 failed with `chmod …part: no such file`), existing target not downloaded
+  (old: downloaded).
+- H2 the child gets real files (stderr = log file, stdout = `os.Pipe` closed after start), Wait at
+  once. Test: fake runtime that exits after ready while a grandchild holds its output (old: no
+  `runtime-exit` within 5 s).
+- H3 Linux: child subreaper + `/proc` walk, SIGTERM all, SIGKILL after 5 s; SIGPIPE handled.
+  Test `[[sleeper]]` (`setsid sleep … & sleep …` through the shell tool): old helper left 1
+  `sleep`, new one none; on Windows (`Start-Sleep`, CI) passes.
+- H4 lifelines before start: tests for stdin closed and host process gone during start-up (old:
+  helper still running).
+- H5 stall/cancel: tests for no bytes, no response headers, cancel, stdin end (old: hung). The
+  app shows "The download stalled … retry".
+- H6 config env `DOCKER_AGENT_AUTO_UPDATE` dropped (test; old: kept). H7 `runtime.log` 0600 in a
+  0700 folder, rotation to the last 1 MB above 5 MB every 10 s (tests; old: 644/755, no
+  rotation). H8 rename retried 5×, stale `.dad-private-*` removed (tests). H9 499 for a
+  cancelled request (test; old: 200).
+- Also covered now: SIGTERM and SIGHUP, host gone after ready, 30 s start-up timeout, https
+  redirect (existing test).
+
+App:
+
+- A1 measured. Linux (WebKitWebProcess RSS, `[[big]]` = 2 MB and `[[big20]]` = 20 MB of shell
+  output): 280 → peak 319 MB, and 277 → peak 951 MB (316 MB after the turn). Windows
+  (largest `msedgewebview2` private memory): with XMLHttpRequest 55 → 89 MB and 92 → 433 MB
+  (238 MB after); with `fetch()` streaming 57 → 82 MB and 86 → 321 MB (127 MB after). WebView2
+  delivered the `[[write]]` approval through `fetch()` (approved, file written), so Windows now
+  streams with `fetch()`; Linux keeps XMLHttpRequest. The Linux number is above 300 MB and is
+  listed under "Open problems" in the roadmap.
+- A2 `<file>.lock` (a folder, `createDirectory` fails when it exists; Neutralino 6.11 source
+  checked), stale after 5 s, around every read-modify-write of `settings.json` and `chats.json`.
+  Test with interleaved writers (without the lock one update is lost; with it none).
+- A3 is milestone 5. A4 old helper builds (> 7 days, not in `ps -eo args`) are deleted at start;
+  unit test of the selection. A5 the reopened chat shows the stored totals (`input_tokens`,
+  `output_tokens`; cost from the messages); integration test that they equal the live report,
+  component test of the label. A6 13 component tests (Composer, ApprovalPanel, SessionList,
+  agent picker). A7 one test per catalog provider with a key variable.
+
+Checks run:
+
+- `npm run typecheck`, `npm test` (150 tests with the integration suites), `go vet` (Linux and
+  `GOOS=windows`) and `go test` in `bridge/`, `npm run build`; CI on `ubuntu-latest` and
+  `windows-latest` green, including all new Go and integration tests on Windows.
+- Linux, built app under Xvfb: `[[sleeper]]` chat, window closed (`DAD_EXIT_AFTER_MS`, same code
+  path, "closing with a running turn"): `sleep`, `docker-agent`, `dad-bridge` all gone 0.05 s
+  later; same after `kill -9` of dad (0.06 s). Two windows started at once on an empty
+  `DAD_HOME` (settings.json only, real docker-agent download): 5/5 rounds both running, hash
+  equal to the lock, no temporary files. `runtime.log` mode 600, folder 700.
+- Windows lab machine (desktop session, UI Automation): the same two-window first starts 5/5;
+  `Start-Sleep` through the shell tool gone 0.1 s after closing the window (confirmation shown)
+  and 0.4 s after ending `dad.exe`; saving a key while `[[slow]]` streamed: saved, runtime
+  restarted, `.env` holds the variable, no `.dad-private-*` left.
+
+Not verified: the Linux close through a window manager (Xvfb has none; `DAD_EXIT_AFTER_MS` uses
+the same close handler). No real-model run: this milestone does not change what is sent to the
+model.
+
+Installed: dev dependencies `@testing-library/react`, `@testing-library/dom`, `jsdom` (npm).

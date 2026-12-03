@@ -4,6 +4,7 @@ import { DockerAgentApi } from '../client/api.ts';
 import { fetchTransport, type Endpoint } from '../client/transport.ts';
 import type { AgentSource } from '../runtime/staging.ts';
 import type { SupervisorState } from '../runtime/supervisor.ts';
+import { isWindows } from '../platform/paths.ts';
 
 export interface AgentInfo { name: string; description: string; source: AgentSource }
 
@@ -28,7 +29,9 @@ export const useRuntime = create<RuntimeStore>((set) => ({
   projectDir: null,
   stopped: null,
   connect(endpoint, agents, folder, projectDir) {
-    set({ state: 'running', api: new DockerAgentApi(fetchTransport(endpoint)), agents, folder, projectDir, stopped: null });
+    // WebView2 delivers fetch() streams (and keeps less memory than XMLHttpRequest, docs/PROGRESS.md);
+    // WebKitGTK does not.
+    set({ state: 'running', api: new DockerAgentApi(fetchTransport(endpoint, { streamWith: isWindows() ? 'fetch' : 'xhr' })), agents, folder, projectDir, stopped: null });
   },
   setState(state, error) {
     if (state === 'running') set({ state });

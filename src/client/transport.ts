@@ -188,7 +188,17 @@ function xhrStream(endpoint: Endpoint, req: HttpRequest): Promise<HttpStream> {
   });
 }
 
-export function fetchTransport(endpoint: Endpoint): Transport {
+export interface TransportOptions {
+  /**
+   * How event streams are read. 'xhr' (the default where XMLHttpRequest exists): WebKitGTK withholds
+   * fetch() stream data. 'fetch': streams without keeping the whole response in one string; used
+   * where the webview delivers fetch() streams correctly (WebView2) and in Node.
+   */
+  streamWith?: 'xhr' | 'fetch';
+}
+
+export function fetchTransport(endpoint: Endpoint, opts: TransportOptions = {}): Transport {
+  const streamWith = opts.streamWith ?? (typeof XMLHttpRequest !== 'undefined' ? 'xhr' : 'fetch');
   const init = (req: HttpRequest, signal: AbortSignal): RequestInit => ({
     method: req.method,
     headers: { ...(req.headers ?? {}), Authorization: `Bearer ${endpoint.token}` },
@@ -238,7 +248,7 @@ export function fetchTransport(endpoint: Endpoint): Transport {
     },
 
     async stream(req) {
-      if (typeof XMLHttpRequest !== 'undefined') return xhrStream(endpoint, req);
+      if (streamWith === 'xhr') return xhrStream(endpoint, req);
       const ctl = new AbortController();
       const unlink = link(req.signal, ctl);
       let cancelled = false;

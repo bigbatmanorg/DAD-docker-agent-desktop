@@ -22,7 +22,7 @@ same commit.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 1. Fix what the review found | 0.2.1 | not started |
+| 1. Fix what the review found | 0.2.1 | in progress |
 | 2. Composer: model, permission mode, steering, attachments | 0.2.2 | not started |
 | 3. Agents screen | 0.2.3 | not started |
 | 4. Chats: search, branch, export, links, folders | 0.2.4 | not started |
@@ -80,14 +80,22 @@ one target, a stalled download, an https redirect.
 
 Done when:
 
-- [ ] Every row above has a test that failed before the fix and passes after, or a written reason
+- [x] Every row above has a test that failed before the fix and passes after, or a written reason
       why no test is possible.
-- [ ] Linux: a chat that runs `sleep 300` through the shell tool, then the window is closed: no
+- [x] Linux: a chat that runs `sleep 300` through the shell tool, then the window is closed: no
       `sleep`, `docker-agent` or `dad-bridge` process is left within 10 s. Same after `kill -9` of
       the app.
-- [ ] Two windows started at the same moment with an empty `DAD_HOME` both reach "running" and
+- [x] Two windows started at the same moment with an empty `DAD_HOME` both reach "running" and
       the docker-agent binary's hash matches the lock (run 5 times).
-- [ ] `stat -c %a` of `runtime.log` prints `600`.
+- [x] `stat -c %a` of `runtime.log` prints `600`.
+
+Open problems:
+
+- A1, Linux: streaming 20 MB of tool output in one turn raised the WebKitWebProcess RSS from
+  277 MB to a peak of 951 MB (2 MB: 280 → 319 MB); it fell back to 316 MB after the turn.
+  WebKitGTK withholds `fetch()` stream data, so the webview keeps reading with XMLHttpRequest,
+  whose `responseText` holds the whole response. Not blocking: the app stays usable and the memory
+  is returned. Windows uses `fetch()` streaming since 0.2.1.
 
 Check on Windows: the `sleep`-equivalent (`Start-Sleep 300` through the shell tool) is gone after
 close and after ending `dad.exe`; two simultaneous first starts; saving a key while a chat is

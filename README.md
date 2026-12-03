@@ -84,7 +84,7 @@ found by docker-agent itself.
   settings.json                 provider, default agent, recent folders
   .env                          API keys
   agents/                       your global agents
-  bin/dad-bridge-<hash>         helper builds, one per DAD version
+  bin/dad-bridge-<hash>         helper builds, one per DAD version (old ones removed after 7 days)
   runtime/<tag>/docker-agent    the pinned docker-agent
   engine/                       docker-agent's own config, data and cache (separate from a CLI install)
   projects/<folder>-<hash>/
@@ -125,9 +125,12 @@ manifest.
   attachments, steering or follow-up queues, session forking, or remote runtimes.
 - Links in model output are not opened; clicking one copies the address.
 - docker-agent cannot work in a folder whose path contains `..`.
-- Token usage is shown from the usage reports received in the open window ("Usage unknown"
-  before the first one, for example after reopening a chat).
-- Old helper builds in `~/.dad/bin` are not removed.
+- After reopening a chat, its token totals come from the stored session; the cost is the sum of
+  the stored messages' costs and is left out when they have none.
+- Catalog providers (Anthropic, OpenAI, …) were never run with a real key during development;
+  their generated configuration is unit-tested.
+- Linux: a turn that streams very large tool output (20 MB) raises the WebKit process to about
+  950 MB while it streams; it falls back afterwards (docs/PROGRESS.md).
 
 ## Development
 

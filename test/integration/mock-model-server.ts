@@ -25,6 +25,13 @@ export interface MockScenario {
   steps: MockStep[];
 }
 
+function bigOutput(bytes: number): MockScenario {
+  const cmd = process.platform === 'win32'
+    ? `[Console]::Out.Write('x' * ${bytes})`
+    : `head -c ${bytes} /dev/zero | tr '\\0' x`;
+  return { steps: [{ kind: 'tools', calls: [{ name: 'shell', args: { cmd } }] }, { kind: 'text', chunks: ['Big ', 'done.'] }] };
+}
+
 export const DEFAULT_SCENARIOS: Record<string, MockScenario> = {
   // Incremental streaming with multibyte content.
   hello: { steps: [{ kind: 'text', reasoning: ['Thinking ', 'about ', 'it.'], chunks: ['Hello', ', ', 'naïve ', 'wörld ', '🚀', '!'], delayMs: 40 }] },
@@ -65,6 +72,9 @@ export const DEFAULT_SCENARIOS: Record<string, MockScenario> = {
       { kind: 'text', chunks: ['Slept.'] },
     ],
   },
+  // Large tool output (memory checks): a shell command printing about 2 MB or 20 MB.
+  big: bigOutput(2_000_000),
+  big20: bigOutput(20_000_000),
   // Delegation to a sub-agent named "helper".
   delegate: {
     steps: [
