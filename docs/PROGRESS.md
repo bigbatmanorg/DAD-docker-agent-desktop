@@ -1472,3 +1472,14 @@ an early skeleton of `docs/GENERATIVE-UI.md`; this planning commit replaces it.
 **Decision, 2026-12-04:** the user chose option B for milestone 14: DAD implements the selected
 components itself under OpenUI's names and argument order, on `@openuidev/react-lang` and
 `lang-core` only; `@openuidev/react-ui` is not used (its `zustand ^4.5.5` peer conflicts with DAD).
+- Release: CI green on both systems; `update.json` reports 0.5.0; the sandbox-installed copy on
+  Linux and the installed copy on the lab machine updated from 0.4.3 to 0.5.0 and reached
+  `agents:` (Linux: `bridge: ready` with the new helper).
+
+**Summary of 0.4.1–0.5.0** (released 2026-12-04): the model menu lists every model of a custom
+endpoint (0.4.1); several providers at once with a default model and a Providers screen (0.4.2,
+the user-approved settings change, 0.4 settings migrated); a model per agent (0.4.3); one shared
+memory for the built-in agents with a list and Delete on the Agents screen (0.5.0). Open problem
+carried forward: docker-agent's time-based memory ids collide for several `add_memory` calls in one
+batch on Windows (visible tool errors, nothing lost across runtimes). Not verified anywhere in
+this roadmap: window layout on Windows.

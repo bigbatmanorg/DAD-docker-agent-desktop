@@ -1,18 +1,13 @@
 # DAD — Docker Agent Desktop
 
 A Neutralinojs + TypeScript desktop app for Linux x64 and Windows x64 that puts a chat window
-around the official `docker-agent` binary. v0.1.0 (self-updating shell), v0.2.0, v0.3.0 and v0.4.0
-are released (2026-12-03; final report in `docs/PROGRESS.md`). v0.4.0 runs several folders in one
-window (architecture section 2). The current roadmap, `docs/ROADMAP.md`, runs from 0.4.1 to
-v0.5.0: model management (endpoint model lists, several providers, a model per agent), then one
-shared memory for the built-in agents. After v0.5.0 the same file continues to v0.6.0 with
-features from the old project (approved by the user on 2026-12-04), and then to v0.6.1 with the
-compact activity view (milestone 13, spec `docs/ACTIVITY-VIEW.md`; requirement approved
-2026-12-04, its release not yet approved), and then to v0.7.0 with generative UI in conversations
-(milestone 14, OpenUI, spec `docs/GENERATIVE-UI.md`; product direction approved 2026-12-04, its
-release not yet approved). The user
-approved milestone 2's design change on 2026-12-03. Finished plans are in `docs/ROADMAP-0.2.md`,
-`docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
+around the official `docker-agent` binary. v0.1.0 (self-updating shell) through v0.4.0 and the
+0.5 roadmap (0.4.1–v0.5.0: endpoint model lists, several providers, a model per agent, one shared
+memory for the built-in agents) are released (2026-12-04; final report in `docs/PROGRESS.md`).
+v0.4.0 runs several folders in one window (architecture section 2). `docs/ROADMAP.md` is the
+finished 0.5 plan; there is no newer roadmap yet ("After 0.5" lists candidates, to be planned with
+the user). Finished plans are also in `docs/ROADMAP-0.2.md`, `docs/ROADMAP-0.3.md` and
+`docs/ROADMAP-0.4.md`.
 
 ## Read before you change anything
 
