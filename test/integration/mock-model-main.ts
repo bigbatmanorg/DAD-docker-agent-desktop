@@ -1,4 +1,5 @@
 // Entry point of `npm run mock-model`: the mock model on a fixed port for GUI checks.
+// MOCK_MODEL_KEY=<key> makes every request need `Authorization: Bearer <key>` (key checks).
 // MOCK_MODEL_LOG=<file> appends one JSON line per model request: the model name, the parts of the
 // last user message (text shortened, data URLs cut) and whether it was a title request.
 import { appendFileSync } from 'node:fs';
@@ -6,7 +7,7 @@ import { startMockModelServer } from './mock-model-server.ts';
 
 const port = Number(process.env.MOCK_MODEL_PORT || process.argv[2] || 18765);
 const logFile = process.env.MOCK_MODEL_LOG;
-const server = await startMockModelServer({ port });
+const server = await startMockModelServer({ port, ...(process.env.MOCK_MODEL_KEY ? { requireKey: process.env.MOCK_MODEL_KEY } : {}) });
 console.log(server.url);
 if (logFile) {
   let seen = 0;

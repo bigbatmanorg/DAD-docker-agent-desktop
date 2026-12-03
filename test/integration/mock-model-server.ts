@@ -137,7 +137,10 @@ function toolRounds(messages: ChatMessage[]): number {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function startMockModelServer(opts: { scenarios?: Record<string, MockScenario>; port?: number } = {}): Promise<MockModelServer> {
+/** The models GET /v1/models lists (roadmap 0.5 milestone 1). */
+export const MOCK_MODELS = ['mock-model', 'mock-model-2'];
+
+export async function startMockModelServer(opts: { scenarios?: Record<string, MockScenario>; port?: number; models?: string[]; requireKey?: string } = {}): Promise<MockModelServer> {
   const scenarios = { ...DEFAULT_SCENARIOS, ...(opts.scenarios ?? {}) };
   const requests: { path: string; body: unknown; authorization?: string }[] = [];
   let callSeq = 0;
@@ -156,9 +159,14 @@ export async function startMockModelServer(opts: { scenarios?: Record<string, Mo
           return;
         }
         requests.push({ path: url, body, ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}) });
+        // With requireKey every request must carry it (key checks of list-models and the runtime).
+        if (opts.requireKey && req.headers.authorization !== `Bearer ${opts.requireKey}`) {
+          res.writeHead(401, { 'content-type': 'application/json' }).end('{"error":"missing or wrong key"}');
+          return;
+        }
         if (req.method === 'GET' && url.endsWith('/models')) {
           res.writeHead(200, { 'content-type': 'application/json' });
-          res.end(JSON.stringify({ object: 'list', data: [{ id: 'mock-model', object: 'model', owned_by: 'dad-tests' }] }));
+          res.end(JSON.stringify({ object: 'list', data: (opts.models ?? MOCK_MODELS).map((id) => ({ id, object: 'model', owned_by: 'dad-tests' })) }));
           return;
         }
         if (!url.endsWith('/chat/completions')) {
