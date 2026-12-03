@@ -1,7 +1,7 @@
 // Starts and stops dad-bridge, which starts and stops docker-agent (architecture sections 3 and 6).
 import { log } from '../log.ts';
 import { hostPid } from '../platform/env.ts';
-import { exists, mkdirp } from '../platform/fs.ts';
+import { mkdirp } from '../platform/fs.ts';
 import { join } from '../platform/paths.ts';
 import { spawnHelper, type HelperProcess } from '../platform/proc.ts';
 
@@ -17,6 +17,8 @@ export interface SupervisorOptions {
   /** canonical folder string */
   folder: string;
   env: Record<string, string>;
+  /** DAD_HOME/.env when it exists, else '' */
+  envFile: string;
   onChange?: (s: Supervisor) => void;
 }
 
@@ -42,7 +44,6 @@ export class Supervisor {
   /** The JSON config line for `dad-bridge serve` (architecture section 3.1). */
   async helperConfig(): Promise<Record<string, unknown>> {
     const { home, projectDir } = this.opts;
-    const envFile = join(home, '.env');
     return {
       runtime: this.opts.runtime,
       agentsDir: join(projectDir, 'agents'),
@@ -51,7 +52,7 @@ export class Supervisor {
       configDir: join(home, 'engine', 'config'),
       dataDir: join(home, 'engine', 'data'),
       cacheDir: join(home, 'engine', 'cache'),
-      envFile: (await exists(envFile)) ? envFile : '',
+      envFile: this.opts.envFile,
       env: this.opts.env,
       allowedOrigin: window.location.origin,
       logFile: join(projectDir, 'runtime.log'),

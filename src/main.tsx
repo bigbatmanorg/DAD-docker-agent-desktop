@@ -5,13 +5,16 @@ import { log, rotateLog } from './log.ts';
 import { onWindowClose, exitApp } from './platform/app.ts';
 import { pickFolder } from './platform/dialogs.ts';
 import { getEnv } from './platform/env.ts';
+import { isDirectory } from './platform/fs.ts';
 import { canonicalFolder, dadHome, join, projectKey } from './platform/paths.ts';
 import { errText, resolveBridge } from './provision/bridge.ts';
 import { resolveRuntime } from './provision/runtime.ts';
 import { writeEngineConfig } from './runtime/engine-config.ts';
 import { stageAgents } from './runtime/staging.ts';
+import { savedKeyNames, saveKey } from './runtime/secrets.ts';
 import { Supervisor } from './runtime/supervisor.ts';
-import { useStartup, type AgentSummary } from './stores/startup.ts';
+import { addRecentFolder, useSettings, type Provider } from './stores/settings.ts';
+import { useStartup } from './stores/startup.ts';
 import { StartupScreen } from './ui/StartupScreen.tsx';
 import { checkAndUpdate, ensureWindowsLauncher, type UpdateStatus } from './updater.ts';
 
@@ -51,9 +54,11 @@ function describe(s: UpdateStatus): string {
 }
 
 let supervisor: Supervisor | null = null;
-let starting = false;
+let busy = false;
+/** Set once the helper and runtime are provisioned for this window. */
+let provisioned: { home: string; bridge: string; runtime: string; tag: string } | null = null;
 
-async function listAgents(s: Supervisor): Promise<AgentSummary[]> {
+async function listAgents(s: Supervisor): Promise<{ name: string; description: string }[]> {
   const ep = s.endpoint!;
   const r = await fetch(`${ep.baseUrl}/api/agents`, { headers: { Authorization: `Bearer ${ep.token}` } });
   if (!r.ok) throw new Error(`GET /api/agents: HTTP ${r.status}`);
@@ -61,38 +66,94 @@ async function listAgents(s: Supervisor): Promise<AgentSummary[]> {
   return list.map((a) => ({ name: a.name, description: a.description ?? '' }));
 }
 
-/** Steps 3–6 for a known folder. Errors end in the error screen with a Retry button. */
+async function failed(e: unknown): Promise<void> {
+  const message = errText(e);
+  await log(`startup: failed ${message}`);
+  ui().set({ phase: 'error', error: message, progress: null });
+}
+
+/** Steps 3–5 for a known folder; continues with launch() once a provider is set. */
 async function startRuntime(folder: string): Promise<void> {
-  if (starting) return;
-  starting = true;
+  if (busy) return;
+  busy = true;
   try {
     ui().set({ phase: 'provision', step: 'Checking the helper…', progress: null, error: null, folder });
-    const home = await dadHome();
+    const home = useSettings.getState().home!;
+    const settings = await useSettings.getState().update({
+      recentFolders: addRecentFolder(useSettings.getState().settings.recentFolders, folder),
+    });
     const bridge = await resolveBridge(home, (step) => ui().set({ step }));
-
     ui().set({ step: 'Checking docker-agent…' });
     const runtime = await resolveRuntime(home, bridge, (received, total) =>
-      ui().set({ step: `Downloading docker-agent…`, progress: { received, total } }),
+      ui().set({ step: 'Downloading docker-agent…', progress: { received, total } }),
     );
-
-    ui().set({ phase: 'starting', step: 'Starting the runtime…', progress: null });
-    const projectDir = join(home, 'projects', await projectKey(folder));
-    await stageAgents(join(projectDir, 'agents'));
-    await writeEngineConfig(home);
-    await supervisor?.stop();
-    supervisor = new Supervisor({ bridge, runtime: runtime.path, home, projectDir, folder, env: {} });
-    await supervisor.start();
-    await log(`runtime: running tag=${runtime.tag}`);
-    const agents = await listAgents(supervisor);
-    await log(`agents: ${agents.map((a) => a.name).join(',')}`);
-    ui().set({ phase: 'running', tag: runtime.tag, agents });
+    provisioned = { home, bridge, runtime: runtime.path, tag: runtime.tag };
+    if (!settings.provider) {
+      ui().set({ phase: 'provider', progress: null, savedKeys: await savedKeyNames(home) });
+      await log('provider: setup needed');
+      return;
+    }
   } catch (e) {
-    const message = errText(e);
-    await log(`startup: failed ${message}`);
-    ui().set({ phase: 'error', error: message, progress: null });
+    await failed(e);
+    return;
   } finally {
-    starting = false;
+    busy = false;
   }
+  await launch();
+}
+
+/** Step 6: stage agents, write the engine config, start the helper, list agents. */
+async function launch(): Promise<void> {
+  const folder = ui().folder;
+  if (busy || !provisioned || !folder) return;
+  busy = true;
+  try {
+    const { home, bridge, runtime, tag } = provisioned;
+    ui().set({ phase: 'starting', step: 'Starting the runtime…', progress: null, setupOpen: false });
+    const projectDir = join(home, 'projects', await projectKey(folder));
+    const staged = await stageAgents(join(projectDir, 'agents'), join(home, 'agents'), join(folder, '.dad', 'agents'));
+    const { env, envFile } = await writeEngineConfig(home, useSettings.getState().settings.provider);
+    await supervisor?.stop();
+    supervisor = new Supervisor({ bridge, runtime, home, projectDir, folder, env, envFile });
+    await supervisor.start();
+    await log(`runtime: running tag=${tag}`);
+    const listed = await listAgents(supervisor);
+    await log(`agents: ${listed.map((a) => a.name).join(',')}`);
+    const source = new Map(staged.map((a) => [a.name, a.source]));
+    ui().set({
+      phase: 'running',
+      tag,
+      agents: listed.map((a) => ({ ...a, source: source.get(a.name) ?? 'built-in' })),
+    });
+  } catch (e) {
+    await failed(e);
+  } finally {
+    busy = false;
+  }
+}
+
+async function saveProvider(provider: Provider, key: { name: string; value: string } | null): Promise<void> {
+  if (!provisioned) throw new Error('The helper is not ready yet.');
+  if (key) await saveKey(provisioned.bridge, provisioned.home, key.name, key.value);
+  await useSettings.getState().update({ provider });
+  await log(`provider: saved kind=${provider.kind}${key ? ` key=${key.name}` : ''}`);
+  ui().set({ savedKeys: await savedKeyNames(provisioned.home) });
+  await launch();
+}
+
+async function openSetup(): Promise<void> {
+  if (!provisioned) return;
+  ui().set({ setupOpen: true, savedKeys: await savedKeyNames(provisioned.home) });
+}
+
+async function chooseFolder(picked: string): Promise<void> {
+  const { folder, problem } = await checkFolder(picked);
+  if (!folder) {
+    ui().set({ folderProblem: problem });
+    return;
+  }
+  await log(`folder: ${folder}`);
+  await startRuntime(folder);
 }
 
 async function openFolder(): Promise<void> {
@@ -105,20 +166,19 @@ async function openFolder(): Promise<void> {
     return;
   }
   await log(`folder: dialog returned ${picked ?? '(cancelled)'}`);
-  if (!picked) return;
-  const { folder, problem } = await checkFolder(picked);
-  if (!folder) {
-    ui().set({ folderProblem: problem });
-    return;
-  }
-  await log(`folder: ${folder}`);
-  await startRuntime(folder);
+  if (picked) await chooseFolder(picked);
+}
+
+async function showFolderChooser(problem: string | null): Promise<void> {
+  const recent: string[] = [];
+  for (const f of useSettings.getState().settings.recentFolders) if (await isDirectory(f)) recent.push(f);
+  ui().set({ phase: 'folder', folderProblem: problem, recentFolders: recent });
 }
 
 async function retry(): Promise<void> {
   const folder = ui().folder;
   if (folder) await startRuntime(folder);
-  else ui().set({ phase: 'folder' });
+  else await showFolderChooser(null);
 }
 
 let closing = false;
@@ -144,7 +204,16 @@ async function main(): Promise<void> {
   if (Number.isFinite(exitAfter) && exitAfter > 0) setTimeout(() => void closeWindow(), exitAfter);
 
   createRoot(document.getElementById('root')!).render(
-    <StartupScreen version={window.NL_APPVERSION} onRetry={() => void retry()} onOpenFolder={() => void openFolder()} />,
+    <StartupScreen
+      version={window.NL_APPVERSION}
+      onRetry={() => void retry()}
+      onOpenFolder={() => void openFolder()}
+      onOpenRecent={(f) => void chooseFolder(f)}
+      onSaveProvider={saveProvider}
+      onReloadAgents={() => void launch()}
+      onOpenSetup={() => void openSetup()}
+      onCloseSetup={() => ui().set({ setupOpen: false })}
+    />,
   );
 
   const { folder, problem } = await checkFolder(await resolveTargetPath());
@@ -158,9 +227,11 @@ async function main(): Promise<void> {
   await log(`update: ${describe(status)}`);
   if (status.kind === 'restarting' || status.kind === 'installer-started') return;
 
+  await useSettings.getState().load(await dadHome());
+
   // 2. Folder
   if (!folder) {
-    ui().set({ phase: 'folder', folderProblem: problem });
+    await showFolderChooser(problem);
     return;
   }
   // 3–6

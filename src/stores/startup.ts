@@ -1,8 +1,9 @@
 import { create } from 'zustand';
+import type { AgentSource } from '../runtime/staging.ts';
 
-export type StartupPhase = 'update' | 'folder' | 'provision' | 'starting' | 'running' | 'error';
+export type StartupPhase = 'update' | 'folder' | 'provision' | 'provider' | 'starting' | 'running' | 'error';
 
-export interface AgentSummary { name: string; description: string }
+export interface AgentSummary { name: string; description: string; source: AgentSource }
 
 export interface StartupState {
   phase: StartupPhase;
@@ -12,8 +13,12 @@ export interface StartupState {
   updateText: string;
   folder: string | null;
   folderProblem: string | null;
+  recentFolders: string[];
   tag: string | null;
   agents: AgentSummary[];
+  /** Provider setup opened from the gear button while running. */
+  setupOpen: boolean;
+  savedKeys: Set<string>;
   set(partial: Partial<StartupState>): void;
 }
 
@@ -25,7 +30,10 @@ export const useStartup = create<StartupState>((set) => ({
   updateText: '',
   folder: null,
   folderProblem: null,
+  recentFolders: [],
   tag: null,
   agents: [],
+  setupOpen: false,
+  savedKeys: new Set(),
   set: (partial) => set(partial),
 }));

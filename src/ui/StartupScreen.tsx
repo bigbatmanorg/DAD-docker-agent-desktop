@@ -1,22 +1,50 @@
+import { FolderOpen, RefreshCw, Settings as Gear } from 'lucide-react';
+import type { Provider } from '../stores/settings.ts';
+import { useSettings } from '../stores/settings.ts';
 import { useStartup } from '../stores/startup.ts';
+import { Badge } from './kit/badge.tsx';
+import { Button } from './kit/button.tsx';
+import { ProviderSetup } from './setup/ProviderSetup.tsx';
 
 function mb(n: number): string {
   return (n / 1e6).toFixed(1);
 }
 
-export function StartupScreen(props: { onRetry: () => void; onOpenFolder: () => void; version: string }) {
+export interface StartupScreenProps {
+  version: string;
+  onRetry(): void;
+  onOpenFolder(): void;
+  onOpenRecent(folder: string): void;
+  onSaveProvider(provider: Provider, key: { name: string; value: string } | null): Promise<void>;
+  onReloadAgents(): void;
+  onOpenSetup(): void;
+  onCloseSetup(): void;
+}
+
+const sourceLabel = { 'built-in': 'built-in', global: 'global', project: 'project' } as const;
+
+export function StartupScreen(props: StartupScreenProps) {
   const s = useStartup();
+  const provider = useSettings((x) => x.settings.provider);
   const pct = s.progress && s.progress.total > 0 ? Math.min(100, (100 * s.progress.received) / s.progress.total) : null;
+  const showSetup = s.phase === 'provider' || (s.phase === 'running' && s.setupOpen);
   return (
-    <main className="mx-auto flex h-full max-w-2xl flex-col justify-center gap-5 p-8">
-      <header>
-        <h1 className="text-2xl font-semibold">
-          DAD <span className="text-sm font-normal text-muted-foreground">v{props.version}</span>
-        </h1>
-        <p className="text-muted-foreground">Docker Agent Desktop</p>
+    <main className="mx-auto flex h-full max-w-2xl flex-col justify-center gap-5 overflow-auto p-8">
+      <header className="flex items-start justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold">
+            DAD <span className="text-sm font-normal text-muted-foreground">v{props.version}</span>
+          </h1>
+          <p className="text-muted-foreground">Docker Agent Desktop</p>
+        </div>
+        {s.phase === 'running' && !s.setupOpen && (
+          <Button variant="ghost" size="icon" aria-label="Settings" title="Provider settings" onClick={props.onOpenSetup}>
+            <Gear />
+          </Button>
+        )}
       </header>
 
-      {s.folder && (
+      {s.folder && s.phase !== 'folder' && (
         <section>
           <div className="text-xs uppercase tracking-wide text-muted-foreground">Folder</div>
           <code className="break-all">{s.folder}</code>
@@ -27,12 +55,24 @@ export function StartupScreen(props: { onRetry: () => void; onOpenFolder: () => 
         <section className="flex flex-col items-start gap-3">
           {s.folderProblem && <p className="text-destructive">{s.folderProblem}</p>}
           <p>Choose the folder to work in.</p>
-          <button
-            className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground hover:opacity-90"
-            onClick={props.onOpenFolder}
-          >
-            Open folder…
-          </button>
+          <Button size="lg" onClick={props.onOpenFolder}>
+            <FolderOpen /> Open folder…
+          </Button>
+          {s.recentFolders.length > 0 && (
+            <div className="flex w-full flex-col gap-1">
+              <div className="text-xs uppercase tracking-wide text-muted-foreground">Recent folders</div>
+              {s.recentFolders.map((f) => (
+                <button
+                  key={f}
+                  className="truncate rounded-md px-2 py-1 text-left font-mono text-xs hover:bg-accent"
+                  title={f}
+                  onClick={() => props.onOpenRecent(f)}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -52,27 +92,38 @@ export function StartupScreen(props: { onRetry: () => void; onOpenFolder: () => 
         </section>
       )}
 
+      {showSetup && (
+        <ProviderSetup
+          initial={provider}
+          savedKeys={s.savedKeys}
+          onSave={props.onSaveProvider}
+          {...(s.phase === 'running' ? { onCancel: props.onCloseSetup } : {})}
+        />
+      )}
+
       {s.phase === 'error' && (
         <section className="flex flex-col items-start gap-3 rounded-md border border-destructive/50 p-4">
           <p className="font-medium text-destructive">Start-up failed</p>
           <pre className="max-h-64 w-full overflow-auto whitespace-pre-wrap text-xs">{s.error}</pre>
-          <button
-            className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground hover:opacity-90"
-            onClick={props.onRetry}
-          >
-            Retry
-          </button>
+          <Button onClick={props.onRetry}>Retry</Button>
         </section>
       )}
 
-      {s.phase === 'running' && (
+      {s.phase === 'running' && !s.setupOpen && (
         <section className="flex flex-col gap-2">
-          <p className="font-medium text-success">Runtime ready · docker-agent {s.tag}</p>
+          <div className="flex items-center justify-between">
+            <p className="font-medium text-success">Runtime ready · docker-agent {s.tag}</p>
+            <Button variant="outline" size="sm" onClick={props.onReloadAgents}>
+              <RefreshCw /> Reload agents
+            </Button>
+          </div>
           <div className="text-xs uppercase tracking-wide text-muted-foreground">Agents</div>
           <ul className="flex flex-col gap-1">
             {s.agents.map((a) => (
               <li key={a.name} className="rounded-md border border-border p-2">
-                <div className="font-medium">{a.name}</div>
+                <div className="flex items-center gap-2 font-medium">
+                  {a.name} <Badge variant={a.source === 'built-in' ? 'default' : 'primary'}>{sourceLabel[a.source]}</Badge>
+                </div>
                 <div className="text-muted-foreground">{a.description}</div>
               </li>
             ))}
