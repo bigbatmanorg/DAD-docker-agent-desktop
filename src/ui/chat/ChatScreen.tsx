@@ -1,0 +1,69 @@
+// Chat screen: this folder's chats on the left, the selected conversation on the right.
+import { MessagesSquare, RefreshCw, Settings as Gear } from 'lucide-react';
+import { basename } from '../../platform/paths.ts';
+import { useConversations } from '../../stores/conversations.ts';
+import { useRuntime } from '../../stores/runtime.ts';
+import { useSettings, type Provider } from '../../stores/settings.ts';
+import { useStartup } from '../../stores/startup.ts';
+import { Button } from '../kit/button.tsx';
+import { Dialog, DialogContent, DialogTitle } from '../kit/dialog.tsx';
+import { TooltipProvider } from '../kit/menu.tsx';
+import { EmptyState } from '../kit/misc.tsx';
+import { ProviderSetup } from '../setup/ProviderSetup.tsx';
+import { NewChatButton } from './AgentPicker.tsx';
+import { ConversationView } from './ConversationView.tsx';
+import { SessionList } from './SessionList.tsx';
+
+export interface ChatScreenProps {
+  onReloadAgents(): void;
+  onOpenSetup(): void;
+  onCloseSetup(): void;
+  onSaveProvider(provider: Provider, key: { name: string; value: string } | null): Promise<void>;
+}
+
+export function ChatScreen(props: ChatScreenProps) {
+  const folder = useRuntime((s) => s.folder);
+  const selected = useConversations((s) => s.selected);
+  const createError = useConversations((s) => s.createError);
+  const setupOpen = useStartup((s) => s.setupOpen);
+  const savedKeys = useStartup((s) => s.savedKeys);
+  const provider = useSettings((s) => s.settings.provider);
+  return (
+    <TooltipProvider delayDuration={400}>
+      <div className="flex h-full">
+        <aside className="flex w-64 shrink-0 flex-col gap-2 border-r bg-sidebar p-2">
+          <div className="flex items-center gap-1">
+            <div className="min-w-0 flex-1 px-1">
+              <div className="truncate text-[13px] font-semibold" title={folder ?? ''}>{folder ? basename(folder) || folder : ''}</div>
+              <div className="truncate font-mono text-[10px] text-muted-foreground" title={folder ?? ''}>{folder}</div>
+            </div>
+            <Button size="icon-sm" variant="ghost" aria-label="Reload agents" title="Reload agents" onClick={props.onReloadAgents}>
+              <RefreshCw />
+            </Button>
+            <Button size="icon-sm" variant="ghost" aria-label="Settings" title="Provider settings" onClick={props.onOpenSetup}>
+              <Gear />
+            </Button>
+          </div>
+          <NewChatButton />
+          {createError ? <div className="rounded bg-destructive/10 px-2 py-1 text-xs text-destructive" role="alert">{createError}</div> : null}
+          <SessionList />
+        </aside>
+        <main className="min-w-0 flex-1">
+          {selected ? (
+            <ConversationView sessionId={selected} />
+          ) : (
+            <EmptyState icon={<MessagesSquare />} title="No chat selected">
+              Choose a chat on the left, or start one with “New chat”.
+            </EmptyState>
+          )}
+        </main>
+      </div>
+      <Dialog open={setupOpen} onOpenChange={(o) => (o ? props.onOpenSetup() : props.onCloseSetup())}>
+        <DialogContent wide>
+          <DialogTitle className="sr-only">Provider settings</DialogTitle>
+          <ProviderSetup initial={provider} savedKeys={savedKeys} onSave={props.onSaveProvider} onCancel={props.onCloseSetup} />
+        </DialogContent>
+      </Dialog>
+    </TooltipProvider>
+  );
+}

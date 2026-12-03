@@ -15,7 +15,11 @@ import { savedKeyNames, saveKey } from './runtime/secrets.ts';
 import { Supervisor } from './runtime/supervisor.ts';
 import { addRecentFolder, useSettings, type Provider } from './stores/settings.ts';
 import { useStartup } from './stores/startup.ts';
+import { useConversations } from './stores/conversations.ts';
+import { useRuntime } from './stores/runtime.ts';
+import { ChatScreen } from './ui/chat/ChatScreen.tsx';
 import { StartupScreen } from './ui/StartupScreen.tsx';
+import { Toaster } from './ui/Toaster.tsx';
 import { checkAndUpdate, ensureWindowsLauncher, type UpdateStatus } from './updater.ts';
 
 const ui = () => useStartup.getState();
@@ -114,17 +118,20 @@ async function launch(): Promise<void> {
     const staged = await stageAgents(join(projectDir, 'agents'), join(home, 'agents'), join(folder, '.dad', 'agents'));
     const { env, envFile } = await writeEngineConfig(home, useSettings.getState().settings.provider);
     await supervisor?.stop();
-    supervisor = new Supervisor({ bridge, runtime, home, projectDir, folder, env, envFile });
+    supervisor = new Supervisor({
+      bridge, runtime, home, projectDir, folder, env, envFile,
+      onChange: (sv) => useRuntime.getState().setState(sv.state),
+    });
     await supervisor.start();
     await log(`runtime: running tag=${tag}`);
     const listed = await listAgents(supervisor);
     await log(`agents: ${listed.map((a) => a.name).join(',')}`);
     const source = new Map(staged.map((a) => [a.name, a.source]));
-    ui().set({
-      phase: 'running',
-      tag,
-      agents: listed.map((a) => ({ ...a, source: source.get(a.name) ?? 'built-in' })),
-    });
+    const agents = listed.map((a) => ({ ...a, source: source.get(a.name) ?? 'built-in' }));
+    useConversations.getState().reset();
+    useRuntime.getState().connect(supervisor.endpoint!, agents, folder, projectDir);
+    await useConversations.getState().refreshSessions();
+    ui().set({ phase: 'running', tag, agents });
   } catch (e) {
     await failed(e);
   } finally {
@@ -203,18 +210,32 @@ async function main(): Promise<void> {
   const exitAfter = Number(await getEnv('DAD_EXIT_AFTER_MS'));
   if (Number.isFinite(exitAfter) && exitAfter > 0) setTimeout(() => void closeWindow(), exitAfter);
 
-  createRoot(document.getElementById('root')!).render(
-    <StartupScreen
-      version={window.NL_APPVERSION}
-      onRetry={() => void retry()}
-      onOpenFolder={() => void openFolder()}
-      onOpenRecent={(f) => void chooseFolder(f)}
-      onSaveProvider={saveProvider}
-      onReloadAgents={() => void launch()}
-      onOpenSetup={() => void openSetup()}
-      onCloseSetup={() => ui().set({ setupOpen: false })}
-    />,
-  );
+  const setupProps = {
+    onReloadAgents: () => void launch(),
+    onOpenSetup: () => void openSetup(),
+    onCloseSetup: () => ui().set({ setupOpen: false }),
+    onSaveProvider: saveProvider,
+  };
+  function Root() {
+    const phase = useStartup((s) => s.phase);
+    return (
+      <>
+        {phase === 'running' ? (
+          <ChatScreen {...setupProps} />
+        ) : (
+          <StartupScreen
+            version={window.NL_APPVERSION}
+            onRetry={() => void retry()}
+            onOpenFolder={() => void openFolder()}
+            onOpenRecent={(f) => void chooseFolder(f)}
+            {...setupProps}
+          />
+        )}
+        <Toaster />
+      </>
+    );
+  }
+  createRoot(document.getElementById('root')!).render(<Root />);
 
   const { folder, problem } = await checkFolder(await resolveTargetPath());
   await log(`started (path=${folder ?? '-'}, cwd=${window.NL_CWD})${problem ? ` ${problem}` : ''}`);

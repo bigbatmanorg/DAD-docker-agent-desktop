@@ -20,7 +20,7 @@ export interface Harness {
   close(): Promise<void>;
 }
 
-export async function startHarness(opts: { name?: string; sessionDb?: string; model?: MockModelServer } = {}): Promise<Harness> {
+export async function startHarness(opts: { name?: string; sessionDb?: string; model?: MockModelServer; agentsFrom?: string } = {}): Promise<Harness> {
   const model = opts.model ?? (await startMockModelServer());
   mkdirSync(resolve('.work'), { recursive: true });
   const root = mkdtempSync(join(resolve('.work'), `it-${opts.name ?? 'h'}-`));
@@ -29,7 +29,7 @@ export async function startHarness(opts: { name?: string; sessionDb?: string; mo
   const agentsDir = join(home, 'projects', 'proj', 'agents');
   const configDir = join(home, 'engine', 'config');
   for (const d of [project, agentsDir, configDir, join(home, 'engine', 'data'), join(home, 'engine', 'cache')]) mkdirSync(d, { recursive: true });
-  cpSync(resolve('test/integration/fixtures/agents'), agentsDir, { recursive: true });
+  cpSync(resolve(opts.agentsFrom ?? 'test/integration/fixtures/agents'), agentsDir, { recursive: true });
   writeFileSync(join(configDir, 'config.yaml'),
     `version: v1\nproviders:\n  endpoint:\n    api_type: openai_chatcompletions\n    base_url: ${JSON.stringify(model.url)}\n`);
 

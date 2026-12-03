@@ -58,6 +58,21 @@ followed by one report per released milestone.
 - Change: the scroll box is the outer element; the inner column has `min-h-full` and is centred.
   Screenshot after the fix shows the title and a scroll bar.
 
+### 2026-12-03 — WebKitGTK withholds fetch() stream data; the webview streams with XMLHttpRequest
+
+- Evidence: in the Linux GUI a `[[write]]` turn stayed "running" and never showed the approval
+  panel. The helper's request log showed the run still streaming; a packet capture on the helper
+  port showed 5,886 bytes sent on the run connection, including `tool_call_confirmation`, while the
+  page's `fetch()` body reader had delivered 2,901 bytes (logged per chunk). Once docker-agent
+  went quiet (waiting for approval) the rest never reached JavaScript. The same stream through
+  Node's fetch delivered everything (integration tests).
+- Change: `src/client/transport.ts` streams with `XMLHttpRequest` progress events when
+  `XMLHttpRequest` exists (the webview) and keeps `fetch()` streaming otherwise (Node, tests).
+  The interface and cancel semantics are unchanged. After the change the GUI showed the approval
+  panel, Alt+Y approved and the file was written.
+- Also found: `GET /api/sessions/:id/status` answers 404 for a session that never ran on the
+  current server; the turn controller treats that as "not streaming" (docs/DOCKER-AGENT-FACTS.md).
+
 ## Milestone reports
 
 ### Milestone 1 — Fix the shell (0.1.1), released 2026-12-03

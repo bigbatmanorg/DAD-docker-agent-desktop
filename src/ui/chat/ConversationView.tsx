@@ -1,0 +1,123 @@
+// Ported from apps/desktop/src/features/conversations/ConversationView.tsx (old project, MIT).
+// Tabs and session actions removed; the composer is replaced by the agent picker while the chat
+// has no (existing) agent recorded.
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { AlertTriangle, MessagesSquare, RefreshCw } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { chatAgent, useConversations, visibleItems } from '../../stores/conversations.ts';
+import { Badge } from '../kit/badge.tsx';
+import { Button } from '../kit/button.tsx';
+import { EmptyState, Spinner } from '../kit/misc.tsx';
+import { ApprovalPanel } from './ApprovalPanel.tsx';
+import { ChooseAgent } from './AgentPicker.tsx';
+import { Composer } from './Composer.tsx';
+import { TimelineRow } from './TimelineItems.tsx';
+
+const STATUS_LABEL: Record<string, { text: string; variant: 'default' | 'primary' | 'success' | 'warning' | 'destructive' | 'outline' }> = {
+  idle: { text: 'idle', variant: 'outline' },
+  starting: { text: 'starting', variant: 'primary' },
+  running: { text: 'running', variant: 'primary' },
+  'waiting-approval': { text: 'waiting for approval', variant: 'warning' },
+  'waiting-input': { text: 'waiting for input', variant: 'warning' },
+  cancelling: { text: 'stopping', variant: 'warning' },
+  cancelled: { text: 'stopped', variant: 'outline' },
+  finished: { text: 'finished', variant: 'success' },
+  failed: { text: 'failed', variant: 'destructive' },
+  disconnected: { text: 'disconnected', variant: 'destructive' },
+  unknown: { text: 'state unknown', variant: 'warning' },
+};
+
+export function RunStatusBadge({ status }: { status: string }) {
+  const s = STATUS_LABEL[status] ?? { text: status, variant: 'outline' as const };
+  return <Badge variant={s.variant}>{s.text}</Badge>;
+}
+
+export function ConversationView({ sessionId }: { sessionId: string }) {
+  const entry = useConversations((s) => s.open[sessionId]);
+  const loadHistory = useConversations((s) => s.loadHistory);
+  const items = useMemo(() => (entry ? visibleItems(entry) : []), [entry]);
+  const parentRef = useRef<HTMLDivElement>(null);
+  const [follow, setFollow] = useState(true);
+  const v = useVirtualizer({ count: items.length, getScrollElement: () => parentRef.current, estimateSize: () => 80, overscan: 8, getItemKey: (i) => items[i]!.id });
+  useEffect(() => {
+    if (follow && items.length) v.scrollToIndex(items.length - 1, { align: 'end' });
+  }, [items, follow, v]);
+  if (!entry) return null;
+  const state = entry.turn?.state;
+  const approvals = state ? [...state.approvals.values()] : [];
+  const title = state?.title ?? entry.session?.title ?? 'Untitled chat';
+  // Subscribing to chatAgents re-renders when the agent is chosen.
+  useConversations((s) => s.chatAgents[sessionId]);
+  const agent = chatAgent(sessionId);
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex items-center gap-2 border-b px-3 py-2">
+        <MessagesSquare className="size-4 text-muted-foreground" />
+        <h2 className="truncate text-[13px] font-semibold" title={title}>
+          {title || 'Untitled chat'}
+        </h2>
+        {agent ? <Badge variant="outline">{agent}</Badge> : null}
+        <div className="ml-auto flex items-center gap-2">
+          {state ? <RunStatusBadge status={state.status} /> : null}
+          {state && state.transport === 'error' ? <Badge variant="destructive">transport error</Badge> : null}
+          <Button size="icon-sm" variant="ghost" aria-label="Reload history from the runtime" title="Reload history from the runtime" onClick={() => void loadHistory(sessionId)} disabled={!!entry.turn?.active}>
+            <RefreshCw />
+          </Button>
+        </div>
+      </div>
+      {entry.historyError ? (
+        <div className="m-3 flex items-center gap-2 rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive" role="alert">
+          <AlertTriangle className="size-4" /> Could not load history: {entry.historyError}
+          <Button size="sm" variant="outline" className="ml-auto" onClick={() => void loadHistory(sessionId)}>
+            Retry
+          </Button>
+        </div>
+      ) : null}
+      <div
+        ref={parentRef}
+        className="min-h-0 flex-1 overflow-y-auto"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 60);
+        }}
+        role="log"
+        aria-label="Conversation"
+        aria-live="polite"
+      >
+        {!entry.historyLoaded ? (
+          <div className="flex h-full items-center justify-center">
+            <Spinner />
+          </div>
+        ) : items.length === 0 ? (
+          <EmptyState icon={<MessagesSquare />} title="No messages yet">
+            Write a message below to start a turn{agent ? ` with ${agent}` : ''}.
+          </EmptyState>
+        ) : (
+          <div style={{ height: v.getTotalSize(), position: 'relative' }} className="mx-auto max-w-4xl">
+            {v.getVirtualItems().map((vi) => (
+              <div key={vi.key} data-index={vi.index} ref={v.measureElement} className="absolute left-0 right-0 px-3 py-1.5" style={{ transform: `translateY(${vi.start}px)` }}>
+                <TimelineRow item={items[vi.index]!} sessionId={sessionId} />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {!follow ? (
+        <div className="flex justify-center">
+          <Button size="sm" variant="secondary" className="-mt-10 shadow" onClick={() => setFollow(true)}>
+            Jump to latest
+          </Button>
+        </div>
+      ) : null}
+      {entry.lastError ? (
+        <div className="mx-3 mb-2 flex items-start gap-2 rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive" role="alert">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" /> <span className="min-w-0 break-words">{entry.lastError}</span>
+        </div>
+      ) : null}
+      {approvals.map((a) => (
+        <ApprovalPanel key={`${a.sessionId}|${a.toolCallId}`} sessionId={sessionId} approval={a} />
+      ))}
+      {agent ? <Composer entry={entry} /> : <ChooseAgent sessionId={sessionId} />}
+    </div>
+  );
+}

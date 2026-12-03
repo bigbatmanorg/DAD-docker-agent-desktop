@@ -94,6 +94,100 @@ function link(signal: AbortSignal | undefined, ctl: AbortController): () => void
   return () => signal.removeEventListener('abort', on);
 }
 
+/**
+ * Streaming with XMLHttpRequest progress events. Used in the webview: WebKitGTK's fetch() body
+ * reader stops handing over data that has already arrived once the server goes quiet (observed
+ * with a run waiting for approval: 5.9 kB on the wire, 2.9 kB delivered), so the approval request
+ * never reached the page.
+ */
+function xhrStream(endpoint: Endpoint, req: HttpRequest): Promise<HttpStream> {
+  return new Promise<HttpStream>((resolveOpen, rejectOpen) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(req.method, endpoint.baseUrl + req.path);
+    for (const [k, v] of Object.entries(req.headers ?? {})) xhr.setRequestHeader(k, v);
+    xhr.setRequestHeader('Authorization', `Bearer ${endpoint.token}`);
+    xhr.responseType = 'text';
+    const enc = new TextEncoder();
+    const queue: Uint8Array[] = [];
+    let wake: (() => void) | null = null;
+    let seen = 0;
+    let ended = false;
+    let opened = false;
+    let cancelled = false;
+    let settle!: (end: StreamEnd) => void;
+    const done = new Promise<StreamEnd>((r) => (settle = r));
+    const finish = (end: StreamEnd) => {
+      if (ended) return;
+      ended = true;
+      settle(end);
+      wake?.();
+    };
+    const pull = () => {
+      const text = xhr.responseText;
+      if (text.length > seen) {
+        queue.push(enc.encode(text.slice(seen)));
+        seen = text.length;
+        wake?.();
+      }
+    };
+    const headers = (): Record<string, string> => {
+      const h: Record<string, string> = {};
+      for (const line of xhr.getAllResponseHeaders().trim().split(/\r?\n/)) {
+        const i = line.indexOf(':');
+        if (i > 0) h[line.slice(0, i).trim().toLowerCase()] = line.slice(i + 1).trim();
+      }
+      return h;
+    };
+    const cancel = async () => {
+      if (ended) return;
+      cancelled = true;
+      xhr.abort();
+      finish({ kind: 'cancelled' });
+    };
+    const onAbortSignal = () => void cancel();
+    req.signal?.addEventListener('abort', onAbortSignal, { once: true });
+    const body = (async function* () {
+      try {
+        for (;;) {
+          while (queue.length) yield queue.shift()!;
+          if (ended) return;
+          await new Promise<void>((r) => (wake = r));
+          wake = null;
+        }
+      } finally {
+        if (!ended) void cancel();
+      }
+    })();
+    xhr.onreadystatechange = () => {
+      if (xhr.readyState >= XMLHttpRequest.HEADERS_RECEIVED && !opened) {
+        opened = true;
+        resolveOpen({ status: xhr.status, statusText: xhr.statusText, headers: headers(), body, cancel, done });
+      }
+    };
+    xhr.onprogress = pull;
+    xhr.onload = () => {
+      pull();
+      req.signal?.removeEventListener('abort', onAbortSignal);
+      finish({ kind: 'eof' });
+    };
+    xhr.onerror = () => {
+      pull();
+      const err = { kind: 'transport-error' as const, code: null, message: 'network error' };
+      if (!opened) rejectOpen(new PlatformError('connect_failed', `${req.method} ${req.path} failed: network error`));
+      finish(cancelled ? { kind: 'cancelled' } : err);
+    };
+    xhr.onabort = () => {
+      if (!opened) rejectOpen(new PlatformError('cancelled', `${req.method} ${req.path} was cancelled`));
+      finish({ kind: 'cancelled' });
+    };
+    if (req.signal?.aborted) {
+      rejectOpen(new PlatformError('cancelled', `${req.method} ${req.path} was cancelled`));
+      return;
+    }
+    xhr.send(req.body ?? null);
+  });
+}
+
 export function fetchTransport(endpoint: Endpoint): Transport {
   const init = (req: HttpRequest, signal: AbortSignal): RequestInit => ({
     method: req.method,
@@ -144,6 +238,7 @@ export function fetchTransport(endpoint: Endpoint): Transport {
     },
 
     async stream(req) {
+      if (typeof XMLHttpRequest !== 'undefined') return xhrStream(endpoint, req);
       const ctl = new AbortController();
       const unlink = link(req.signal, ctl);
       let cancelled = false;
