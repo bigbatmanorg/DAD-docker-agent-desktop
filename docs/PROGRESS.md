@@ -199,6 +199,14 @@ followed by one report per released milestone.
   `DAD_OPEN_FOLDER` (set with `os.setEnv` around the spawn, as the updater already does for the
   installer). Architecture sections 2 and 3.4b.
 
+### 2026-12-03 — 0.3 M6: typing after an approval went nowhere
+
+- Evidence: in the regression on the installed 0.2.5 (Linux), text typed right after approving with
+  Alt+Y was lost: the approval panel had the focus and, once gone, left it on the page body (the
+  same in 0.2). A component test reproduced it (fails without the fix).
+- Change: when an approval panel closes, the message box gets the focus back. Checked on the
+  installed 0.3.0: a message typed after Alt+Y without a click was sent.
+
 ## Milestone reports
 
 ### Milestone 1 — Fix the shell (0.1.1), released 2026-12-03
@@ -786,3 +794,99 @@ was run); the "other windows open" explanation and the installer path of the but
 
 Released 0.2.5 on 2026-12-03 (CI green, `update.json` reports 0.2.5). The Linux sandbox install and
 the Windows lab install updated themselves 0.2.4 → 0.2.5 and started (`dad.log`).
+
+### 0.3 Milestone 6 — Hardening and release (0.3.0), released 2026-12-03 — final report
+
+**Regression on installed copies** (mock model, empty `DAD_HOME`, so real helper and docker-agent
+downloads and provider setup through the UI each time):
+
+- Linux, fresh install of 0.2.5 from `install.sh` (sandbox `HOME`, Xvfb, xdotool): downloads,
+  custom endpoint saved; model `other-model` and "Ask for everything" (a read-only call then
+  asked), `notes.txt` attached through the file dialog (its text and the model name in the mock
+  log), Steer and Queue during `[[slow3]]` (both reached the model); Customize `assistant` for the
+  folder; `[[write]]` in the Git folder → "2 files changed" (`approved.txt` and the new `.dad/`);
+  message search → 1 of 2; Branch from here → fork with the earlier history and the message in the
+  composer; About with versions and paths; closed and reopened: three chats, history, model and
+  permission mode kept. The updated Linux copy (sandbox install, updated 0.2.0 → … → 0.3.0) ran
+  the soak below and each update check.
+- Windows lab machine (UI Automation, desktop session), the same list on the updated install
+  (0.2.5), on a fresh install (`install.ps1` after uninstall; user PATH has only `<app>\bin`) and
+  again on the install after it updated itself to 0.3.0: every line passed, attachment from
+  `C:\dadwork\m6\reg … proj\my notes.txt`, close through the window → "shutdown: clean", no
+  helper or docker-agent left, reopen with the chats and history.
+- One defect found and fixed before the release (focus after an approval, above).
+
+**Soak** (Linux, installed copy, 10 minutes, a turn every 15 s across three chats, every third a
+`[[write]]` with approval; `.work/m6/soak.sh`), two runs:
+
+| | app | WebKit | helper | docker-agent |
+|---|---|---|---|---|
+| run 1 start → end (MB) | 165 → 165 | 277 → 293 | 11.4 at start* | 108 → 84 |
+| run 2 start → end (MB) | 165 → 166 | 269 → 291 | 11.7 → 13.6 | 105 → 116 |
+
+43 turns finished per run (40 + 3 to create the chats), 13 approvals, 0 errors. *Run 1 sampled
+the wrong process for the helper at the end; run 2 fixed that. No growth near 200 MB.
+
+**Release**: 0.3.0 published (CI green on both systems, `update.json` reports 0.3.0). Updated
+themselves to 0.3.0 and started: the Linux sandbox install (0.2.5 → 0.3.0, runtime running), the
+Linux fresh install from this milestone (0.2.5 → 0.3.0, chat with approval), the Windows lab
+install (0.2.5 → 0.3.0, then the full regression above).
+
+**What is new in v0.3**
+- Per chat: model menu (listed models or a typed name; Default from settings), permission mode
+  (docker-agent safety policies; "Ask for everything" included), steering and queued follow-ups
+  while a turn runs, attachments (text files and images; file dialog or paste).
+- Agents screen: list with layer, model and sub-agents, YAML view, Customize, New agent (single or
+  team template), Edit with a docker-agent check before saving and a revert when the restarted
+  runtime rejects the file, Open in editor, Reveal folder, Delete, global and per-folder default.
+- Chats: search by title or message text, Branch from here, export to Markdown, links opened in
+  the browser (first link per host asks), "N files changed" in Git folders, folder menu with recent
+  folders and "Open another folder…" in new windows.
+- Staying current: update checks while running, Update button, update applied when the last window
+  closes; About with versions, log paths, Open log folder and Copy diagnostics; daily
+  docker-agent compatibility workflow, `verify-facts.mjs`, `sync-sdk.mjs` and a written bump
+  procedure.
+- New helper sub-commands `open`, `check-agent` and `git`, all taking their input on stdin.
+
+**What was fixed** (milestone 1 and later): concurrent and stalled downloads, missed runtime exit
+behind a grandchild's pipe, shell-tool processes surviving a stop on Linux, lifelines during
+start-up, `DOCKER_AGENT_AUTO_UPDATE` from config, private and bounded `runtime.log`, key-file
+rename retries and leftovers, 499 for cancelled requests, the same download race for the helper
+in the app, lost updates to `settings.json`/`chats.json` across windows, old helper builds piling
+up, "Usage unknown" after reopening, streaming memory on Windows (now `fetch()`), focus after an
+approval.
+
+**Not verified**
+- Catalog providers with real keys (only the custom-endpoint path ran against a real model: the
+  development endpoint with `brain`/`evilbrain`).
+- An image reaching a real vision model; pasting an image in the real webviews (component test
+  only).
+- Opening a link on Linux (not clicked, to keep the address away from the user's real browser; the
+  same helper path opened files on Linux and links on Windows).
+- "Open another folder…" through the folder dialog (the recent-folder entry, same code after the
+  dialog, was run on both systems); Delete and Reveal folder in the Agents screen by GUI; About on
+  Windows beyond the versions text; the focus-triggered update check (timer path run) and the
+  installer path of the Update button.
+- Window layout on Windows only at 150 % on Windows Server 2022; no Windows 10/11 desktop. Linux
+  only on Debian with WebKitGTK 4.1 under Xvfb (no window manager).
+- Open in editor on a Windows machine where `.yaml` has no registered program, through the GUI
+  (the fallback is tested by a Go test on the lab machine and on CI).
+
+**Known limits**
+- Linux: a turn that streams 20 MB of tool output raises WebKit to about 950 MB while it streams
+  (WebKitGTK needs XMLHttpRequest streaming); it falls back afterwards. Listed under "Open
+  problems" in milestone 1.
+- Images are dropped by docker-agent for models it does not know to accept them (custom endpoints
+  unless the agent file declares `capabilities: { image: true }`). PDFs and binary files cannot be
+  attached.
+- "Default" after another model sends the default once with the next message (docker-agent keeps
+  a model on the session).
+- `debug config` does not catch everything the runtime may reject later (for example an unknown
+  toolset type fails only when a chat runs it).
+- No visual agent editor, MCP or skills manager, file browser or diff viewer, macOS or ARM.
+
+**Optional long tests still open** (outside the release path)
+- The two-hour soak with the mock model on Linux and on Windows.
+- A full repeat of every "Done when" and "Check on Windows" list against the released 0.3.0 (the
+  regression above covered one chat per feature).
+- The 20 MB stream memory measurement was done in milestone 1 (numbers there).
