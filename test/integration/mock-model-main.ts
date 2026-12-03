@@ -1,7 +1,8 @@
 // Entry point of `npm run mock-model`: the mock model on a fixed port for GUI checks.
 // MOCK_MODEL_KEY=<key> makes every request need `Authorization: Bearer <key>` (key checks).
 // MOCK_MODEL_LOG=<file> appends one JSON line per model request: the model name, the parts of the
-// last user message (text shortened, data URLs cut) and whether it was a title request.
+// last user message (text shortened, data URLs cut), the last tool result, and whether it was a
+// title request.
 import { appendFileSync } from 'node:fs';
 import { startMockModelServer } from './mock-model-server.ts';
 
@@ -19,7 +20,10 @@ if (logFile) {
       const user = [...msgs].reverse().find((m) => m.role === 'user');
       const content = typeof user?.content === 'string' ? user.content : JSON.stringify(user?.content ?? '');
       const short = content.replace(/data:([\w/+.-]+);base64,[A-Za-z0-9+/=]{20,}/g, 'data:$1;base64,…').slice(0, 400);
-      appendFileSync(logFile, JSON.stringify({ at: new Date().toISOString(), model: body.model, title, user: short }) + '\n');
+      // The last tool result of the request (memory recall checks), shortened.
+      const lastTool = [...msgs].reverse().find((m) => m.role === 'tool');
+      const tool = lastTool ? (typeof lastTool.content === 'string' ? lastTool.content : JSON.stringify(lastTool.content)).slice(0, 400) : undefined;
+      appendFileSync(logFile, JSON.stringify({ at: new Date().toISOString(), model: body.model, title, user: short, ...(tool !== undefined ? { tool } : {}) }) + '\n');
     }
   }, 200);
 }

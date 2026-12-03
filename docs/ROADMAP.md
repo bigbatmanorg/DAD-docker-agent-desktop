@@ -37,7 +37,7 @@ installed copies on Linux and Windows update themselves.
 | 1. Models of an endpoint in the model menu | 0.4.1 | released |
 | 2. Several providers at once | 0.4.2 | released |
 | 3. A model for each agent | 0.4.3 | released |
-| 4. Shared memory for the built-in agents | 0.5.0 | planned |
+| 4. Shared memory for the built-in agents | 0.5.0 | ready |
 
 The testing rules of the 0.3 and 0.4 roadmaps still apply:
 - Per milestone: tests for the code that changed, the automated suites, and one GUI pass on each
@@ -288,16 +288,16 @@ Steps:
 
 Done when:
 
-- [ ] Unit tests: the environment of a runtime start contains `DAD_MEMORY_DB` under `DAD_HOME`
+- [x] Unit tests: the environment of a runtime start contains `DAD_MEMORY_DB` under `DAD_HOME`
       (also with spaces in the path); the built-in agent files declare the toolset with that path.
-- [ ] Go tests for `dad-bridge memory`: list, delete, a missing file (empty list), a locked file
+- [x] Go tests for `dad-bridge memory`: list, delete, a missing file (empty list), a locked file
       (waits, then reports an error), an id that does not exist.
-- [ ] Integration test against the mock: a memory stored in a chat of folder A is found by
+- [x] Integration test against the mock: a memory stored in a chat of folder A is found by
       `search_memories` in a new chat of folder B, after a restart of both runtimes.
-- [ ] GUI check (Linux): an `add_memory` call runs without a prompt in the default mode and the
+- [x] GUI check (Linux): an `add_memory` call runs without a prompt in the default mode and the
       timeline shows the text; the entry appears
       on the Agents screen; delete it there; a new chat no longer finds it.
-- [ ] Real check on the development endpoint: "remember that my favourite editor is Helix" in a
+- [x] Real check on the development endpoint: "remember that my favourite editor is Helix" in a
       chat with `assistant`; a new chat with the team in another folder answers "which editor do
       I like?" from memory.
 

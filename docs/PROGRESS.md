@@ -1347,3 +1347,65 @@ not observed.
 - Release: CI green on both systems; `update.json` reports 0.4.3; the sandbox-installed copy on
   Linux and the installed copy on the lab machine updated from 0.4.2 to 0.4.3 and reached
   `agents:`.
+
+### 0.5 roadmap, milestone 4 — Shared memory for the built-in agents (0.5.0)
+
+**What changed**
+- Architecture sections 3.4d, 4, 5 and 7: one memory file `DAD_HOME/memory/memory.db` for every
+  folder and window; every runtime start sets `DAD_MEMORY_DB`; the built-in files (`assistant`,
+  every member of `team`) have `- type: memory` with `path: ${env.DAD_MEMORY_DB}` and
+  `permissions: { allow: [add_memory, update_memory] }` (the user's decision, CLAUDE.md rule 9);
+  `delete_memory` still asks. Users' own agents are unchanged.
+- `dad-bridge memory` (`bridge/memory.go`): `list` (newest first) and `delete` on the SQLite file,
+  values on stdin, under docker-agent's own `memory.lock` (flock / LockFileEx), waiting up to 10 s;
+  a missing file is an empty list and is not created.
+- Timeline: memory calls are one line ("Remembered: …", "Updated memory: …", "Searched memory: …");
+  the `delete_memory` approval card shows the entry's text (looked up through the helper).
+- Agents screen: "Memory (N entries)" under the agent list, the entries newest first with
+  category and date, Delete per entry (asks), refresh.
+- README "Memory": what is remembered, where, how to delete, how a user's own agent can share it.
+
+**Decision recorded here (rule 3):** `dad-bridge memory` must read SQLite, and the Go standard
+library has no SQLite. The roadmap names the sub-command but no library, so the smallest change is
+the driver family docker-agent itself uses, `modernc.org/sqlite` (pure Go, no cgo, builds for
+Windows). docker-agent pins v1.64.0, which needs Go ≥ 1.26; this machine has Go 1.24.4, so the
+helper uses v1.40.0 (same on-disk format, `go.mod` now says `go 1.24.0`; `golang.org/x/sys` moved
+to v0.36.0). Cost: the helper grows from 6.9 MB to 10.5 MB (Linux), downloaded once per version.
+
+**Fact check** (`docs/DOCKER-AGENT-FACTS.md`, "Memory", **[run]**): `path: ${env.DAD_MEMORY_DB}`
+created the file at that path; `check-agent` accepts both built-in files and creates no file;
+`add_memory` ran without an approval in the default mode and in strict; `delete_memory` asked; an
+entry stored in folder A was found by `search_memories` in folder B after restarting both
+runtimes; two runtimes adding five entries each at the same time kept all ten; `dad-bridge memory`
+listed and deleted while both runtimes ran. Every roadmap fact held; nothing to correct.
+
+**Evidence**
+- Go (`bridge/memory_test.go`): list newest first (non-ASCII escaped), delete, missing file (empty
+  list, nothing created), locked file (waits, then "in use by a running agent", entry kept),
+  unknown id, bad input. `go vet` for Linux and Windows.
+- Unit/component: `DAD_MEMORY_DB` under `DAD_HOME` also with spaces (`test/memory.test.ts`); the
+  built-in files declare the toolset once per agent with that path and allow only add/update;
+  `memorySummary` for every tool; compact timeline line; `delete_memory` approval shows the entry;
+  memory list newest first, Delete asks and deletes through the helper, helper error shown.
+  274 passed.
+- Integration (`test/integration/memory.test.ts`): the fact check above, with the real helper and
+  docker-agent. Whole suite 57 passed (one run hit `ETXTBSY` because I rebuilt the helper while it
+  ran; `agents.test.ts` passed when run again). `go test` passed.
+- Linux GUI (Xvfb, AT-SPI, mock, built-in `assistant`): `[[memory]]` in the default mode ran
+  `add_memory` with no prompt and the timeline showed "Remembered: favourite editor is Helix
+  (preference)"; the Agents screen showed "Memory (1 entry)" with it; Delete (confirmed) logged
+  `memory: deleted …` and showed "Memory (0 entries)"; a new chat's `search_memories` returned
+  nothing (`null`).
+- Real check (development endpoint, the real built-in files, `DAD_MEMORY_DB`): `assistant` in
+  "folder A", told "Please remember that my favourite editor is Helix.", called `search_memories`
+  and `add_memory` with no approval; the file held "My favourite editor is Helix." (preference).
+  After stopping that runtime, `team` in "folder B" was asked "Which editor do I like?", called
+  `search_memories` and answered "You like Helix."
+- Windows (lab machine, built copy, UI Automation, mock; `DAD_HOME` = `C:\dadwork\w50\dad home
+  with spaces`): in "folder A" `[[memory]]` finished with no approval, the timeline row read
+  "Remembered: favourite editor is Helix (preference)", the file was created under the home with
+  spaces; after restarting the app on "folder B", `[[recall]]`'s tool result held the entry; on the
+  Agents screen "Memory (1 entry)" listed it, Delete + confirm removed it ("Memory (0 entries)",
+  helper list empty); clean shutdown.
+
+**Not verified**: window layout on Windows.
