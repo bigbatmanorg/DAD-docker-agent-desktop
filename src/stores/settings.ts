@@ -9,12 +9,16 @@ export type Provider =
   | { kind: 'custom'; baseUrl: string; model: string; hasKey: boolean }
   | { kind: 'environment' };
 
+/** The window's folders in sidebar order, and those whose chats are folded away (0.4). */
+export interface Workspace { folders: string[]; collapsed: string[] }
+
 export interface Settings {
   schemaVersion: 1;
   provider: Provider | null;
   defaultAgent: string;
   recentFolders: string[];
   theme: 'system' | 'light' | 'dark';
+  workspace: Workspace;
   [unknown: string]: unknown;
 }
 
@@ -24,6 +28,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultAgent: 'assistant',
   recentFolders: [],
   theme: 'system',
+  workspace: { folders: [], collapsed: [] },
 };
 
 const MAX_RECENT = 10;
@@ -59,7 +64,43 @@ export function parseSettings(text: string | null): Settings {
     defaultAgent: typeof raw.defaultAgent === 'string' && raw.defaultAgent ? raw.defaultAgent : DEFAULT_SETTINGS.defaultAgent,
     recentFolders: Array.isArray(raw.recentFolders) ? raw.recentFolders.filter((x): x is string => typeof x === 'string').slice(0, MAX_RECENT) : [],
     theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : 'system',
+    workspace: parseWorkspace(raw.workspace),
   };
+}
+
+function parseWorkspace(v: unknown): Workspace {
+  const o = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  const strings = (x: unknown) => (Array.isArray(x) ? x.filter((f): f is string => typeof f === 'string' && f !== '') : []);
+  const folders = [...new Set(strings(o.folders))];
+  return { folders, collapsed: [...new Set(strings(o.collapsed))].filter((f) => folders.includes(f)) };
+}
+
+const sameFolder = (a: string, b: string, win: boolean) => (win ? a.toLowerCase() === b.toLowerCase() : a === b);
+
+/** Adds a folder at the end of the sidebar (or finds it there) and expands it. */
+export function addWorkspaceFolder(w: Workspace, folder: string, win = isWindows()): Workspace {
+  const known = w.folders.find((f) => sameFolder(f, folder, win));
+  return {
+    folders: known ? w.folders : [...w.folders, folder],
+    collapsed: w.collapsed.filter((f) => !sameFolder(f, folder, win)),
+  };
+}
+
+export function removeWorkspaceFolder(w: Workspace, folder: string, win = isWindows()): Workspace {
+  return { folders: w.folders.filter((f) => !sameFolder(f, folder, win)), collapsed: w.collapsed.filter((f) => !sameFolder(f, folder, win)) };
+}
+
+export function setCollapsed(w: Workspace, folder: string, collapsed: boolean, win = isWindows()): Workspace {
+  const rest = w.collapsed.filter((f) => !sameFolder(f, folder, win));
+  return { folders: w.folders, collapsed: collapsed ? [...rest, folder] : rest };
+}
+
+/**
+ * The workspace for a window opened on `target` (`dad <folder>`): the folder is added and
+ * expanded. On the first start of 0.4 the list is empty, so it becomes the opened folder only.
+ */
+export function workspaceWith(w: Workspace, target: string | null, win = isWindows()): Workspace {
+  return target ? addWorkspaceFolder(w, target, win) : w;
 }
 
 /** Puts folder first, removes duplicates (case-insensitive on Windows), keeps at most 10. */
