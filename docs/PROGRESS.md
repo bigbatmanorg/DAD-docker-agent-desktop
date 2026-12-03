@@ -783,3 +783,6 @@ Evidence:
 Not verified: the focus-triggered check (only the decision function is tested; the timer path
 was run); the "other windows open" explanation and the installer path of the button (same
 `planUpdate` outcomes as at start, tested as functions only); About on Windows.
+
+Released 0.2.5 on 2026-12-03 (CI green, `update.json` reports 0.2.5). The Linux sandbox install and
+the Windows lab install updated themselves 0.2.4 → 0.2.5 and started (`dad.log`).

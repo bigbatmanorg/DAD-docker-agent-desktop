@@ -26,7 +26,7 @@ same commit.
 | 2. Composer: model, permission mode, steering, attachments | 0.2.2 | released 2026-12-03 |
 | 3. Agents screen | 0.2.3 | released 2026-12-03 |
 | 4. Chats: search, branch, export, links, folders | 0.2.4 | released 2026-12-03 |
-| 5. Staying current: updates and the docker-agent pin | 0.2.5 | in progress |
+| 5. Staying current: updates and the docker-agent pin | 0.2.5 | released 2026-12-03 |
 | 6. Hardening and release | 0.3.0 | not started |
 
 Testing must not slow development down. Per milestone: tests for the code that changed, the
