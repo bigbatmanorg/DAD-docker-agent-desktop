@@ -113,6 +113,72 @@ Each fact is marked:
 - A session that has run keeps its tools and MCP processes alive until it is deleted or the server
   exits. **[source]**
 
+## Model per chat
+
+- `POST /api/sessions/:id/agent/:agent` accepts `"model": "<provider>/<name>"`
+  (`pkg/api/types.go` `RunAgentRequest`). The override is applied before the user message is
+  added and then **stays on the session** for later runs; an empty `model` does not reset it
+  (`pkg/server/session_manager.go` `applyRunModelOverride`). **[source]**
+- `model: "endpoint/other-model"` reached the mock as `"model": "other-model"`, and
+  `GET /api/sessions/:id/models` then answered `current_model_ref: "endpoint/other-model"` with
+  that entry marked `is_current`. **[run]**
+- For an agent with `model: auto` the list holds only the custom refs the session used (no
+  `is_default` entry); an agent with its own `models:` entry lists it with `is_default`.
+  **[run]** (auto) / **[source]** (`pkg/runtime/modelcatalog/catalog.go` `DecorateModelChoices`)
+- 422 when the runtime does not support model switching; 404 from `/models` before the session
+  has run on this server. **[source]**
+
+## Safety policies
+
+Per-session mode, `PATCH /api/sessions/:id/safety-policy` with `{ "safety_policy": "<mode>" }`
+(also allowed before the first run). Decision table (`pkg/runtime/toolexec/permissions.go`
+`applyMode`), where "safe" is a read-only annotated tool or a shell command docker-agent's
+classifier lists as safe:
+
+| Mode | safe | destructive | unknown |
+|---|---|---|---|
+| `strict` | ask | ask | ask |
+| `balanced` | allow | ask | ask |
+| `restricted` | allow | deny (no prompt) | deny |
+| `autonomous` | allow | allow | allow |
+| `""` (never chosen; v0.2 behaviour) | allow only read-only annotated tools | ask | ask |
+
+**[run]** with the mock (test/integration/composer.test.ts): `[[write]]` (`write_file`),
+`[[shell]]` (`echo … > file`) and `[[read]]` (`read_file`) gave exactly: legacy ask/ask/allow,
+strict ask/ask/ask, balanced ask/ask/allow, restricted deny/deny/allow, autonomous
+allow/allow/allow. A denied call shows up as a tool result with an error, never as an approval
+request.
+
+- Setting a mode also sets `tools_approved` to `mode == autonomous`; setting `""` returns to the
+  v0.2 behaviour (`tools_approved` false, `[[write]]` asks again). **[run]**
+- An old chat that never chose a mode but has `tools_approved: true` (v0.2 auto-approve switch)
+  behaves as `autonomous` (`Session.GetSafetyPolicy`). **[source]**
+- Custom permission rules in the agent file win over the mode. DAD does not write any. **[source]**
+- "Ask for everything" is `strict`.
+
+## Steering and follow-up
+
+- `POST /api/sessions/:id/steer` `{ "messages": [...] }` → 202. The messages are drained at the
+  next step of the running turn, and also when the turn would stop, so the turn continues with
+  them (`pkg/runtime/loop.go`). **[run]**: a steer sent during `[[slow3]]` appeared as a user
+  message in a later model request of the same turn.
+- `POST /api/sessions/:id/followup` → 202 `{ "status": "queued_streaming" | "queued_idle" |
+  "duplicate" }`; optional `Idempotency-Key`. One follow-up starts a new turn after the current
+  one, inside the same event stream, with its own `user_message` event. **[run]**
+- 429 when a queue is full. **[source]**
+
+## Attachments
+
+- Messages carry `multi_content` parts. The HTTP server stores them as sent and does not read
+  files. **[source]** (old project's notes, same tag)
+- A `document` part with `source.inline_text` reached the model as a text part
+  `<document-notes-txt-text-plain>…</document-…>`. **[run]**
+- An `image_url` part with a `data:image/png;base64,…` URL reached the model only for an agent
+  whose model declares `capabilities: { image: true }`; for the plain `endpoint/<model>` (unknown
+  to models.dev) docker-agent removed the image and kept the text, with no event to the client
+  (`pkg/runtime/strip_modalities.go`). **[run]** Catalog models are looked up in models.dev.
+- Server request limit 32 MB by default (`--max-request-size`). **[source]**
+
 ## Event stream
 
 The run response is `text/event-stream` with lines `data: <json>` separated by blank lines; no

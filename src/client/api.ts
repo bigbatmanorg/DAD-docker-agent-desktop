@@ -7,6 +7,9 @@
 import type {
   APIMessage,
   Agent,
+  FollowUpResponse,
+  SafetyPolicy,
+  SessionModelsResponse,
   HealthResponse,
   Session,
   SessionResponse,
@@ -28,6 +31,8 @@ export interface RunOptions {
   /** Optional team member to run (route /agent/:agent/:agent_name). */
   agentName?: string;
   messages: APIMessage[];
+  /** Model override for this run (RunAgentRequest.model, e.g. "endpoint/evilbrain"). It stays on the session. */
+  model?: string;
   signal?: AbortSignal;
 }
 
@@ -154,7 +159,27 @@ export class DockerAgentApi {
   /** POST /api/sessions/:id/agent/:agent[/:agent_name] — SSE run stream. */
   async run(sessionId: string, opts: RunOptions): Promise<RunHandle> {
     const path = `/api/sessions/${enc(sessionId)}/agent/${enc(opts.agentId)}${opts.agentName ? `/${enc(opts.agentName)}` : ''}`;
-    return this.openStream('run', 'POST', path, { messages: opts.messages }, sessionId, opts.signal);
+    return this.openStream('run', 'POST', path, { messages: opts.messages, ...(opts.model ? { model: opts.model } : {}) }, sessionId, opts.signal);
+  }
+
+  /** GET /api/sessions/:id/models: 404 until the session has run on this server; 422 when switching is unsupported. */
+  async getSessionModels(id: string): Promise<SessionModelsResponse> {
+    return (await this.call<SessionModelsResponse>('getSessionModels', 'GET', `/api/sessions/${enc(id)}/models`)).data;
+  }
+
+  /** PATCH /api/sessions/:id/safety-policy */
+  async updateSafetyPolicy(id: string, policy: SafetyPolicy): Promise<void> {
+    await this.call('updateSafetyPolicy', 'PATCH', `/api/sessions/${enc(id)}/safety-policy`, { safety_policy: policy });
+  }
+
+  /** POST /api/sessions/:id/steer: 202; read by the agent at its next step of the running turn. */
+  async steer(id: string, messages: APIMessage[]): Promise<void> {
+    await this.call('steer', 'POST', `/api/sessions/${enc(id)}/steer`, { messages }, { expect: [202] });
+  }
+
+  /** POST /api/sessions/:id/followup: 202; runs after the current turn. */
+  async followUp(id: string, messages: APIMessage[], idempotencyKey?: string): Promise<FollowUpResponse> {
+    return (await this.call<FollowUpResponse>('followUp', 'POST', `/api/sessions/${enc(id)}/followup`, { messages }, { expect: [202], ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}) })).data;
   }
 
 

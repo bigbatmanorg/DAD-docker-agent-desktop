@@ -1,6 +1,8 @@
 // Ported from apps/desktop/src/features/conversations/TimelineItems.tsx (old project, MIT).
 // Attachments, generated media, fork and edit actions removed (not in v0.2).
 import { AlertTriangle, Bot, Brain, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleSlash, CircleX, Copy, GitBranch, HelpCircle, Info, Link2Off, ShieldQuestion, Terminal, User, Wrench } from 'lucide-react';
+import { shownAttachments } from '../../client/attachments.ts';
+import { AttachmentChips } from './AttachmentChips.tsx';
 import { memo, useState } from 'react';
 import type { TimelineItem } from '../../client/reducer.ts';
 import { copyText } from '../../platform/clipboard.ts';
@@ -81,10 +83,12 @@ function Bounded({ text, mono = true }: { text: string; mono?: boolean }) {
 }
 
 const UserItem = memo(function UserItem({ item }: { item: ItemOf<'user'> }) {
+  const files = shownAttachments(item.parts);
   return (
     <div className="rounded-lg bg-accent/60 px-3 py-2">
       <Meta item={item} label="You" icon={<User />} />
-      <div className="whitespace-pre-wrap break-words">{item.text}</div>
+      {item.text ? <div className="whitespace-pre-wrap break-words">{item.text}</div> : null}
+      {files.length ? <div className="mt-1.5"><AttachmentChips items={files} /></div> : null}
     </div>
   );
 });

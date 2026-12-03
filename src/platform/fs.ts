@@ -122,3 +122,10 @@ export const lockFs: LockFs = {
 export function withLock<T>(path: string, fn: () => Promise<T>): Promise<T> {
   return withFileLock(lockFs, path, fn);
 }
+
+/** Reads a whole file as bytes (attachments; the size is checked first by the caller's limit). */
+export async function readBytes(path: string, maxBytes: number): Promise<Uint8Array> {
+  const st = await filesystem.getStats(path);
+  if (st.size > maxBytes) throw new Error(`larger than ${Math.round(maxBytes / 1024 / 1024)} MB`);
+  return new Uint8Array(await filesystem.readBinaryFile(path));
+}

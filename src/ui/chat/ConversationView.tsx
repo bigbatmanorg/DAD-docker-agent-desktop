@@ -2,7 +2,9 @@
 // Tabs and session actions removed; the composer is replaced by the agent picker while the chat
 // has no (existing) agent recorded.
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { AlertTriangle, MessagesSquare, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Clock, MessagesSquare, RefreshCw } from 'lucide-react';
+import { shownAttachments } from '../../client/attachments.ts';
+import { AttachmentChips } from './AttachmentChips.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { chatAgent, useConversations, visibleItems } from '../../stores/conversations.ts';
 import { Badge } from '../kit/badge.tsx';
@@ -11,7 +13,8 @@ import { EmptyState, Spinner } from '../kit/misc.tsx';
 import { ApprovalPanel } from './ApprovalPanel.tsx';
 import { ChooseAgent } from './AgentPicker.tsx';
 import { Composer } from './Composer.tsx';
-import { AutoApproveSwitch, TokenUsageLabel } from './ChatHeaderExtras.tsx';
+import { TokenUsageLabel } from './ChatHeaderExtras.tsx';
+import { ModelMenu, PolicyMenu } from './ChatMenus.tsx';
 import { IterationLimitPanel } from './IterationLimitPanel.tsx';
 import { groupDelegations, TimelineRow } from './TimelineItems.tsx';
 
@@ -62,7 +65,8 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
         {agent ? <Badge variant="outline">{agent}</Badge> : null}
         <div className="ml-auto flex items-center gap-2">
           <TokenUsageLabel entry={entry} />
-          <AutoApproveSwitch entry={entry} />
+          <ModelMenu entry={entry} />
+          <PolicyMenu entry={entry} />
           {state ? <RunStatusBadge status={state.status} /> : null}
           {state && state.transport === 'error' ? <Badge variant="destructive">transport error</Badge> : null}
           <Button size="icon-sm" variant="ghost" aria-label="Reload history from the runtime" title="Reload history from the runtime" onClick={() => void loadHistory(sessionId)} disabled={!!entry.turn?.active}>
@@ -106,6 +110,20 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
             ))}
           </div>
         )}
+        {entry.pending.length ? (
+          <div className="mx-auto flex max-w-4xl flex-col gap-1 px-3 pb-2" aria-label="Pending messages">
+            {entry.pending.map((p) => (
+              <div key={p.id} className="rounded-lg border border-dashed px-3 py-1.5 text-[13px]">
+                <div className="mb-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <Clock className="size-3" />
+                  {p.kind === 'steer' ? 'Steering — the agent reads this at its next step' : 'Queued — runs after this turn'}
+                </div>
+                <div className="whitespace-pre-wrap break-words">{p.text}</div>
+                {p.parts ? <div className="mt-1"><AttachmentChips items={shownAttachments(p.parts)} /></div> : null}
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
       {!follow ? (
         <div className="flex justify-center">

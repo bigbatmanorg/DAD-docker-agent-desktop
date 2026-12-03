@@ -20,7 +20,7 @@ function entry(turn: { active: boolean; status: string } | null = null): Convers
   return {
     sessionId: 's1', history: [], historyLoaded: true, historyError: null, session: null,
     turn: turn ? ({ active: turn.active, state: { status: turn.status } } as unknown as ConversationEntry['turn']) : null,
-    pastStates: [], version: 0, lastError: null,
+    pastStates: [], version: 0, lastError: null, pending: [], resetModel: null,
   };
 }
 
@@ -33,12 +33,14 @@ const spies = () => ({
   remove: vi.fn(async () => {}),
   createSession: vi.fn(async () => 'new'),
   setAgent: vi.fn(async () => {}),
+  setPolicy: vi.fn(async () => {}),
+  setModel: vi.fn(async () => {}),
 });
 let s: ReturnType<typeof spies>;
 
 beforeEach(() => {
   s = spies();
-  useConversations.setState({ ...initialConversations, ...s, sessions: [], open: {}, chatAgents: {}, selected: null });
+  useConversations.setState({ ...initialConversations, ...s, sessions: [], open: {}, chatAgents: {}, chatModels: {}, selected: null });
 });
 afterEach(cleanup);
 
@@ -50,7 +52,7 @@ describe('Composer', () => {
     fireEvent.change(box, { target: { value: '  hello  ' } });
     expect((screen.getByLabelText('Send') as HTMLButtonElement).disabled).toBe(false);
     fireEvent.keyDown(box, { key: 'Enter' });
-    expect(s.send).toHaveBeenCalledWith('s1', 'hello');
+    expect(s.send).toHaveBeenCalledWith('s1', 'hello', { mode: 'run', parts: [] });
     expect(box.value).toBe('');
   });
   test('Shift+Enter does not send; the Send button does', () => {
@@ -60,18 +62,40 @@ describe('Composer', () => {
     fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
     expect(s.send).not.toHaveBeenCalled();
     fireEvent.click(screen.getByLabelText('Send'));
-    expect(s.send).toHaveBeenCalledWith('s1', 'two');
+    expect(s.send).toHaveBeenCalledWith('s1', 'two', { mode: 'run', parts: [] });
   });
-  test('while a turn runs: Stop instead of Send, Enter does not send, Esc and Stop cancel', () => {
+  test('while a turn runs: the box stays usable, Enter queues, Steer steers, Esc and Stop cancel', () => {
     render(<Composer entry={entry({ active: true, status: 'streaming' })} />);
     expect(screen.queryByLabelText('Send')).toBeNull();
-    const box = screen.getByLabelText('Message');
+    const box = screen.getByLabelText('Message') as HTMLTextAreaElement;
+    expect(box.disabled).toBe(false);
+    expect((screen.getByLabelText('Steer') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(box, { target: { value: 'later' } });
     fireEvent.keyDown(box, { key: 'Enter' });
-    expect(s.send).not.toHaveBeenCalled();
+    expect(s.send).toHaveBeenLastCalledWith('s1', 'later', { mode: 'queue', parts: [] });
+    fireEvent.change(box, { target: { value: 'go left' } });
+    fireEvent.click(screen.getByLabelText('Steer'));
+    expect(s.send).toHaveBeenLastCalledWith('s1', 'go left', { mode: 'steer', parts: [] });
+    fireEvent.change(box, { target: { value: 'third' } });
+    fireEvent.click(screen.getByLabelText('Queue'));
+    expect(s.send).toHaveBeenLastCalledWith('s1', 'third', { mode: 'queue', parts: [] });
     fireEvent.keyDown(box, { key: 'Escape' });
     fireEvent.click(screen.getByLabelText('Stop'));
     expect(s.cancel).toHaveBeenCalledTimes(2);
+  });
+  test('a pasted image becomes an attachment that is sent with the message and can be removed', async () => {
+    render(<Composer entry={entry()} />);
+    const png = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
+    const file = new File([png], 'image.png', { type: 'image/png' });
+    const box = screen.getByLabelText('Message');
+    fireEvent.paste(box, { clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => file }] } });
+    await screen.findByText('pasted-image.png');
+    expect(screen.getByText(/Images reach the model only/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Send'));
+    const [, text, opts] = s.send.mock.calls.at(-1) as unknown as [string, string, { parts: { type: string }[] }];
+    expect(text).toBe('');
+    expect(opts.parts.map((p) => p.type)).toEqual(['image_url']);
+    expect(screen.queryByText('pasted-image.png')).toBeNull();
   });
   test('Stop is disabled while cancelling', () => {
     render(<Composer entry={entry({ active: true, status: 'cancelling' })} />);
@@ -205,5 +229,43 @@ describe('token usage label (A5)', () => {
     } as unknown as ConversationEntry['session'];
     render(<TooltipProvider><TokenUsageLabel entry={e} /></TooltipProvider>);
     expect(screen.getByLabelText('Token usage').textContent).toMatch(/^In 1200 · Out 34 · \$0\.0125$/);
+  });
+});
+
+describe('chat header menus (milestone 2)', () => {
+  test('the permission menu shows the current mode and sets another', async () => {
+    const { PolicyMenu } = await import('../src/ui/chat/ChatMenus.tsx');
+    const e = entry();
+    e.session = { id: 's1', title: '', created_at: '', tools_approved: false, input_tokens: 0, output_tokens: 0 } as ConversationEntry['session'];
+    render(<PolicyMenu entry={e} />);
+    expect(screen.getByLabelText('Permission mode').textContent).toContain('Ask before changes');
+    fireEvent.click(screen.getByLabelText('Permission mode'));
+    expect(screen.getByText('Ask for everything')).toBeTruthy();
+    fireEvent.click(screen.getByText('Ask for everything'));
+    expect(s.setPolicy).toHaveBeenCalledWith('s1', 'strict');
+  });
+  test('the model menu offers Default and a typed model with the provider prefix', async () => {
+    const { ModelMenu } = await import('../src/ui/chat/ChatMenus.tsx');
+    useSettings.setState({ settings: { ...DEFAULT_SETTINGS, provider: { kind: 'custom', baseUrl: 'http://h/v1', model: 'brain', hasKey: false } } });
+    useRuntime.setState({ api: { getSessionModels: async () => { throw new Error('404'); } } as never });
+    render(<ModelMenu entry={entry()} />);
+    expect(screen.getByLabelText('Model').textContent).toContain('Default (brain)');
+    fireEvent.click(screen.getByLabelText('Model'));
+    await screen.findByText(/lists models after the first message/);
+    fireEvent.change(screen.getByLabelText('Search or type a model'), { target: { value: 'evilbrain' } });
+    fireEvent.click(screen.getByText('Use endpoint/evilbrain'));
+    expect(s.setModel).toHaveBeenCalledWith('s1', 'endpoint/evilbrain', null);
+  });
+  test('back to Default after an override sends the default once', async () => {
+    const { ModelMenu } = await import('../src/ui/chat/ChatMenus.tsx');
+    useSettings.setState({ settings: { ...DEFAULT_SETTINGS, provider: { kind: 'custom', baseUrl: 'http://h/v1', model: 'brain', hasKey: false } } });
+    useRuntime.setState({ api: { getSessionModels: async () => ({ agent: 'root', current_model_ref: 'endpoint/evilbrain', models: [{ name: 'endpoint/evilbrain', ref: 'endpoint/evilbrain', is_current: true }] }) } as never });
+    useConversations.setState({ chatModels: { s1: 'endpoint/evilbrain' } });
+    render(<ModelMenu entry={entry()} />);
+    expect(screen.getByLabelText('Model').textContent).toContain('evilbrain');
+    fireEvent.click(screen.getByLabelText('Model'));
+    await screen.findByText('endpoint/evilbrain');
+    fireEvent.click(screen.getByText('Default (brain)'));
+    expect(s.setModel).toHaveBeenCalledWith('s1', null, 'endpoint/brain');
   });
 });

@@ -5,3 +5,9 @@ export async function pickFolder(title = 'Open folder'): Promise<string | null> 
   const path = await os.showFolderDialog(title);
   return path ? path : null;
 }
+
+/** Native file picker (several files). Returns [] when the user cancels. */
+export async function pickFiles(title = 'Attach files'): Promise<string[]> {
+  const paths = await os.showOpenDialog(title, { multiSelections: true });
+  return Array.isArray(paths) ? paths : paths ? [paths] : [];
+}

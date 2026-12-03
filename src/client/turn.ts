@@ -12,6 +12,7 @@ export interface TurnOptions {
   agentId: string;
   agentName?: string;
   messages: APIMessage[];
+  model?: string;
 }
 
 export class TurnController {
@@ -62,7 +63,7 @@ export class TurnController {
     this.onChange();
     let handle: RunHandle;
     try {
-      handle = await this.api.run(this.sessionId, { agentId: opts.agentId, messages: opts.messages, ...(opts.agentName ? { agentName: opts.agentName } : {}), signal: ctl.signal });
+      handle = await this.api.run(this.sessionId, { agentId: opts.agentId, messages: opts.messages, ...(opts.agentName ? { agentName: opts.agentName } : {}), ...(opts.model ? { model: opts.model } : {}), signal: ctl.signal });
     } catch (e) {
       if (this.cancelRequested) {
         // Cancelled before the stream opened: ask the server whether a run is still going.

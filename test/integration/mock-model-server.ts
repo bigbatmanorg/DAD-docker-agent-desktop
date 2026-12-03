@@ -51,6 +51,15 @@ export const DEFAULT_SCENARIOS: Record<string, MockScenario> = {
   },
   // A slow stream (cancellation target): 200 chunks, 100 ms apart.
   slow: { steps: [{ kind: 'text', chunks: Array.from({ length: 200 }, (_, i) => `tick${i} `), delayMs: 100 }] },
+  // A short slow stream (3 s): target for steering and follow-up messages.
+  slow3: { steps: [{ kind: 'text', chunks: Array.from({ length: 30 }, (_, i) => `t${i} `), delayMs: 100 }] },
+  // A read-only tool call (read_file is annotated read-only).
+  read: {
+    steps: [
+      { kind: 'tools', calls: [{ name: 'read_file', args: { path: 'notes.txt' } }] },
+      { kind: 'text', chunks: ['Read ', 'done.'] },
+    ],
+  },
   // Shell command needing approval; the command works in sh, cmd and PowerShell.
   shell: {
     steps: [

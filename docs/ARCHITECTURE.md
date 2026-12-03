@@ -171,7 +171,9 @@ DAD_HOME/
   engine/data/  engine/cache/ docker-agent's own state, isolated from any CLI install
   projects/<key>/
     sessions.db               this folder's chat history
-    chats.json                which agent each chat uses: { "<session id>": "<agent name>" }
+    chats.json                agent and model of each chat:
+                              { "<session id>": { "agent": "<name>", "model": "<provider/name>" | null } }
+                              (v0.2 wrote "<session id>": "<agent name>"; still read)
     agents/                   staged agent files the runtime is started on (rebuilt each start)
     runtime.log               docker-agent output for this folder
 
@@ -362,7 +364,9 @@ Screens in v0.2:
 - Model and tool output is rendered as sanitized Markdown or plain text only.
 - No command line is ever built from user, model or file content. Values travel on stdin, in
   environment variables, or in the JSON config for the helper.
-- Tool calls are never approved automatically unless the user turned that on for the chat.
+- Tool calls are never approved automatically unless the user chose a permission mode for the
+  chat that allows them (docker-agent safety policies; the default asks before every call that
+  is not read-only).
 - Both tokens exist only in memory. docker-agent's token is visible in the process list to other
   processes of the same user; this is accepted (they can already read `DAD_HOME/.env`).
 

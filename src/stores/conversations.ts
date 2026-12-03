@@ -9,8 +9,8 @@ import type { RunState, TimelineItem } from '../client/reducer.ts';
 import { TurnController } from '../client/turn.ts';
 import type { ResumeConfirmation } from '../client/api.ts';
 import { log } from '../log.ts';
-import { loadChats, setChatAgent, type ChatAgents } from '../runtime/chats.ts';
-import type { SessionResponse, SessionsResponse } from '../sdk/index.ts';
+import { agentsOf, loadChats, modelsOf, updateChat, type ChatAgents, type Chats } from '../runtime/chats.ts';
+import type { APIMessage, MessagePart, SafetyPolicy, SessionResponse, SessionsResponse } from '../sdk/index.ts';
 import { useRuntime } from './runtime.ts';
 
 export interface ConversationEntry {
@@ -25,7 +25,18 @@ export interface ConversationEntry {
   pastStates: RunState[];
   version: number;
   lastError: string | null;
+  /** Steering and follow-up messages sent during the running turn, shown until the turn picks them up. */
+  pending: PendingMessage[];
+  /**
+   * The model to send once to undo an earlier override after the user chose "Default" (a model
+   * override stays on the session in docker-agent; an empty model does not reset it).
+   */
+  resetModel: string | null;
 }
+
+export type ComposeMode = 'run' | 'steer' | 'queue';
+
+export interface PendingMessage { id: string; kind: 'steer' | 'queue'; text: string; parts: MessagePart[] | null }
 
 interface ConversationsStore {
   sessions: SessionsResponse[];
@@ -35,25 +46,32 @@ interface ConversationsStore {
   open: Record<string, ConversationEntry>;
   /** chats.json of this folder: session id -> agent name. */
   chatAgents: ChatAgents;
+  /** chats.json of this folder: session id -> model ref, null = Default. */
+  chatModels: Record<string, string | null>;
   refreshSessions(): Promise<void>;
   select(id: string | null): void;
   createSession(agent: string): Promise<string | null>;
   setAgent(id: string, agent: string): Promise<void>;
   loadHistory(id: string): Promise<void>;
-  send(id: string, text: string): Promise<void>;
+  /** run starts a turn; steer and queue go to the running turn (POST /steer, POST /followup). */
+  send(id: string, text: string, opts?: { mode?: ComposeMode; parts?: MessagePart[] }): Promise<void>;
+  /** Model for the next runs of the chat; null = Default (resetTo: the ref that undoes an override). */
+  setModel(id: string, model: string | null, resetTo?: string | null): Promise<void>;
+  /** PATCH /safety-policy and re-read the session. */
+  setPolicy(id: string, policy: SafetyPolicy): Promise<void>;
   cancel(id: string): Promise<void>;
   approve(id: string, confirmation: ResumeConfirmation, opts?: { reason?: string; toolName?: string; sessionId?: string }): Promise<void>;
   answerElicitation(id: string, key: string, action: 'accept' | 'decline' | 'cancel', content: Record<string, unknown> | null): Promise<void>;
   answerLimit(id: string, decision: 'continue' | 'stop'): Promise<void>;
-  /** Flips auto-approve for the chat (POST /tools/toggle) and re-reads the session. */
-  toggleAutoApprove(id: string): Promise<void>;
   rename(id: string, title: string): Promise<void>;
   remove(id: string): Promise<void>;
   /** Forget everything (runtime restarted on another folder or stopped). */
   reset(): void;
 }
 
-const emptyEntry = (sessionId: string): ConversationEntry => ({ sessionId, history: [], historyLoaded: false, historyError: null, session: null, turn: null, pastStates: [], version: 0, lastError: null });
+const emptyEntry = (sessionId: string): ConversationEntry => ({ sessionId, history: [], historyLoaded: false, historyError: null, session: null, turn: null, pastStates: [], version: 0, lastError: null, pending: [], resetModel: null });
+
+const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 export function errText(e: unknown): string {
   return e instanceof AgentClientError ? `${e.message}${e.status ? ` (HTTP ${e.status})` : ''}` : e instanceof Error ? e.message : String(e);
@@ -64,6 +82,8 @@ export function chatAgent(id: string): string | null {
   const name = useConversations.getState().chatAgents[id];
   return name && useRuntime.getState().agents.some((a) => a.name === name) ? name : null;
 }
+
+const chatMaps = (chats: Chats) => ({ chatAgents: agentsOf(chats), chatModels: modelsOf(chats) });
 
 export const useConversations = create<ConversationsStore>((set, get) => {
   const pending = new Set<string>();
@@ -98,12 +118,13 @@ export const useConversations = create<ConversationsStore>((set, get) => {
     selected: null,
     open: {},
     chatAgents: {},
+    chatModels: {},
     async refreshSessions() {
       if (!useRuntime.getState().api) return; // the runtime-stopped banner explains it
       try {
-        const [sessions, chatAgents] = await Promise.all([api().listSessions(), loadChats(projectDir())]);
+        const [sessions, chats] = await Promise.all([api().listSessions(), loadChats(projectDir())]);
         sessions.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-        set({ sessions, chatAgents, sessionsError: null });
+        set({ sessions, ...chatMaps(chats), sessionsError: null });
       } catch (e) {
         set({ sessionsError: errText(e) });
       }
@@ -120,8 +141,7 @@ export const useConversations = create<ConversationsStore>((set, get) => {
       try {
         const folder = useRuntime.getState().folder!;
         const s = await api().createSession({ working_dir: folder });
-        const chatAgents = await setChatAgent(projectDir(), s.id!, agent);
-        set({ chatAgents });
+        set(chatMaps(await updateChat(projectDir(), s.id!, { agent, model: null })));
         await log(`chat: created session=${s.id} agent=${agent}`);
         await get().refreshSessions();
         get().select(s.id!);
@@ -132,7 +152,25 @@ export const useConversations = create<ConversationsStore>((set, get) => {
       }
     },
     async setAgent(id, agent) {
-      set({ chatAgents: await setChatAgent(projectDir(), id, agent) });
+      set(chatMaps(await updateChat(projectDir(), id, { agent })));
+    },
+    async setModel(id, model, resetTo) {
+      try {
+        set(chatMaps(await updateChat(projectDir(), id, { model })));
+        patch(id, { resetModel: model === null ? resetTo ?? null : null });
+        await log(`chat: model ${model ?? 'default'} session=${id}`);
+      } catch (e) {
+        patch(id, { lastError: errText(e) });
+      }
+    },
+    async setPolicy(id, policy) {
+      try {
+        await api().updateSafetyPolicy(id, policy);
+        patch(id, { session: await api().getSession(id) });
+        await log(`chat: safety policy ${policy || 'default'} session=${id}`);
+      } catch (e) {
+        patch(id, { lastError: errText(e) });
+      }
     },
     async loadHistory(id) {
       try {
@@ -143,10 +181,22 @@ export const useConversations = create<ConversationsStore>((set, get) => {
         patch(id, { historyLoaded: true, historyError: errText(e) });
       }
     },
-    async send(id, text) {
+    async send(id, text, opts = {}) {
       const entry = get().open[id] ?? emptyEntry(id);
+      const mode = opts.mode ?? 'run';
+      const parts = opts.parts?.length ? [...(text ? [{ type: 'text' as const, text }] : []), ...opts.parts] : null;
+      const message: APIMessage = { role: 'user', content: text, ...(parts ? { multi_content: parts } : {}) };
       patch(id, { lastError: null });
       try {
+        if (mode !== 'run') {
+          if (!entry.turn?.active) throw new AgentClientError({ category: 'conflict', domain: 'application', message: 'No turn is running in this chat.', operation: 'send' });
+          if (mode === 'steer') await api().steer(id, [message]);
+          else await api().followUp(id, [message], newId());
+          const cur = get().open[id] ?? entry;
+          patch(id, { pending: [...cur.pending, { id: newId(), kind: mode, text, parts: opts.parts?.length ? opts.parts : null }] });
+          await log(`chat: ${mode === 'steer' ? 'steering message sent' : 'follow-up queued'} session=${id}`);
+          return;
+        }
         const agent = chatAgent(id);
         // Never fall back to a default agent silently: the UI shows the agent picker instead.
         if (!agent) throw new AgentClientError({ category: 'validation', domain: 'application', message: 'Choose the agent for this chat first.', operation: 'send' });
@@ -156,6 +206,13 @@ export const useConversations = create<ConversationsStore>((set, get) => {
         const askedFor = new Set<string>();
         const turn: TurnController = new TurnController(api(), id, () => {
           bump(id);
+          // A steering or follow-up message is picked up when its user_message arrives in the stream.
+          const cur = get().open[id];
+          if (cur?.pending.length) {
+            const seen = new Set(turn.state.items.filter((i) => i.kind === 'user').slice(1).map((i) => (i as { text: string }).text));
+            const left = cur.pending.filter((p) => !seen.has(p.text));
+            if (left.length !== cur.pending.length) patch(id, { pending: left });
+          }
           const t = turn.state.title;
           if (t && t !== lastTitle) {
             lastTitle = t;
@@ -168,11 +225,13 @@ export const useConversations = create<ConversationsStore>((set, get) => {
             }
           }
         });
-        patch(id, { turn, pastStates: prev ? [...entry.pastStates, prev.state] : entry.pastStates });
-        await log(`chat: turn started session=${id} agent=${agent}`);
+        const model = get().chatModels[id] ?? entry.resetModel ?? undefined;
+        patch(id, { turn, pastStates: prev ? [...entry.pastStates, prev.state] : entry.pastStates, pending: [], resetModel: null });
+        await log(`chat: turn started session=${id} agent=${agent}${model ? ` model=${model}` : ''}${parts ? ` attachments=${opts.parts!.length}` : ''}`);
         // start() replaces `finished` synchronously, so the handler below sees this turn's end.
-        const started = turn.start({ agentId: agent, messages: [{ role: 'user', content: text }] });
+        const started = turn.start({ agentId: agent, messages: [message], ...(model ? { model } : {}) });
         void turn.finished.then(async () => {
+          patch(id, { pending: [] });
           await log(`chat: turn ended status=${turn.state.status}`);
           bump(id);
           await get().refreshSessions();
@@ -222,16 +281,6 @@ export const useConversations = create<ConversationsStore>((set, get) => {
       }
       bump(id);
     },
-    async toggleAutoApprove(id) {
-      try {
-        await api().toggleToolsApproved(id);
-        const session = await api().getSession(id);
-        patch(id, { session });
-        await log(`chat: auto-approve ${session.tools_approved ? 'on' : 'off'} session=${id}`);
-      } catch (e) {
-        patch(id, { lastError: errText(e) });
-      }
-    },
     async rename(id, title) {
       try {
         await api().updateTitle(id, title);
@@ -249,7 +298,7 @@ export const useConversations = create<ConversationsStore>((set, get) => {
       try {
         await api().deleteSession(id, { wait: true, timeout: '10s' });
         await log(`chat: deleted session=${id}`);
-        set({ chatAgents: await setChatAgent(projectDir(), id, null) });
+        set(chatMaps(await updateChat(projectDir(), id, null)));
         const open = { ...get().open };
         delete open[id];
         set({ open, selected: get().selected === id ? null : get().selected });
@@ -259,7 +308,7 @@ export const useConversations = create<ConversationsStore>((set, get) => {
       }
     },
     reset() {
-      set({ sessions: [], sessionsError: null, createError: null, selected: null, open: {}, chatAgents: {} });
+      set({ sessions: [], sessionsError: null, createError: null, selected: null, open: {}, chatAgents: {}, chatModels: {} });
     },
   };
 });
