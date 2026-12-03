@@ -2,7 +2,7 @@
   "name": "dad",
   "productName": "DAD",
   "description": "DAD - Docker Agent Desktop",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "private": true,
   "type": "module",
   "repository": "github:bigbatmanorg/DAD-docker-agent-desktop",
