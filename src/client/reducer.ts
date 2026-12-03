@@ -173,6 +173,10 @@ export class RunState {
   counts = { events: 0, unknown: 0, malformed: 0, uncorrelated: 0 };
   /** Full ordered event log for the raw inspector (bounded). */
   readonly log: DecodedEvent[] = [];
+  /** Drops the raw event log once the turn has ended (it can hold large tool output). */
+  releaseLog(): void {
+    this.log.length = 0;
+  }
   readonly maxLog: number;
   droppedLogEvents = 0;
 

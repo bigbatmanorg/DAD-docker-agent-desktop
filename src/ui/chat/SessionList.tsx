@@ -101,8 +101,16 @@ function Row({ s }: { s: SessionsResponse }) {
   );
 }
 
-/** Text of stored sessions already loaded for a message search: id -> message count and text. */
-const textCache = new Map<string, { n: number; text: string }>();
+/**
+ * Text of stored sessions already loaded for a message search: id -> message count and text, per
+ * runtime connection, so a restart drops it (review U16).
+ */
+const textCaches = new WeakMap<object, Map<string, { n: number; text: string }>>();
+function textCacheFor(api: object): Map<string, { n: number; text: string }> {
+  let c = textCaches.get(api);
+  if (!c) textCaches.set(api, (c = new Map()));
+  return c;
+}
 
 /**
  * Chat search: titles as you type; with "Messages" on, also the message text, loaded from the
@@ -123,6 +131,7 @@ function useSearch(sessions: SessionsResponse[]) {
     const timer = setTimeout(async () => {
       const list = sessions.slice(0, MESSAGE_SEARCH_CAP);
       const found = new Set<string>();
+      const textCache = textCacheFor(api);
       for (let i = 0; i < list.length && !stop; i++) {
         const s = list[i]!;
         let c = textCache.get(s.id);

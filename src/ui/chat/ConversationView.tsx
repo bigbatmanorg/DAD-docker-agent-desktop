@@ -128,7 +128,7 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
               <div key={p.id} className="rounded-lg border border-dashed px-3 py-1.5 text-[13px]">
                 <div className="mb-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <Clock className="size-3" />
-                  {p.kind === 'steer' ? 'Steering — the agent reads this at its next step' : 'Queued — runs after this turn'}
+                  {p.kind === 'steer' ? 'Steering — the agent reads this at its next step' : p.idle ? 'Queued — the turn had already ended; goes with your next message' : 'Queued — runs after this turn'}
                 </div>
                 <div className="whitespace-pre-wrap break-words">{p.text}</div>
                 {p.parts ? <div className="mt-1"><AttachmentChips items={shownAttachments(p.parts)} /></div> : null}

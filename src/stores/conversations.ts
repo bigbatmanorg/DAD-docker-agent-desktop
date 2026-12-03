@@ -11,6 +11,7 @@ import type { ResumeConfirmation } from '../client/api.ts';
 import { log } from '../log.ts';
 import { agentsOf, loadChats, modelsOf, updateChat, type ChatAgents, type Chats } from '../runtime/chats.ts';
 import type { APIMessage, MessagePart, SafetyPolicy, SessionResponse, SessionsResponse } from '../sdk/index.ts';
+import type { PreparedAttachment } from '../client/attachments.ts';
 import { useRuntime } from './runtime.ts';
 import { useAgents } from './agents.ts';
 import { gitChanges } from '../runtime/agent-ops.ts';
@@ -30,6 +31,8 @@ export interface ConversationEntry {
   lastError: string | null;
   /** Steering and follow-up messages sent during the running turn, shown until the turn picks them up. */
   pending: PendingMessage[];
+  /** When the chat was last shown (chats not shown for a while are evicted, review U16). */
+  lastViewed?: number;
   /**
    * The model to send once to undo an earlier override after the user chose "Default" (a model
    * override stays on the session in docker-agent; an empty model does not reset it).
@@ -39,7 +42,14 @@ export interface ConversationEntry {
 
 export type ComposeMode = 'run' | 'steer' | 'queue';
 
-export interface PendingMessage { id: string; kind: 'steer' | 'queue'; text: string; parts: MessagePart[] | null }
+/**
+ * idle: docker-agent answered `queued_idle` (the turn had already ended); the message goes with
+ * the next message the user sends (review U6).
+ */
+export interface PendingMessage { id: string; kind: 'steer' | 'queue'; text: string; parts: MessagePart[] | null; idle?: boolean }
+
+/** Unsent text and attachments of a chat (review U7). */
+export interface Draft { text: string; files: PreparedAttachment[] }
 
 interface ConversationsStore {
   sessions: SessionsResponse[];
@@ -51,14 +61,14 @@ interface ConversationsStore {
   chatAgents: ChatAgents;
   /** chats.json of this folder: session id -> model ref, null = Default. */
   chatModels: Record<string, string | null>;
-  /** Text to put in a chat's composer when it opens (a branched chat gets its message back). */
-  drafts: Record<string, string>;
+  /** Unsent composer content per chat; a branched chat starts with its message. */
+  drafts: Record<string, Draft>;
   /** Git changes in the open folder after the last turn; null outside a repository. */
   changes: ChangedFile[] | null;
   refreshChanges(): Promise<void>;
   /** New chat with the stored history before this user message; its text goes to the composer. */
-  branch(id: string, item: { text: string; userOrdinal?: number | null }): Promise<void>;
-  takeDraft(id: string): string;
+  branch(id: string, item: { id?: string; text: string; userOrdinal?: number | null; messageId?: string | null }): Promise<void>;
+  setDraft(id: string, draft: Draft | null): void;
   refreshSessions(): Promise<void>;
   select(id: string | null): void;
   createSession(agent: string): Promise<string | null>;
@@ -83,6 +93,25 @@ interface ConversationsStore {
 }
 
 const emptyEntry = (sessionId: string): ConversationEntry => ({ sessionId, history: [], historyLoaded: false, historyError: null, session: null, turn: null, pastStates: [], version: 0, lastError: null, pending: [], resetModel: null });
+
+/** Live states of earlier turns kept per chat before the history is reloaded instead (U16). */
+export const MAX_PAST_STATES = 10;
+/** Chats not shown for this long are evicted from memory (their history reloads when opened). */
+export const EVICT_AFTER_MS = 30 * 60_000;
+
+/** Drops chats not shown for a while, except the ones listed and those with a running turn. */
+export function evict(open: Record<string, ConversationEntry>, keep: (string | null)[], now: number): Record<string, ConversationEntry> {
+  let changed = false;
+  const out: Record<string, ConversationEntry> = {};
+  for (const [id, e] of Object.entries(open)) {
+    if (keep.includes(id) || e.turn?.active || now - (e.lastViewed ?? now) < EVICT_AFTER_MS) out[id] = e;
+    else {
+      e.turn?.dispose();
+      changed = true;
+    }
+  }
+  return changed ? out : open;
+}
 
 const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
@@ -148,14 +177,23 @@ export const useConversations = create<ConversationsStore>((set, get) => {
       try {
         let ordinal = item.userOrdinal;
         if (ordinal === undefined || ordinal === null) {
-          // A message of a turn from this window: find it in the stored history (the newest one with that text).
-          const users = historyToItems(id, (await api().getSession(id)).messages).filter((i) => i.kind === 'user' && i.text === item.text);
-          ordinal = (users.at(-1) as { userOrdinal?: number | null } | undefined)?.userOrdinal ?? null;
+          // A message of a turn from this window: find the same message in the stored history, by
+          // message id, else by its position among the user messages (review U8), never by text alone.
+          const stored = historyToItems(id, (await api().getSession(id)).messages).filter((i): i is Extract<TimelineItem, { kind: 'user' }> => i.kind === 'user');
+          let match = item.messageId ? stored.find((u) => u.messageId === item.messageId) : undefined;
+          const entry = get().open[id];
+          if (!match && entry && item.id) {
+            const shown = visibleItems(entry).filter((i) => i.kind === 'user' && i.sessionId === id);
+            const k = shown.findIndex((u) => u.id === item.id);
+            const at = k >= 0 ? stored[k] : undefined;
+            if (at && at.text === item.text) match = at;
+          }
+          ordinal = match?.userOrdinal ?? null;
         }
         if (ordinal === null || ordinal === undefined) throw new Error('This message is not in the stored history yet.');
         const forked = await api().forkSession(id, ordinal);
         set(chatMaps(await updateChat(projectDir(), forked.id, { agent: get().chatAgents[id] ?? '', model: get().chatModels[id] ?? null })));
-        set({ drafts: { ...get().drafts, [forked.id]: item.text } });
+        set({ drafts: { ...get().drafts, [forked.id]: { text: item.text, files: [] } } });
         await log(`chat: branched session=${id} at=${ordinal} new=${forked.id}`);
         await get().refreshSessions();
         get().select(forked.id);
@@ -163,14 +201,12 @@ export const useConversations = create<ConversationsStore>((set, get) => {
         patch(id, { lastError: `Could not branch: ${errText(e)}` });
       }
     },
-    takeDraft(id) {
-      const d = get().drafts[id] ?? '';
-      if (d) {
-        const drafts = { ...get().drafts };
-        delete drafts[id];
-        set({ drafts });
-      }
-      return d;
+    setDraft(id, draft) {
+      const drafts = { ...get().drafts };
+      if (draft && (draft.text || draft.files.length)) drafts[id] = draft;
+      else if (drafts[id]) delete drafts[id];
+      else return;
+      set({ drafts });
     },
     async refreshSessions() {
       if (!useRuntime.getState().api) return; // the runtime-stopped banner explains it
@@ -183,11 +219,13 @@ export const useConversations = create<ConversationsStore>((set, get) => {
       }
     },
     select(id) {
-      set({ selected: id });
+      const prev = get().selected;
+      set({ selected: id, open: evict(get().open, [id, prev], Date.now()) });
+      if (prev && get().open[prev]) patch(prev, { lastViewed: Date.now() });
       if (id && !get().open[id]) {
-        patch(id, {});
+        patch(id, { lastViewed: Date.now() });
         void get().loadHistory(id);
-      }
+      } else if (id) patch(id, { lastViewed: Date.now() });
     },
     async createSession(agent) {
       set({ createError: null });
@@ -243,10 +281,11 @@ export const useConversations = create<ConversationsStore>((set, get) => {
       try {
         if (mode !== 'run') {
           if (!entry.turn?.active) throw new AgentClientError({ category: 'conflict', domain: 'application', message: 'No turn is running in this chat.', operation: 'send' });
+          let idle = false;
           if (mode === 'steer') await api().steer(id, [message]);
-          else await api().followUp(id, [message], newId());
+          else idle = (await api().followUp(id, [message], newId()))?.status === 'queued_idle';
           const cur = get().open[id] ?? entry;
-          patch(id, { pending: [...cur.pending, { id: newId(), kind: mode, text, parts: opts.parts?.length ? opts.parts : null }] });
+          patch(id, { pending: [...cur.pending, { id: newId(), kind: mode, text, parts: opts.parts?.length ? opts.parts : null, ...(idle ? { idle: true } : {}) }] });
           await log(`chat: ${mode === 'steer' ? 'steering message sent' : 'follow-up queued'} session=${id}`);
           return;
         }
@@ -284,17 +323,25 @@ export const useConversations = create<ConversationsStore>((set, get) => {
         });
         const model = get().chatModels[id] ?? entry.resetModel ?? undefined;
         prev?.dispose();
-        patch(id, { turn, pastStates: prev ? [...entry.pastStates, prev.state] : entry.pastStates, pending: [] });
+        // A follow-up queued while idle rides with this message: it is no longer waiting (U6).
+        const carried = entry.pending.filter((p) => p.idle).map((p) => ({ ...p, idle: false }));
+        patch(id, { turn, pastStates: prev ? [...entry.pastStates, prev.state] : entry.pastStates, pending: carried });
         await log(`chat: turn started session=${id} agent=${agent}${model ? ` model=${model}` : ''}${parts ? ` attachments=${opts.parts!.length}` : ''}`);
         // start() replaces `finished` synchronously, so the handler below sees this turn's end.
         const started = turn.start({ agentId: agent, messages: [message], ...(model ? { model } : {}) });
         void turn.finished.then(async () => {
+          // The raw event log is only for a live inspector; it can hold large tool output (U16).
+          turn.state.releaseLog();
           await log(`chat: turn ended status=${turn.state.status}`);
           if (!mine()) return;
-          patch(id, { pending: [] });
+          // Messages this turn did not pick up are gone, except a follow-up queued while idle (U6).
+          patch(id, { pending: (get().open[id]?.pending ?? []).filter((p) => p.idle) });
           void get().refreshChanges();
           bump(id);
           await get().refreshSessions();
+          // After many turns the timeline comes from the runtime again instead of keeping every
+          // turn's live state (U16).
+          if ((get().open[id]?.pastStates.length ?? 0) >= MAX_PAST_STATES && !get().open[id]?.turn?.active) await get().loadHistory(id);
         });
         await started;
         // The override reset reached docker-agent only once the run is open (review U11).

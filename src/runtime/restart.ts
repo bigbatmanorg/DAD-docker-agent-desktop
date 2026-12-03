@@ -6,11 +6,11 @@ export interface RestartSteps {
   running(): boolean;
   /** Asks the user; true = restart anyway. */
   ask(): Promise<boolean>;
-  /** Restarts; returns the text of agent files docker-agent rejected, or null. */
-  restart(): Promise<string | null>;
+  /** Restarts; returns the text of agent files docker-agent rejected, null, or 'busy' (a start was already running). */
+  restart(): Promise<string | null | 'busy'>;
 }
 
-export async function guardedRestart(steps: RestartSteps): Promise<string | null | 'cancelled'> {
+export async function guardedRestart(steps: RestartSteps): Promise<string | null | 'cancelled' | 'busy'> {
   if (steps.running() && !(await steps.ask())) return 'cancelled';
   return steps.restart();
 }

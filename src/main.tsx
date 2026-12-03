@@ -156,7 +156,7 @@ async function startRuntime(folder: string): Promise<void> {
   // An agent file docker-agent rejects does not keep the window on the error screen: the runtime
   // starts with the other agents and the Agents screen can fix the file (review U3).
   const problems = await launch({ tolerateAgentErrors: true });
-  if (problems && ui().phase === 'running') useToasts.getState().push({ level: 'warning', title: 'Some agent files were not loaded', body: problems.slice(0, 400) });
+  if (problems && problems !== 'busy' && ui().phase === 'running') useToasts.getState().push({ level: 'warning', title: 'Some agent files were not loaded', body: problems.slice(0, 400) });
 }
 
 /**
@@ -164,9 +164,9 @@ async function startRuntime(folder: string): Promise<void> {
  * tolerateAgentErrors (Agents screen) an agent file docker-agent rejects does not stop the start:
  * the runtime runs with the other agents and the problems are returned.
  */
-async function launch(opts: { tolerateAgentErrors?: boolean; keepScreen?: boolean } = {}): Promise<string | null> {
+async function launch(opts: { tolerateAgentErrors?: boolean; keepScreen?: boolean } = {}): Promise<string | null | 'busy'> {
   const folder = ui().folder;
-  if (busy || !provisioned || !folder) return 'The runtime is busy starting; try again in a moment.';
+  if (busy || !provisioned || !folder) return 'busy';
   let problems: string | null = null;
   busy = true;
   let projectDir: string | undefined;
@@ -291,7 +291,7 @@ const askRestart = (reason: string) => () =>
  * The one way to restart the runtime of this window (review U3). Asks while a turn runs; an
  * agent file docker-agent rejects does not stop the start (its text is returned).
  */
-async function restartRuntime(reason: string, before?: () => Promise<void>): Promise<string | null | 'cancelled'> {
+async function restartRuntime(reason: string, before?: () => Promise<void>): Promise<string | null | 'cancelled' | 'busy'> {
   return guardedRestart({
     running: anyTurnRunning,
     ask: askRestart(reason),
@@ -307,6 +307,10 @@ async function restartRuntime(reason: string, before?: () => Promise<void>): Pro
 async function reloadAgents(): Promise<void> {
   const r = await restartRuntime('Reload agents.');
   if (r === 'cancelled') return;
+  if (r === 'busy') {
+    useToasts.getState().push({ level: 'info', title: 'The runtime is starting', body: 'Try again in a moment.' });
+    return;
+  }
   if (r && ui().phase === 'running') useToasts.getState().push({ level: 'warning', title: 'Some agent files were not loaded', body: r.slice(0, 400) });
 }
 
@@ -320,6 +324,7 @@ async function saveProvider(provider: Provider, key: { name: string; value: stri
     ui().set({ savedKeys: await savedKeyNames(p.home) });
   });
   if (r === 'cancelled') throw new Error('Not saved: a turn is still running. Save again when it has finished, or stop it first.');
+  if (r === 'busy') throw new Error('The runtime is starting; save again in a moment.');
   if (r && ui().phase === 'running') useToasts.getState().push({ level: 'warning', title: 'Some agent files were not loaded', body: r.slice(0, 400) });
 }
 

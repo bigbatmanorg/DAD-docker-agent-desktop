@@ -11,10 +11,11 @@ export interface AgentControl {
   runtime: string;
   /**
    * Restarts the runtime on freshly staged agents. Asks first while a turn is running; returns
-   * 'cancelled' then. Otherwise null, or the text of the agents docker-agent rejected (the runtime
-   * keeps running with the others).
+   * 'cancelled' then, and 'busy' when a start is already under way (nothing was restarted).
+   * Otherwise null, or the text of the agents docker-agent rejected (the runtime keeps running
+   * with the others).
    */
-  restart(reason: string): Promise<string | null | 'cancelled'>;
+  restart(reason: string): Promise<string | null | 'cancelled' | 'busy'>;
 }
 
 interface AgentsStore {

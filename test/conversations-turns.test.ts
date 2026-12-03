@@ -2,6 +2,13 @@
 // Roadmap 0.4 milestone 2: turns in the conversations store (review U10, U11).
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+// chats.json without a disk: every chat uses agent "a".
+vi.mock('../src/runtime/chats.ts', async (orig) => {
+  const real = await orig<typeof import('../src/runtime/chats.ts')>();
+  const chats = { s1: { agent: 'a', model: null } };
+  return { ...real, loadChats: async () => chats, updateChat: async () => chats };
+});
+
 // No native host in tests: every Neutralino call fails at once instead of waiting forever.
 vi.mock('@neutralinojs/lib', () => {
   const fail = new Proxy({}, { get: () => async () => { throw new Error('no native host in tests'); } });
@@ -86,5 +93,85 @@ describe('the Default model reset is kept until a run opens (U11)', () => {
     expect(ok.runs[0]?.model).toBe('endpoint/brain');
     expect(useConversations.getState().open.s1?.resetModel).toBeNull();
     await useConversations.getState().open.s1?.turn?.finished;
+  });
+});
+
+describe('a follow-up queued while idle stays visible (U6)', () => {
+  test('queued_idle is kept after the turn and marked for the next message', async () => {
+    const { api } = fakeApi({ holdMs: 100 });
+    (api as unknown as { followUp: () => Promise<{ status: string }> }).followUp = async () => ({ status: 'queued_idle' });
+    setup(api);
+    await useConversations.getState().send('s1', 'go');
+    await useConversations.getState().send('s1', 'after', { mode: 'queue' });
+    await useConversations.getState().open.s1!.turn!.finished;
+    await sleep(50);
+    const pending = useConversations.getState().open.s1!.pending;
+    expect(pending.map((p) => [p.text, p.idle])).toEqual([['after', true]]);
+    // The next message takes it along: it is no longer "idle" once that turn runs.
+    await useConversations.getState().send('s1', 'next');
+    expect(useConversations.getState().open.s1!.pending.map((p) => p.idle)).toEqual([false]);
+    await useConversations.getState().open.s1!.turn!.finished;
+  });
+});
+
+describe('branching matches the message, not its text (U8)', () => {
+  test('the first of two "continue" messages branches at the first', async () => {
+    const { RunState } = await import('../src/client/reducer.ts');
+    const forks: number[] = [];
+    const { api } = fakeApi();
+    Object.assign(api, {
+      async getSession(id: string) {
+        return { id, messages: [
+          { message: { role: 'user', content: 'continue' } },
+          { message: { role: 'assistant', content: 'one' } },
+          { message: { role: 'user', content: 'continue' } },
+          { message: { role: 'assistant', content: 'two' } },
+        ] };
+      },
+      async forkSession(_id: string, ordinal: number) {
+        forks.push(ordinal);
+        return { id: 'forked' };
+      },
+    });
+    const st = new RunState('s1');
+    st.apply(ev({ type: 'user_message', message: 'continue', session_id: 's1' }));
+    const st2 = new RunState('s1');
+    st2.apply(ev({ type: 'user_message', message: 'continue', session_id: 's1' }));
+    setup(api, entry({ pastStates: [st, st2] }));
+    const first = st.items.find((i) => i.kind === 'user')!;
+    await useConversations.getState().branch('s1', first as never);
+    expect(forks).toEqual([0]);
+  });
+});
+
+describe('memory over a long day (U16)', () => {
+  test('a finished turn drops its raw event log', async () => {
+    const { api } = fakeApi({ holdMs: 10 });
+    setup(api);
+    await useConversations.getState().send('s1', 'go');
+    const t = useConversations.getState().open.s1!.turn!;
+    await t.finished;
+    expect(t.state.log.length).toBe(0);
+  });
+  test('after many turns the timeline is reloaded from the runtime instead of keeping every turn', async () => {
+    const { api } = fakeApi();
+    setup(api);
+    for (let i = 0; i < 14; i++) {
+      await useConversations.getState().send('s1', `turn ${i}`);
+      await useConversations.getState().open.s1!.turn!.finished;
+      await sleep(5);
+    }
+    expect(useConversations.getState().open.s1!.pastStates.length).toBeLessThanOrEqual(10);
+  });
+  test('chats not opened for a while are evicted; the selected and running ones stay', async () => {
+    const { api } = fakeApi();
+    setup(api);
+    const old = Date.now() - 60 * 60_000;
+    const open: Record<string, ConversationEntry> = {};
+    for (const id of ['a', 'b', 'c']) open[id] = { ...entry({ sessionId: id }), lastViewed: old };
+    useConversations.setState({ open: { ...useConversations.getState().open, ...open }, selected: 's1' });
+    useConversations.getState().select('b');
+    const keys = Object.keys(useConversations.getState().open).sort();
+    expect(keys).toEqual(['b', 's1']);
   });
 });

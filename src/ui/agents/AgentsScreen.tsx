@@ -40,6 +40,8 @@ async function restartAfter(reason: string, file: string | null): Promise<string
   if (!control) return 'The runtime is not running.';
   const r = await control.restart(reason);
   if (r === 'cancelled') return r;
+  // Nothing was restarted: say so instead of "Runtime restarted" (review U14).
+  if (r === 'busy') return 'The runtime is starting right now; nothing was restarted. Try again in a moment.';
   if (r && file && r.includes(file)) return r;
   useToasts.getState().push({ level: 'success', title: 'Runtime restarted', body: `${reason} Chats now use the new agent definitions.` });
   if (r) useToasts.getState().push({ level: 'warning', title: 'Some agent files were not loaded', body: r.slice(0, 400) });
@@ -127,20 +129,23 @@ function NewAgentForm({ onDone }: { onDone: () => void }) {
     }
     setBusy(true);
     setProblem(null);
-    const text = agentTemplate(n, description, kind);
-    const err = await checkAgentText(control.bridge, control.runtime, control.home, n, text);
-    if (err) {
+    try {
+      const text = agentTemplate(n, description, kind);
+      const err = await checkAgentText(control.bridge, control.runtime, control.home, n, text);
+      if (err) return setProblem(err);
+      await writeText(file, text);
+      if (location === 'project') await allowFolderAgents(control.projectDir);
+      await log(`agents: created ${file}`);
+      const r = await restartAfter(`Added the agent “${n}”.`, file);
+      if (r && r !== 'cancelled') return setProblem(r);
+      select(n);
+      onDone();
+    } catch (e) {
+      // The form never stays busy (review U14).
+      setProblem(e instanceof Error ? e.message : String(e));
+    } finally {
       setBusy(false);
-      return setProblem(err);
     }
-    await writeText(file, text);
-    if (location === 'project') await allowFolderAgents(control.projectDir);
-    await log(`agents: created ${file}`);
-    const r = await restartAfter(`Added the agent “${n}”.`, file);
-    setBusy(false);
-    if (r && r !== 'cancelled') return setProblem(r);
-    select(n);
-    onDone();
   };
   return (
     <section aria-label="New agent" className="flex max-w-xl flex-col gap-3">

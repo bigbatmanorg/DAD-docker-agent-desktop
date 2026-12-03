@@ -16,7 +16,11 @@ const useConfirmStore = create<{ req: ConfirmRequest | null }>(() => ({ req: nul
 
 /** Ask the user; resolves true only on an explicit confirmation click. */
 export function confirmAction(o: Omit<ConfirmRequest, 'resolve'>): Promise<boolean> {
-  return new Promise((resolve) => useConfirmStore.setState({ req: { ...o, resolve } }));
+  return new Promise((resolve) => {
+    // Only one question at a time: an earlier one that is still open counts as cancelled (U15).
+    useConfirmStore.getState().req?.resolve(false);
+    useConfirmStore.setState({ req: { ...o, resolve } });
+  });
 }
 
 export function ConfirmHost() {

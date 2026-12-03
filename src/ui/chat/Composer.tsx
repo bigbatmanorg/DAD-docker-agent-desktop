@@ -3,7 +3,7 @@
 // next step (POST /steer), Stop (Esc) ends the turn. Files are attached through the native dialog or
 // by pasting an image (roadmap 0.3 milestone 2); the composer of the old project was the model.
 import { ListPlus, Navigation, Paperclip, Send, Square } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { attachmentName, checkRequestBudget, MAX_FILE_BYTES, prepareAttachment, type PreparedAttachment } from '../../client/attachments.ts';
 import { log } from '../../log.ts';
 import { pickFiles } from '../../platform/dialogs.ts';
@@ -15,9 +15,13 @@ import { Textarea } from '../kit/input.tsx';
 import { AttachmentChips } from './AttachmentChips.tsx';
 
 export function Composer({ entry }: { entry: ConversationEntry }) {
-  // A branched chat starts with the message it was branched at.
-  const [text, setText] = useState(() => useConversations.getState().takeDraft(entry.sessionId));
-  const [files, setFiles] = useState<PreparedAttachment[]>([]);
+  // Unsent text and attachments are kept per chat across chat switches (review U7); a branched
+  // chat starts with the message it was branched at.
+  const [text, setText] = useState(() => useConversations.getState().drafts[entry.sessionId]?.text ?? '');
+  const [files, setFiles] = useState<PreparedAttachment[]>(() => useConversations.getState().drafts[entry.sessionId]?.files ?? []);
+  useEffect(() => {
+    useConversations.getState().setDraft(entry.sessionId, { text, files });
+  }, [entry.sessionId, text, files]);
   const [problem, setProblem] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const send = useConversations((s) => s.send);
