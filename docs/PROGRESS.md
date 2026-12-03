@@ -156,3 +156,36 @@ Evidence (2026-12-03):
 
 Not verified: a console window that flashes for less than 0.5 s would not be caught by sampling
 (none was seen). The GTK folder dialog's appearance on Linux (see above).
+
+### Milestone 4 — Settings, providers, agent layers (0.1.4), released 2026-12-03
+
+Done: `src/stores/settings.ts`; provider setup screen (catalog / custom endpoint / advanced
+environment) with the validation rules from the old project; keys written to `DAD_HOME/.env`
+through `dad-bridge write-private` (only that variable's line replaced); engine config, default
+model and env file derived from the provider; three agent layers with source labels; recent
+folders; "Reload agents" and the gear button. UI kit (`src/ui/kit/`) and the provider catalog
+ported from the old project.
+
+Evidence (2026-12-03):
+- `npm run typecheck`, `npm test` (39 tests: settings defaults and unknown fields, all provider
+  kinds with and without key, a base URL with a quote and a newline, `.env` line replacement,
+  validation, layer merge), `npm run build`; CI green.
+- Linux, empty `DAD_HOME`: screenshot shows the provider setup screen; log `provider: setup needed`.
+- Linux, setup driven with xdotool (custom endpoint, the user's dev endpoint, model `brain`, a key):
+  log `provider: saved kind=custom key=DAD_ENDPOINT_KEY`, then the runtime restarted;
+  `config.yaml` holds the `endpoint` provider with `token_key: DAD_ENDPOINT_KEY`;
+  `grep -rl <key> .work/h4 dad.log` finds only `.work/h4/.env`; `stat -c %a` prints `600`.
+- Linux: a global `assistant.yaml` with another description and `<folder>/.dad/agents/local.yaml`
+  (plus an ignored `notes.txt`): log `agents: assistant,local,team`; the screenshot shows the
+  global description with the label "global", `local` labelled "project", `team` "built-in".
+- Linux: recent folders listed most recent first; a missing folder in the list is hidden.
+- Windows (desktop session, UI Automation): provider setup saved (custom endpoint and key), the
+  runtime restarted (`agents:` line), key only in `C:\dadwork\h4\.env`; the gear button shows
+  "A key is saved"; "Open folder…" opened the native dialog (window "Open folder" of dad.exe,
+  screenshot), closing it logged `folder: dialog returned (cancelled)`; the recent folder entry
+  reopened `C:\dadwork\proj` and the runtime started.
+- Installed copies on Windows and Linux updated 0.1.3 → 0.1.4 and fetched the new helper build.
+
+Not verified: the catalog provider path against a real catalog provider (no such key on these
+machines; the custom endpoint path was used with the user's dev endpoint); Windows `.env` ACLs
+(mode 0600 does not apply on Windows; the file inherits the folder's ACL).
