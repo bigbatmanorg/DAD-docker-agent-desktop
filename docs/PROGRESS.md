@@ -1062,3 +1062,7 @@ approval.
 - Checks: typecheck, `npm test` (202 passed), `go vet`/`go test` (also with `DAD_RUNTIME`), the
   integration suite (46/46 locally, both CI systems), `npm run build`.
 - Not verified: window layout on Windows.
+- Release: `update.json` reports 0.3.3; the sandbox-installed copy on Linux and the installed copy
+  on the lab machine updated from 0.3.2 to 0.3.3 and reached `agents:`. On Linux the first 0.3.3
+  start removed the shared `agents` folder of 0.3.2 ("removed the staged folder agents of a window
+  that is gone").
