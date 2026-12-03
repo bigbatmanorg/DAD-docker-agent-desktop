@@ -100,7 +100,8 @@ export type UpdateStatus =
   | { kind: 'error'; message: string };
 
 const curl = () => (isWindows() ? 'curl.exe' : 'curl');
-// Paths and the URLs from the manifest are quoted with quotePath (refuses quote characters).
+// Paths and the resources URL from the manifest are quoted with quotePath (refuses quote
+// characters); the installer URLs travel in an environment variable (installerCommand).
 const q = (s: string) => quotePath(s);
 
 async function exec(command: string): Promise<string> {
@@ -209,10 +210,19 @@ async function startInstaller(m: UpdateManifest, reopenPath: string | null, rela
   await os.setEnv('DAD_VERSION', m.version);
   await os.setEnv('DAD_RELAUNCH', relaunch ? '1' : '0');
   await os.setEnv('DAD_RELAUNCH_PATH', reopenPath ?? '');
-  const command = isWindows()
-    ? `cmd /c start "" /min powershell -NoProfile -ExecutionPolicy Bypass -Command "irm '${m.installers.windows}' | iex"`
-    : `setsid nohup sh -c "curl -q -fsSL '${m.installers.linux}' | sh" >/dev/null 2>&1 &`;
-  await os.execCommand(command, { background: true, cwd: window.NL_CWD });
+  await os.setEnv('DAD_INSTALLER_URL', isWindows() ? m.installers.windows : m.installers.linux);
+  await os.execCommand(installerCommand(isWindows()), { background: true, cwd: window.NL_CWD });
+}
+
+/**
+ * The command that runs the installer. Fixed text: the installer address is read from
+ * `DAD_INSTALLER_URL` by the inner shell (single-quoted on Linux, so the outer shell does not
+ * expand it; PowerShell expands `$env:` at run time), never spliced in (review B4).
+ */
+export function installerCommand(windows: boolean): string {
+  return windows
+    ? 'cmd /c start "" /min powershell -NoProfile -ExecutionPolicy Bypass -Command "irm $env:DAD_INSTALLER_URL | iex"'
+    : `setsid nohup sh -c 'curl -q -fsSL "$DAD_INSTALLER_URL" | sh' >/dev/null 2>&1 &`;
 }
 
 /** `bin\dad.cmd`: starts dad.exe by its full path so Neutralino finds its files (see below). */

@@ -62,3 +62,15 @@ test('what a check while running offers, from planUpdate', async () => {
   expect(offer({}, manifest('0.1.2', '6.12.0'))).toEqual({ kind: 'offer', to: '0.1.2', blockedByWindows: false });
   expect(offer({ otherWindows: 1 }, manifest('0.1.2'))).toEqual({ kind: 'offer', to: '0.1.2', blockedByWindows: true });
 });
+
+test('the installer command never contains the installer address (B4)', async () => {
+  const { installerCommand } = await import('../src/updater.ts');
+  for (const windows of [true, false]) {
+    const c = installerCommand(windows);
+    expect(c).not.toMatch(/https?:/);
+    expect(c).toContain('DAD_INSTALLER_URL');
+  }
+  // Linux: the outer shell must not expand the variable (single quotes around the inner script).
+  expect(installerCommand(false)).toMatch(/sh -c '[^']*"\$DAD_INSTALLER_URL"[^']*'/);
+  expect(installerCommand(true)).toContain('irm $env:DAD_INSTALLER_URL | iex');
+});
