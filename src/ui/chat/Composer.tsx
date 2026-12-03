@@ -15,7 +15,8 @@ import { Textarea } from '../kit/input.tsx';
 import { AttachmentChips } from './AttachmentChips.tsx';
 
 export function Composer({ entry }: { entry: ConversationEntry }) {
-  const [text, setText] = useState('');
+  // A branched chat starts with the message it was branched at.
+  const [text, setText] = useState(() => useConversations.getState().takeDraft(entry.sessionId));
   const [files, setFiles] = useState<PreparedAttachment[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);

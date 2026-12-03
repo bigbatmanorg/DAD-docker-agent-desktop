@@ -15,6 +15,7 @@ import { ChooseAgent } from './AgentPicker.tsx';
 import { Composer } from './Composer.tsx';
 import { TokenUsageLabel } from './ChatHeaderExtras.tsx';
 import { ModelMenu, PolicyMenu } from './ChatMenus.tsx';
+import { ChangedFiles, ExportButton } from './ChatTools.tsx';
 import { IterationLimitPanel } from './IterationLimitPanel.tsx';
 import { groupDelegations, TimelineRow } from './TimelineItems.tsx';
 
@@ -64,11 +65,13 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
         </h2>
         {agent ? <Badge variant="outline">{agent}</Badge> : null}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <ChangedFiles />
           <TokenUsageLabel entry={entry} />
           <ModelMenu entry={entry} />
           <PolicyMenu entry={entry} />
           {state ? <RunStatusBadge status={state.status} /> : null}
           {state && state.transport === 'error' ? <Badge variant="destructive">transport error</Badge> : null}
+          <ExportButton entry={entry} title={title || 'Untitled chat'} />
           <Button size="icon-sm" variant="ghost" aria-label="Reload history from the runtime" title="Reload history from the runtime" onClick={() => void loadHistory(sessionId)} disabled={!!entry.turn?.active}>
             <RefreshCw />
           </Button>

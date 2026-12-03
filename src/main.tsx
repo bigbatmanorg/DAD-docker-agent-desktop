@@ -28,9 +28,12 @@ import { checkAndUpdate, ensureWindowsLauncher, type UpdateStatus } from './upda
 
 const ui = () => useStartup.getState();
 
-/** First positional CLI argument (`dad <folder>`), resolved against the caller's cwd. */
+/**
+ * First positional CLI argument (`dad <folder>`), resolved against the caller's cwd; otherwise
+ * DAD_OPEN_FOLDER, set by a DAD window that opened this one ("Open another folder").
+ */
 async function resolveTargetPath(): Promise<string | null> {
-  const arg = window.NL_ARGS.slice(1).find((a) => !a.startsWith('--'));
+  const arg = window.NL_ARGS.slice(1).find((a) => !a.startsWith('--')) ?? ((await getEnv('DAD_OPEN_FOLDER')) || null);
   if (!arg) return null;
   const isAbs = /^([a-zA-Z]:[\\/]|[\\/])/.test(arg);
   const joined = isAbs ? arg : await filesystem.getJoinedPath(window.NL_CWD, arg);
@@ -189,6 +192,7 @@ async function launch(opts: { tolerateAgentErrors?: boolean } = {}): Promise<str
     useConversations.getState().reset();
     useRuntime.getState().connect(supervisor.endpoint!, agents, folder, projectDir);
     await useConversations.getState().refreshSessions();
+    void useConversations.getState().refreshChanges();
     // After a restart the open chat comes back with its history reloaded from the runtime.
     if (reopen && useConversations.getState().sessions.some((x) => x.id === reopen)) useConversations.getState().select(reopen);
     ui().set({ phase: 'running', tag, agents });

@@ -10,7 +10,8 @@ import { useConversations } from '../../stores/conversations.ts';
 import { Badge } from '../kit/badge.tsx';
 import { Button } from '../kit/button.tsx';
 import { SchemaForm, validateSchemaValue, type Schema } from './SchemaForm.tsx';
-import { copyLink } from './TimelineItems.tsx';
+import { copyText } from '../../platform/clipboard.ts';
+import { useToasts } from '../../stores/toasts.ts';
 
 export function ElicitationCard({ item, sessionId }: { item: Extract<TimelineItem, { kind: 'elicitation' }>; sessionId: string }) {
   const [value, setValue] = useState<unknown>({});
@@ -45,7 +46,7 @@ export function ElicitationCard({ item, sessionId }: { item: Extract<TimelineIte
       {item.url ? (
         <div className="mb-2 flex items-center gap-2 text-xs">
           <span className="truncate font-mono">{item.url}</span>
-          <Button size="sm" variant="outline" disabled={!pending} onClick={() => copyLink(item.url!)}>
+          <Button size="sm" variant="outline" disabled={!pending} onClick={() => void copyText(item.url!).then(() => useToasts.getState().push({ level: 'info', title: 'Address copied', body: item.url! }))}>
             <Copy /> Copy address
           </Button>
         </div>

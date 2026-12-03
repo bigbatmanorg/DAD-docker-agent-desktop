@@ -11,3 +11,9 @@ export async function pickFiles(title = 'Attach files'): Promise<string[]> {
   const paths = await os.showOpenDialog(title, { multiSelections: true });
   return Array.isArray(paths) ? paths : paths ? [paths] : [];
 }
+
+/** Native save dialog for a Markdown file. Returns null when the user cancels. */
+export async function pickSaveFile(title: string, defaultPath: string): Promise<string | null> {
+  const path = await os.showSaveDialog(title, { defaultPath, filters: [{ name: 'Markdown', extensions: ['md'] }, { name: 'All files', extensions: ['*'] }] });
+  return path ? path : null;
+}

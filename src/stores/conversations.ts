@@ -12,6 +12,9 @@ import { log } from '../log.ts';
 import { agentsOf, loadChats, modelsOf, updateChat, type ChatAgents, type Chats } from '../runtime/chats.ts';
 import type { APIMessage, MessagePart, SafetyPolicy, SessionResponse, SessionsResponse } from '../sdk/index.ts';
 import { useRuntime } from './runtime.ts';
+import { useAgents } from './agents.ts';
+import { gitChanges } from '../runtime/agent-ops.ts';
+import { changedFiles, type ChangedFile } from '../runtime/git-changes.ts';
 
 export interface ConversationEntry {
   sessionId: string;
@@ -48,6 +51,14 @@ interface ConversationsStore {
   chatAgents: ChatAgents;
   /** chats.json of this folder: session id -> model ref, null = Default. */
   chatModels: Record<string, string | null>;
+  /** Text to put in a chat's composer when it opens (a branched chat gets its message back). */
+  drafts: Record<string, string>;
+  /** Git changes in the open folder after the last turn; null outside a repository. */
+  changes: ChangedFile[] | null;
+  refreshChanges(): Promise<void>;
+  /** New chat with the stored history before this user message; its text goes to the composer. */
+  branch(id: string, item: { text: string; userOrdinal?: number | null }): Promise<void>;
+  takeDraft(id: string): string;
   refreshSessions(): Promise<void>;
   select(id: string | null): void;
   createSession(agent: string): Promise<string | null>;
@@ -119,6 +130,46 @@ export const useConversations = create<ConversationsStore>((set, get) => {
     open: {},
     chatAgents: {},
     chatModels: {},
+    drafts: {},
+    changes: null,
+    async refreshChanges() {
+      const control = useAgents.getState().control;
+      if (!control) return;
+      try {
+        const r = await gitChanges(control.bridge, control.folder);
+        set({ changes: r ? changedFiles(r.status, r.numstat) : null });
+      } catch (e) {
+        await log(`git: ${errText(e)}`);
+      }
+    },
+    async branch(id, item) {
+      try {
+        let ordinal = item.userOrdinal;
+        if (ordinal === undefined || ordinal === null) {
+          // A message of a turn from this window: find it in the stored history (the newest one with that text).
+          const users = historyToItems(id, (await api().getSession(id)).messages).filter((i) => i.kind === 'user' && i.text === item.text);
+          ordinal = (users.at(-1) as { userOrdinal?: number | null } | undefined)?.userOrdinal ?? null;
+        }
+        if (ordinal === null || ordinal === undefined) throw new Error('This message is not in the stored history yet.');
+        const forked = await api().forkSession(id, ordinal);
+        set(chatMaps(await updateChat(projectDir(), forked.id, { agent: get().chatAgents[id] ?? '', model: get().chatModels[id] ?? null })));
+        set({ drafts: { ...get().drafts, [forked.id]: item.text } });
+        await log(`chat: branched session=${id} at=${ordinal} new=${forked.id}`);
+        await get().refreshSessions();
+        get().select(forked.id);
+      } catch (e) {
+        patch(id, { lastError: `Could not branch: ${errText(e)}` });
+      }
+    },
+    takeDraft(id) {
+      const d = get().drafts[id] ?? '';
+      if (d) {
+        const drafts = { ...get().drafts };
+        delete drafts[id];
+        set({ drafts });
+      }
+      return d;
+    },
     async refreshSessions() {
       if (!useRuntime.getState().api) return; // the runtime-stopped banner explains it
       try {
@@ -233,6 +284,7 @@ export const useConversations = create<ConversationsStore>((set, get) => {
         void turn.finished.then(async () => {
           patch(id, { pending: [] });
           await log(`chat: turn ended status=${turn.state.status}`);
+          void get().refreshChanges();
           bump(id);
           await get().refreshSessions();
         });
@@ -308,7 +360,7 @@ export const useConversations = create<ConversationsStore>((set, get) => {
       }
     },
     reset() {
-      set({ sessions: [], sessionsError: null, createError: null, selected: null, open: {}, chatAgents: {}, chatModels: {} });
+      set({ sessions: [], sessionsError: null, createError: null, selected: null, open: {}, chatAgents: {}, chatModels: {}, changes: null });
     },
   };
 });

@@ -2,7 +2,7 @@
 import { AlertTriangle, Bot, MessagesSquare, RefreshCw, Settings as Gear } from 'lucide-react';
 import { useAgents } from '../../stores/agents.ts';
 import { AgentsScreen } from '../agents/AgentsScreen.tsx';
-import { basename } from '../../platform/paths.ts';
+import { FolderMenu } from './FolderMenu.tsx';
 import { useConversations } from '../../stores/conversations.ts';
 import { useRuntime } from '../../stores/runtime.ts';
 import { useSettings, type Provider } from '../../stores/settings.ts';
@@ -38,10 +38,7 @@ export function ChatScreen(props: ChatScreenProps) {
       <div className="flex h-full">
         <aside className="flex w-64 shrink-0 flex-col gap-2 border-r bg-sidebar p-2">
           <div className="flex items-center gap-1">
-            <div className="min-w-0 flex-1 px-1">
-              <div className="truncate text-[13px] font-semibold" title={folder ?? ''}>{folder ? basename(folder) || folder : ''}</div>
-              <div className="truncate font-mono text-[10px] text-muted-foreground" title={folder ?? ''}>{folder}</div>
-            </div>
+            <FolderMenu folder={folder} />
             <Button size="icon-sm" variant={view === 'agents' ? 'secondary' : 'ghost'} aria-label="Agents" title="Agents" aria-pressed={view === 'agents'} onClick={() => setView(view === 'agents' ? 'chats' : 'agents')}>
               <Bot />
             </Button>

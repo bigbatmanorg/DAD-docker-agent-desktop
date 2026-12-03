@@ -84,6 +84,8 @@ export const DEFAULT_SCENARIOS: Record<string, MockScenario> = {
   // Large tool output (memory checks): a shell command printing about 2 MB or 20 MB.
   big: bigOutput(2_000_000),
   big20: bigOutput(20_000_000),
+  // A Markdown link in the reply (link checks).
+  link: { steps: [{ kind: 'text', chunks: ['See ', '[the example page](https://example.com/dad-link-check) ', 'for details.'] }] },
   // Delegation to a sub-agent named "helper".
   delegate: {
     steps: [

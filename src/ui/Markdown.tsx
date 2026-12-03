@@ -86,7 +86,7 @@ export const Markdown = memo(function Markdown({ text, onLink }: { text: string;
                 e.preventDefault();
                 if (href) onLink?.(href);
               }}
-              title={href ? `${href} (click to copy)` : undefined}
+              title={href ? `${href} (click to open in your browser)` : undefined}
             >
               {children}
             </a>

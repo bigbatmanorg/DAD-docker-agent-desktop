@@ -7,6 +7,8 @@ import { memo, useState } from 'react';
 import type { TimelineItem } from '../../client/reducer.ts';
 import { copyText } from '../../platform/clipboard.ts';
 import { useToasts } from '../../stores/toasts.ts';
+import { useConversations } from '../../stores/conversations.ts';
+import { openLink } from '../links.tsx';
 import { Badge } from '../kit/badge.tsx';
 import { Button } from '../kit/button.tsx';
 import { Tooltip } from '../kit/menu.tsx';
@@ -14,12 +16,9 @@ import { CodeBlock, Markdown } from '../Markdown.tsx';
 import { cn, formatTime } from '../utils.ts';
 import { ElicitationCard } from './ElicitationCard.tsx';
 
-/** Links in model output are not opened in v0.2: the address is copied instead. */
-export function copyLink(href: string): void {
-  void copyText(href).then(
-    () => useToasts.getState().push({ level: 'info', title: 'Link copied', body: href }),
-    () => useToasts.getState().push({ level: 'error', title: 'Could not copy the link', body: href }),
-  );
+/** Links in model output open in the system browser (src/ui/links.tsx). */
+export function linkClicked(href: string): void {
+  void openLink(href);
 }
 
 type ItemOf<K extends TimelineItem['kind']> = Extract<TimelineItem, { kind: K }>;
@@ -82,11 +81,27 @@ function Bounded({ text, mono = true }: { text: string; mono?: boolean }) {
   );
 }
 
-const UserItem = memo(function UserItem({ item }: { item: ItemOf<'user'> }) {
+const UserItem = memo(function UserItem({ item, chatId }: { item: ItemOf<'user'>; chatId: string }) {
   const files = shownAttachments(item.parts);
+  const branch = useConversations((s) => s.branch);
+  const busy = useConversations((s) => !!s.open[chatId]?.turn?.active);
+  const own = item.sessionId === chatId || item.sessionId === null;
   return (
-    <div className="rounded-lg bg-accent/60 px-3 py-2">
+    <div className="group/user relative rounded-lg bg-accent/60 px-3 py-2">
       <Meta item={item} label="You" icon={<User />} />
+      {own ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="absolute bottom-1 right-2 h-6 bg-accent px-1.5 text-[11px] opacity-0 focus-visible:opacity-100 group-hover/user:opacity-100"
+          aria-label="Branch from here"
+          title="New chat with the history before this message; the message goes to its composer"
+          disabled={busy}
+          onClick={() => void branch(chatId, item)}
+        >
+          <GitBranch /> Branch from here
+        </Button>
+      ) : null}
       {item.text ? <div className="whitespace-pre-wrap break-words">{item.text}</div> : null}
       {files.length ? <div className="mt-1.5"><AttachmentChips items={files} /></div> : null}
     </div>
@@ -107,7 +122,7 @@ const AssistantItem = memo(function AssistantItem({ item }: { item: ItemOf<'assi
           {showReasoning ? <div className="mt-1 whitespace-pre-wrap border-l-2 pl-2 text-xs text-muted-foreground">{item.reasoning}</div> : null}
         </div>
       ) : null}
-      {item.text ? <Markdown text={item.text} onLink={copyLink} /> : !item.done ? <span className="text-xs text-muted-foreground">…</span> : null}
+      {item.text ? <Markdown text={item.text} onLink={linkClicked} /> : !item.done ? <span className="text-xs text-muted-foreground">…</span> : null}
       {item.text && item.done ? (
         <div className="mt-0.5 flex justify-end opacity-60 hover:opacity-100">
           <CopyButton text={item.text} label="Copy message" />
@@ -322,7 +337,7 @@ function GapItem({ item }: { item: ItemOf<'gap'> }) {
 export const TimelineRow = memo(function TimelineRow({ item, sessionId, groups }: { item: TimelineItem; sessionId: string; groups?: Map<string, TimelineItem[]> }) {
   switch (item.kind) {
     case 'user':
-      return <UserItem item={item} />;
+      return <UserItem item={item} chatId={sessionId} />;
     case 'assistant':
       return <AssistantItem item={item} />;
     case 'tool':

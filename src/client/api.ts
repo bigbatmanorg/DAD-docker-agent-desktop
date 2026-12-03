@@ -173,6 +173,14 @@ export class DockerAgentApi {
     return this.openStream('run', 'POST', path, { messages: opts.messages, ...(opts.model ? { model: opts.model } : {}) }, sessionId, opts.signal);
   }
 
+  /**
+   * POST /api/sessions/:id/fork: a new session with the stored history before the user message
+   * with that 0-based ordinal (counting every stored user message, sub-sessions included).
+   */
+  async forkSession(id: string, userMessageIndex: number): Promise<SessionResponse> {
+    return (await this.call<SessionResponse>('forkSession', 'POST', `/api/sessions/${enc(id)}/fork`, { user_message_index: userMessageIndex })).data;
+  }
+
   /** GET /api/sessions/:id/models: 404 until the session has run on this server; 422 when switching is unsupported. */
   async getSessionModels(id: string): Promise<SessionModelsResponse> {
     return (await this.call<SessionModelsResponse>('getSessionModels', 'GET', `/api/sessions/${enc(id)}/models`)).data;

@@ -75,3 +75,38 @@ func TestOpenReadsOneJSONLine(t *testing.T) {
 		t.Fatalf("code %d out %s", code, out.String())
 	}
 }
+
+// Links from model output: only http and https, nothing that could reach a shell or a file.
+func TestOpenURLRules(t *testing.T) {
+	ok := []string{"https://example.com", "http://127.0.0.1:8080/x?y=1#z", "https://docs.docker.com/ai/docker-agent/"}
+	bad := []string{"file:///etc/passwd", "javascript:alert(1)", "ftp://x", "https://", "https:///path", "https://exa mple.com",
+		"https://example.com/\nfoo", "mailto:a@b.c", "C:\\Windows\\notepad.exe", "//example.com", "https://example.com/" + strings.Repeat("a", 3000)}
+	for _, u := range ok {
+		if err := checkOpenURL(u); err != nil {
+			t.Errorf("%s refused: %v", u, err)
+		}
+	}
+	for _, u := range bad {
+		if err := checkOpenURL(u); err == nil {
+			t.Errorf("%q accepted", u)
+		}
+	}
+}
+
+func TestOpenURLThroughStdin(t *testing.T) {
+	opened := ""
+	old := openWithSystem
+	openWithSystem = func(p string) error { opened = p; return nil }
+	t.Cleanup(func() { openWithSystem = old })
+	var out strings.Builder
+	if code := runOpen(strings.NewReader(`{"url":"https://example.com/a"}`+"\n"), newEmitter(&out)); code != 0 || opened != "https://example.com/a" {
+		t.Fatalf("code %d opened %q %s", code, opened, out.String())
+	}
+	out.Reset()
+	if code := runOpen(strings.NewReader(`{"url":"file:///etc/passwd"}`+"\n"), newEmitter(&out)); code != 1 {
+		t.Fatalf("file URL: code %d", code)
+	}
+	if code := runOpen(strings.NewReader(`{"url":"https://a.b","path":"/x"}`+"\n"), newEmitter(&out)); code != 1 {
+		t.Fatalf("both: code %d", code)
+	}
+}

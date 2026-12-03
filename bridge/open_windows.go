@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -34,11 +35,15 @@ func hasOpenCommand(p string) bool {
 // "open"; no cmd.exe, so characters such as & in the path are not interpreted). A file type
 // without a registered program (.yaml on a fresh Windows) opens in Notepad instead of the chooser.
 func systemOpen(p string) error {
-	st, err := os.Stat(p)
-	if err != nil {
-		return err
+	isURL := strings.HasPrefix(p, "http://") || strings.HasPrefix(p, "https://")
+	var st os.FileInfo
+	if !isURL {
+		var err error
+		if st, err = os.Stat(p); err != nil {
+			return err
+		}
 	}
-	if st.IsDir() || hasOpenCommand(p) {
+	if isURL || st.IsDir() || hasOpenCommand(p) {
 		verb, _ := windows.UTF16PtrFromString("open")
 		file, err := windows.UTF16PtrFromString(p)
 		if err != nil {

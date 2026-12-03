@@ -1,8 +1,10 @@
 // Ported in spirit from apps/desktop/src/features/conversations/SessionSidebar.tsx (old project,
 // MIT): the chats of this folder's sessions.db, newest first, with rename and delete. Export,
 // favourites, tags and search are not ported.
-import { Check, MessageSquare, Pencil, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { Check, MessageSquare, Pencil, Search, Trash2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { matchesQuery, MESSAGE_SEARCH_CAP, sessionText } from '../../client/search.ts';
+import { useRuntime } from '../../stores/runtime.ts';
 import type { SessionsResponse } from '../../sdk/index.ts';
 import { useAgents } from '../../stores/agents.ts';
 import { useConversations } from '../../stores/conversations.ts';
@@ -99,10 +101,83 @@ function Row({ s }: { s: SessionsResponse }) {
   );
 }
 
+/** Text of stored sessions already loaded for a message search: id -> message count and text. */
+const textCache = new Map<string, { n: number; text: string }>();
+
+/**
+ * Chat search: titles as you type; with "Messages" on, also the message text, loaded from the
+ * runtime one chat at a time (the 200 most recent chats at most) with progress.
+ */
+function useSearch(sessions: SessionsResponse[]) {
+  const api = useRuntime((s) => s.api);
+  const [query, setQuery] = useState('');
+  const [inMessages, setInMessages] = useState(false);
+  const [hits, setHits] = useState<Set<string> | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const q = query.trim();
+  useEffect(() => {
+    setHits(null);
+    setProgress(null);
+    if (!q || !inMessages || !api) return;
+    let stop = false;
+    const timer = setTimeout(async () => {
+      const list = sessions.slice(0, MESSAGE_SEARCH_CAP);
+      const found = new Set<string>();
+      for (let i = 0; i < list.length && !stop; i++) {
+        const s = list[i]!;
+        let c = textCache.get(s.id);
+        if (!c || c.n !== s.num_messages) {
+          try {
+            c = { n: s.num_messages, text: sessionText(await api.getSession(s.id)) };
+            textCache.set(s.id, c);
+          } catch {
+            c = { n: -1, text: '' };
+          }
+        }
+        if (matchesQuery(c.text, q)) found.add(s.id);
+        if (!stop && (i % 5 === 4 || i === list.length - 1)) {
+          setHits(new Set(found));
+          setProgress({ done: i + 1, total: list.length });
+        }
+      }
+    }, 300);
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [q, inMessages, api, sessions]);
+  const visible = !q ? sessions : sessions.filter((s) => matchesQuery((s.title || 'Untitled chat').toLowerCase(), q) || (inMessages && hits?.has(s.id)));
+  return { query, setQuery, inMessages, setInMessages, visible, progress, capped: inMessages && sessions.length > MESSAGE_SEARCH_CAP };
+}
+
 export function SessionList() {
   const sessions = useConversations((s) => s.sessions);
   const error = useConversations((s) => s.sessionsError);
+  const search = useSearch(sessions);
   return (
+    <>
+    {sessions.length ? (
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-1">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input aria-label="Search chats" placeholder="Search chats" className="h-7 pl-7 text-[12px]" value={search.query} onChange={(e) => search.setQuery(e.target.value)} />
+          </div>
+          <Button size="sm" variant={search.inMessages ? 'secondary' : 'ghost'} className="h-7 px-2 text-[11px]" aria-pressed={search.inMessages} aria-label="Search message text"
+            title="Also search the text of the messages (the 200 most recent chats)" onClick={() => search.setInMessages(!search.inMessages)}>
+            Messages
+          </Button>
+        </div>
+        {search.query.trim() ? (
+          <div className="px-1 text-[11px] text-muted-foreground" role="status">
+            {search.inMessages && search.progress && search.progress.done < search.progress.total
+              ? `Searching ${search.progress.done} of ${search.progress.total} chats…`
+              : `${search.visible.length} of ${sessions.length} chats`}
+            {search.capped ? ' (message text: the 200 most recent)' : ''}
+          </div>
+        ) : null}
+      </div>
+    ) : null}
     <nav aria-label="Chats" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
       {error ? (
         <div className="rounded bg-destructive/10 px-2 py-1 text-xs text-destructive" role="alert">
@@ -110,9 +185,10 @@ export function SessionList() {
         </div>
       ) : null}
       {sessions.length === 0 && !error ? <div className="px-2 py-4 text-center text-xs text-muted-foreground">No chats in this folder yet.</div> : null}
-      {sessions.map((s) => (
+      {search.visible.map((s) => (
         <Row key={s.id} s={s} />
       ))}
     </nav>
+    </>
   );
 }

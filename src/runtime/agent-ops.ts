@@ -5,16 +5,22 @@ import { join } from '../platform/paths.ts';
 import { spawnHelper } from '../platform/proc.ts';
 import { parseProjectDefault } from './agent-files.ts';
 
-/** Runs `dad-bridge <command>` with one JSON line on stdin; returns the error message or null. */
-async function helperCall(bridge: string, command: 'open' | 'check-agent', request: object): Promise<string | null> {
+/**
+ * Runs `dad-bridge <command>` (a constant word) with one JSON line on stdin. Returns the error
+ * message or null, and the `output` field of the done event.
+ */
+async function helperRun(bridge: string, command: 'open' | 'check-agent' | 'git', request: object): Promise<{ error: string | null; output: string }> {
   const proc = await spawnHelper(bridge, [command]);
   let error: string | null = null;
   let done = false;
+  let output = '';
   proc.onLine((line) => {
     try {
-      const ev = JSON.parse(line) as { event?: string; message?: string };
-      if (ev.event === 'done') done = true;
-      else if (ev.event === 'error') error = ev.message ?? 'unknown error';
+      const ev = JSON.parse(line) as { event?: string; message?: string; output?: string };
+      if (ev.event === 'done') {
+        done = true;
+        output = ev.output ?? '';
+      } else if (ev.event === 'error') error = ev.message ?? 'unknown error';
     } catch {
       // not JSON: ignore
     }
@@ -22,8 +28,30 @@ async function helperCall(bridge: string, command: 'open' | 'check-agent', reque
   await proc.writeLine(JSON.stringify(request));
   await proc.closeStdin();
   const code = await proc.exited;
-  if (done && code === 0) return null;
-  return error ?? (proc.stderrText().trim() || `dad-bridge ${command} exited with ${code}`);
+  if (done && code === 0) return { error: null, output };
+  return { error: error ?? (proc.stderrText().trim() || `dad-bridge ${command} exited with ${code}`), output: '' };
+}
+
+async function helperCall(bridge: string, command: 'open' | 'check-agent', request: object): Promise<string | null> {
+  return (await helperRun(bridge, command, request)).error;
+}
+
+/** Opens an http(s) address in the system browser (the helper checks the address again). */
+export async function openUrl(bridge: string, url: string): Promise<void> {
+  const err = await helperCall(bridge, 'open', { url });
+  if (err) throw new Error(err);
+}
+
+/** `git status --porcelain` and `git diff --numstat` in dir, or null outside a repository. */
+export async function gitChanges(bridge: string, dir: string): Promise<{ status: string; numstat: string } | null> {
+  const st = await helperRun(bridge, 'git', { dir, query: 'status' });
+  if (st.error) {
+    if (/not a git repository/i.test(st.error)) return null;
+    throw new Error(st.error);
+  }
+  const ns = await helperRun(bridge, 'git', { dir, query: 'numstat' });
+  if (ns.error) throw new Error(ns.error);
+  return { status: st.output, numstat: ns.output };
 }
 
 /** Opens an agent file (system editor) or an agents folder (file manager). */
