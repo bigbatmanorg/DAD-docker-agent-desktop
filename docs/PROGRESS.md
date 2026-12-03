@@ -189,6 +189,16 @@ followed by one report per released milestone.
   chat screen (so an open editor keeps its text), runs with the agents that loaded and returns
   docker-agent's message for those that did not, instead of the error screen.
 
+### 2026-12-03 — 0.3 M4: `dad-bridge git` takes its folder on stdin; new windows get the folder in the environment
+
+- Evidence: the roadmap says the helper "accepts only these two fixed argument sets and the
+  working folder", and "spawn the app's own executable with the folder as argument". A folder
+  path is user data; CLAUDE.md rule 6 keeps it off command lines.
+- Change: `dad-bridge git` refuses every command-line argument and reads `{"dir","query"}`; a new
+  window is started with the app's own executable and flags only, the folder travels in
+  `DAD_OPEN_FOLDER` (set with `os.setEnv` around the spawn, as the updater already does for the
+  installer). Architecture sections 2 and 3.4b.
+
 ## Milestone reports
 
 ### Milestone 1 — Fix the shell (0.1.1), released 2026-12-03
@@ -697,3 +707,40 @@ clicked in a GUI check (both go through the same file and `open` code paths that
 
 Released 0.2.3 on 2026-12-03 (CI green, `update.json` reports 0.2.3). The Linux sandbox install and
 the Windows lab install updated themselves 0.2.2 → 0.2.3 and started (`dad.log`).
+
+### 0.3 Milestone 4 — Chats: search, branch, export, links, folders (0.2.4)
+
+What was built: search in the chat list (title as you type; "Messages" also searches message text
+of the 200 most recent chats, loaded one at a time with progress and cached), "Branch from here"
+on user messages, export to Markdown through the save dialog, links opened in the browser
+(`dad-bridge open` with a URL; confirmation with the full address for the first link per host),
+the folder menu (recent folders and "Open another folder…" in a new window), and "N files
+changed" with a list after each turn (`dad-bridge git`).
+
+Evidence:
+
+- Unit tests (`test/m4.test.ts`): Markdown export (fences longer than backticks in the text,
+  reasoning left out, attachments by name, safe file names), link rules and per-host trust, git
+  status/numstat parsing (renames, quoted non-ASCII paths, binary files), message search. Go tests
+  for URL rules, `open` with a URL, `git` status/numstat in a real repository, refusals and
+  outside a repository.
+- Integration (`test/integration/chats.test.ts`, both CI systems): fork at the second of three
+  questions keeps only the first; `dad-bridge git` refuses command-line arguments, other queries,
+  unknown fields and relative folders.
+- Linux GUI (dev build, Git folder): "zebras" with Messages on → 1 of 3 chats, the right one;
+  Branch from here at the second question → "Mock title hello (fork 1)" with the first question
+  only and the second in the composer; `[[write]]` + approve → "1 file changed" (`approved.txt`,
+  new); a `[[link]]` reply → click → "Open a link to example.com?" with the full address
+  (cancelled on Linux, see below); export through the KDE save dialog wrote the Markdown file;
+  folder menu → a recent folder → a second window started on it (`dad.log`).
+- Windows lab machine (UI Automation): link → confirmation with the full address → Edge opened
+  "Example Domain" (msedge processes 11 → 12); export → file written (UTF-8, through the save
+  dialog with its suggested name in the folder); folder menu → recent folder → second `dad.exe`
+  with its own window and runtime (`started (path=C:\dadwork\m4\other folder)`, second
+  `agents:` line).
+
+Not verified: opening a link on Linux (not clicked: `xdg-open` might hand the address to the
+browser on the user's real desktop; the helper path is unit-tested and the same as for files,
+which was checked). "Open another folder…" through the folder dialog (the menu's recent-folder
+entry uses the same `openNewWindow`; the dialog itself is the one from v0.2). The Edge tab
+"Example Domain" opened by the Windows check was left open on the lab machine.

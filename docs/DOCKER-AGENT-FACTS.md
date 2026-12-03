@@ -179,6 +179,14 @@ request.
   (`pkg/runtime/strip_modalities.go`). **[run]** Catalog models are looked up in models.dev.
 - Server request limit 32 MB by default (`--max-request-size`). **[source]**
 
+## Forking a chat
+
+- `POST /api/sessions/:id/fork` `{ "user_message_index": n }` creates a new session with the stored
+  items before the n-th (0-based) user message, counting every stored user message including
+  sub-sessions'; an index inside a sub-session or out of range is 400. The new title is
+  "<title> (fork 1)", "(fork 2)", … **[run]**: a chat with three questions forked at index 1 kept
+  the first question and its answer only (`test/integration/chats.test.ts`).
+
 ## Event stream
 
 The run response is `text/event-stream` with lines `data: <json>` separated by blank lines; no

@@ -58,6 +58,14 @@ message); you can also paste an image. Images reach the model only when docker-a
 model accepts images (for a custom endpoint: declare `capabilities: { image: true }` on the model
 in an agent file).
 
+The chat list has a search field (chat titles; with **Messages** on, also the text of the 200 most
+recent chats). Hover a message of yours and choose **Branch from here** to start a new chat with
+the history before it; the message is put back in the box. The header's download button exports
+the chat as Markdown. Links in replies open in your browser (http and https only; the first link
+to a site asks first). After each turn in a Git folder, the header shows how many files are
+changed, with a list. The folder name at the top of the sidebar is a menu: open another folder or
+a recent one in a new window.
+
 The chat header has two menus:
 
 - **Model**: "Default" (the model from the provider settings) or another model for this chat.
@@ -149,7 +157,7 @@ manifest.
 - No agent editor, model catalog screen, MCP manager, skills manager, file browser, Git panel,
   session forking, or remote runtimes.
 - PDFs and other binary files cannot be attached.
-- Links in model output are not opened; clicking one copies the address.
+- Links other than http and https are copied, not opened. There is no diff viewer.
 - docker-agent cannot work in a folder whose path contains `..`.
 - After reopening a chat, its token totals come from the stored session; the cost is the sum of
   the stored messages' costs and is left out when they have none.

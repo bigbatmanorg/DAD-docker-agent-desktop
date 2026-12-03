@@ -26,6 +26,10 @@ dad (Neutralino host + webview)        one per window
 ```
 
 - `dad <folder>` opens a window on that folder. A second `dad <other>` is a second, independent set.
+- "Open another folder…" and the recent folders in the sidebar's folder menu start a new window:
+  the app runs its own executable with its own `--` flags and puts the folder in the environment
+  variable `DAD_OPEN_FOLDER` (read at start when there is no folder argument), so the folder never
+  appears on a command line.
 - The helper exists because the webview cannot call docker-agent directly: docker-agent answers 403
   to any request that carries an `Origin` header and has no CORS option.
 - docker-agent is started with `--working-dir <folder>`, so `AGENTS.md` and environment information
@@ -143,6 +147,22 @@ Linux: starts `xdg-open <path>` (one argument, own session, not waited for). Win
 file type has a registered open command (`AssocQueryStringW` with `ASSOCF_INIT_IGNOREUNKNOWN`)
 or the path is a folder, `ShellExecuteW("open")`; otherwise `notepad.exe <path>` outside the
 helper's Job Object. No `cmd.exe` is involved. Prints `{"event":"done"}` or an error event.
+
+### 3.4a `dad-bridge open` with a URL
+
+The same sub-command also accepts `{"url": "<address>"}`: only `http`/`https` with a host, no
+whitespace or control characters, at most 2048 characters. Linux: `xdg-open <url>`; Windows:
+`ShellExecuteW("open", url)` (the default browser). Links in model output use it after the app's
+own check and, for the first link to a host in a window, a confirmation showing the full address.
+
+### 3.4b `dad-bridge git`
+
+Takes no command-line arguments; reads one JSON line `{"dir": "<abs folder>", "query":
+"status" | "numstat"}` (unknown fields refused) and runs exactly `git status --porcelain` or
+`git diff --numstat` in that folder with `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`,
+`LC_ALL=C` and a 20 s limit. Prints `{"event":"done","output":"…"}` (at most 1 MB), or
+`{"event":"error","message":"not a git repository"}` outside a repository. The chat header shows
+"N files changed" after each turn from these two outputs; there is no diff viewer.
 
 ### 3.5 `dad-bridge check-agent`
 
@@ -344,8 +364,9 @@ providers:
   `--jsx=automatic`; build CSS with `@tailwindcss/cli` into `resources/styles.css`.
 - Markdown: `react-markdown` + `remark-gfm` + `rehype-sanitize`, code highlighting with
   `highlight.js`. Never use `dangerouslySetInnerHTML` for model or tool output.
-- Links in model output are not opened in v0.2. Clicking one copies the address to the clipboard
-  and shows "Link copied". (Neutralino's `os.open` builds a shell command from the address.)
+- Links in model output open in the system browser through `dad-bridge open` (section 3.4a), never
+  through Neutralino's `os.open` (which builds a shell command from the address). Other schemes
+  are copied to the clipboard instead.
 - Long timelines are virtualised with `@tanstack/react-virtual`, as in the old project.
 - Do not add Monaco, Mermaid, React Flow, a command palette or resizable panels in v0.2:
   `resources.neu` is downloaded on every update and must stay small.
@@ -383,9 +404,13 @@ Screens in v0.2:
 2. Provider setup (first run, and from a settings button later).
 3. Folder chooser when no folder was given: an "Open folder…" button (native dialog) from
    milestone 3, plus the recent-folders list from milestone 4.
-4. Chat: left column with this folder's chats and a "New chat" button with an agent picker;
-   main column with the message timeline, tool cards, approval prompts, and the composer with
-   Send and Stop.
+4. Chat: left column with the folder menu, this folder's chats (search by title, or by message
+   text over the 200 most recent chats loaded on demand) and a "New chat" button with an agent
+   picker; main column with the message timeline (with "Branch from here" on user messages:
+   `POST /fork`, the message goes back to the composer), tool cards, approval prompts, the
+   composer, and header tools: model, permission mode, changed files, export to Markdown (native
+   save dialog).
+5. Agents (section 5).
 
 ## 9. Security rules
 

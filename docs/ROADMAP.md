@@ -25,7 +25,7 @@ same commit.
 | 1. Fix what the review found | 0.2.1 | released 2026-12-03 |
 | 2. Composer: model, permission mode, steering, attachments | 0.2.2 | released 2026-12-03 |
 | 3. Agents screen | 0.2.3 | released 2026-12-03 |
-| 4. Chats: search, branch, export, links, folders | 0.2.4 | not started |
+| 4. Chats: search, branch, export, links, folders | 0.2.4 | in progress |
 | 5. Staying current: updates and the docker-agent pin | 0.2.5 | not started |
 | 6. Hardening and release | 0.3.0 | not started |
 
@@ -225,10 +225,10 @@ Steps:
 
 Done when:
 
-- [ ] Unit tests: export formatting; URL acceptance rules; `git` output parsing.
-- [ ] Integration tests: fork produces a session whose history ends before the chosen message;
+- [x] Unit tests: export formatting; URL acceptance rules; `git` output parsing.
+- [x] Integration tests: fork produces a session whose history ends before the chosen message;
       `dad-bridge git` refuses any other argument.
-- [ ] GUI check: search finds a chat by a word from its text; a branched chat shows the shortened
+- [x] GUI check: search finds a chat by a word from its text; a branched chat shows the shortened
       history; after a `[[write]]` turn in a Git folder the header shows "1 file changed".
 
 Check on Windows: links open the default browser (process appears); "Open another folder" opens a
