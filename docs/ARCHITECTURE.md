@@ -443,7 +443,7 @@ manager, file browser, full diff viewer or Git panel (v0.3 shows only the list o
 plans, evaluations, agent sharing, protocol servers, remote runtimes, in-app runtime version
 switching, session cost history, PDF and binary attachments, macOS, ARM.
 
-v0.3 added (roadmap `docs/ROADMAP.md`): per-chat model and permission mode, steering and
+v0.3 added (roadmap `docs/ROADMAP-0.3.md`): per-chat model and permission mode, steering and
 follow-up queues, attachments (text and images), the Agents screen (a manager, not an editor),
 chat search, branching (fork), Markdown export, opening links, new windows for other folders,
 changed-file counts, update checks while running, About and diagnostics.
