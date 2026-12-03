@@ -44,7 +44,7 @@ describe('New agent form (U14)', () => {
     useToasts.setState({ toasts: [] } as never);
     useRuntime.setState({ folder: '/f', projects: { '/f': { state: 'running', api: null, agents: [], projectDir: '/p', stopped: null } } });
     const restart = vi.fn(async () => 'busy' as const);
-    useAgents.setState({ control: { home: '/h', folder: '/f', projectDir: '/p', bridge: 'b', runtime: 'r', restart }, projectAgents: { names: [], choice: null } });
+    useAgents.setState({ folder: '/f', controls: { '/f': { home: '/h', folder: '/f', projectDir: '/p', bridge: 'b', runtime: 'r', restart } }, projectAgents: {} });
     render(<><AgentsScreen /><ConfirmHost /></>);
     await user.click(screen.getByText('New agent'));
     await user.type(screen.getByLabelText(/Name/), 'helper');

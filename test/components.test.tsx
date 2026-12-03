@@ -8,10 +8,11 @@ import type { SessionsResponse } from '../src/sdk/index.ts';
 import { useConversations, type ConversationEntry } from '../src/stores/conversations.ts';
 import { useRuntime } from '../src/stores/runtime.ts';
 import { useSettings, DEFAULT_SETTINGS } from '../src/stores/settings.ts';
-import { ChooseAgent, NewChatButton } from '../src/ui/chat/AgentPicker.tsx';
+import { ChooseAgent } from '../src/ui/chat/AgentPicker.tsx';
 import { ApprovalPanel } from '../src/ui/chat/ApprovalPanel.tsx';
 import { Composer } from '../src/ui/chat/Composer.tsx';
-import { SessionList } from '../src/ui/chat/SessionList.tsx';
+import { ProjectTree } from '../src/ui/chat/ProjectTree.tsx';
+import { useWorkspace, type WorkspaceActions } from '../src/stores/workspace.ts';
 import { ConfirmHost } from '../src/ui/kit/confirm.tsx';
 
 const initialConversations = useConversations.getState();
@@ -139,25 +140,36 @@ describe('ApprovalPanel', () => {
   });
 });
 
-describe('SessionList', () => {
+// The sidebar (0.4 milestone 5) replaced the 0.3 SessionList and "New chat" button; the same
+// checks run against ProjectTree.
+const G = '/g';
+let acts: Record<keyof WorkspaceActions, ReturnType<typeof vi.fn>>;
+function treeSetup(o: { folders?: string[]; collapsed?: string[] } = {}) {
+  acts = { addFolder: vi.fn(async () => {}), ensureStarted: vi.fn(async () => {}), setCollapsed: vi.fn(async () => {}), remove: vi.fn(async () => {}), reloadAgents: vi.fn(async () => {}), openInNewWindow: vi.fn(async () => {}), reveal: vi.fn(async () => {}), openChat: vi.fn(async () => {}), showAgents: vi.fn(async () => {}) };
+  useWorkspace.setState({ actions: acts as unknown as WorkspaceActions });
+  useSettings.setState({ settings: { ...DEFAULT_SETTINGS, workspace: { folders: o.folders ?? [F], collapsed: o.collapsed ?? [] } } });
+}
+
+describe('ProjectTree: chats of a folder', () => {
   const sessions = [
     { id: 'a', title: 'First chat', created_at: '2026-12-01T10:00:00Z', num_messages: 2 },
     { id: 'b', title: '', created_at: '2026-12-02T10:00:00Z', num_messages: 0 },
   ] as unknown as SessionsResponse[];
+  beforeEach(() => treeSetup());
 
-  test('lists chats with their agent, selects on click', () => {
+  test('lists chats with their agent, opens on click', () => {
     setFolderChats({ sessions, chats: { a: { agent: 'assistant', model: null } } });
-    render(<SessionList />);
+    render(<ProjectTree />);
     expect(screen.getByText('First chat')).toBeTruthy();
     expect(screen.getByText('Untitled chat')).toBeTruthy();
     expect(screen.getByText(/^assistant ·/)).toBeTruthy();
     expect(screen.getByText(/^no agent ·/)).toBeTruthy();
     fireEvent.click(screen.getByText('First chat'));
-    expect(s.select).toHaveBeenCalledWith({ folder: F, sessionId: 'a' });
+    expect(acts.openChat).toHaveBeenCalledWith(F, 'a');
   });
   test('rename: Enter saves a changed title, Escape cancels', () => {
     setFolderChats({ sessions });
-    render(<SessionList />);
+    render(<ProjectTree />);
     fireEvent.click(screen.getByLabelText('Rename First chat'));
     fireEvent.change(screen.getByLabelText('Chat title'), { target: { value: 'Renamed' } });
     fireEvent.submit(screen.getByLabelText('Chat title').closest('form')!);
@@ -169,7 +181,7 @@ describe('SessionList', () => {
   });
   test('delete asks first: Cancel keeps the chat, Delete removes it', async () => {
     setFolderChats({ sessions });
-    render(<><SessionList /><ConfirmHost /></>);
+    render(<><ProjectTree /><ConfirmHost /></>);
     fireEvent.click(screen.getByLabelText('Delete First chat'));
     await screen.findByText('Delete this chat?');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -180,37 +192,90 @@ describe('SessionList', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Delete' })));
     await waitFor(() => expect(s.remove).toHaveBeenCalledWith('a'));
   });
-  test('delete is disabled while the chat has a running turn', () => {
+  test('delete is disabled while the chat has a running turn, which is marked', () => {
     setFolderChats({ sessions });
     useConversations.setState({ open: { a: { ...entry({ active: true, status: 'streaming' }), sessionId: 'a' } } });
-    render(<SessionList />);
+    render(<ProjectTree />);
     expect((screen.getByLabelText('Delete First chat') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByLabelText('turn running')).toBeTruthy();
+  });
+  test('without a running runtime the chats come from chats.json; rename and delete wait for it', () => {
+    useRuntime.getState().setProject(F, { state: 'stopped', api: null });
+    setFolderChats({ chats: { c1: { agent: 'team', model: null, title: 'Cached chat', updated: '2026-12-03T09:00:00.000Z' } } });
+    render(<ProjectTree />);
+    expect(screen.getByText('Cached chat')).toBeTruthy();
+    expect(screen.getByLabelText('runtime stopped')).toBeTruthy();
+    expect((screen.getByLabelText('Rename Cached chat') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByText('Cached chat'));
+    expect(acts.openChat).toHaveBeenCalledWith(F, 'c1');
+  });
+});
+
+describe('ProjectTree: folders', () => {
+  test('a folder header expands and collapses (the runtime decision is in folder-ops)', () => {
+    treeSetup({ folders: [F, G], collapsed: [G] });
+    setFolderChats({ sessions: [{ id: 'a', title: 'First chat', created_at: '2026-12-01T10:00:00Z', num_messages: 2 }] });
+    render(<ProjectTree />);
+    expect(screen.getByLabelText('f folder').getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByLabelText('g folder').getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(screen.getByLabelText('g folder'));
+    expect(acts.setCollapsed).toHaveBeenCalledWith(G, false);
+    fireEvent.click(screen.getByLabelText('f folder'));
+    expect(acts.setCollapsed).toHaveBeenCalledWith(F, true);
+  });
+  test('search filters titles across all folders', () => {
+    treeSetup({ folders: [F, G], collapsed: [G] });
+    useConversations.setState({
+      folders: {
+        [F]: { sessions: [{ id: 'a', title: 'Fix the parser', created_at: '2026-12-01T10:00:00Z', num_messages: 1 }, { id: 'b', title: 'Write docs', created_at: '2026-12-01T11:00:00Z', num_messages: 1 }], sessionsError: null, chats: {}, changes: null },
+        [G]: { sessions: [], sessionsError: null, chats: { c: { agent: 'a', model: null, title: 'Parser tests', updated: '2026-12-02T10:00:00.000Z' } }, changes: null },
+      } as never,
+    });
+    render(<ProjectTree />);
+    fireEvent.change(screen.getByLabelText('Search chats'), { target: { value: 'parser' } });
+    expect(screen.getByText('Fix the parser')).toBeTruthy();
+    expect(screen.getByText('Parser tests')).toBeTruthy(); // shown although its folder is collapsed
+    expect(screen.queryByText('Write docs')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('2 of 3 chats');
+  });
+  test('the folder menu has Agents, Reload agents, Reveal, Open in new window and Remove', () => {
+    treeSetup();
+    render(<ProjectTree />);
+    fireEvent.click(screen.getByLabelText('Folder menu f'));
+    fireEvent.click(screen.getByText('Remove from sidebar'));
+    expect(acts.remove).toHaveBeenCalledWith(F);
+    fireEvent.click(screen.getByLabelText('Folder menu f'));
+    for (const t of ['Agents', 'Reload agents', 'Reveal folder', 'Open in new window']) expect(screen.getByText(t)).toBeTruthy();
   });
 });
 
 describe('agent picker', () => {
   beforeEach(() => {
+    treeSetup();
     setAgents([
-        { name: 'team', description: 'A team', source: 'built-in', path: '/agents/team.yaml' },
-        { name: 'assistant', description: 'The default', source: 'built-in', path: '/agents/assistant.yaml' },
-        { name: 'mine', description: 'Project agent', source: 'project', path: '/p/.dad/agents/mine.yaml' },
-      ]);
-    useSettings.setState({ settings: { ...DEFAULT_SETTINGS, defaultAgent: 'assistant' } });
+      { name: 'team', description: 'A team', source: 'built-in', path: '/agents/team.yaml' },
+      { name: 'assistant', description: 'The default', source: 'built-in', path: '/agents/assistant.yaml' },
+      { name: 'mine', description: 'Project agent', source: 'project', path: '/p/.dad/agents/mine.yaml' },
+    ]);
+    useSettings.setState({ settings: { ...useSettings.getState().settings, defaultAgent: 'assistant' } });
   });
-  test('New chat lists the default agent first and creates a chat with the chosen one', () => {
-    render(<NewChatButton />);
-    fireEvent.click(screen.getByText('New chat'));
-    const names = screen.getAllByRole('button').slice(1).map((b) => b.textContent ?? '');
+  test('"+" on a folder lists the default agent first and creates a chat there with the chosen one', () => {
+    render(<ProjectTree />);
+    fireEvent.click(screen.getByLabelText('New chat in f'));
+    expect(acts.ensureStarted).toHaveBeenCalledWith(F);
+    const group = screen.getByRole('group', { name: 'Choose the agent for the new chat in f' });
+    const names = [...group.querySelectorAll('button')].map((b) => b.textContent ?? '');
     expect(names[0]).toMatch(/^assistant/);
     expect(names[0]).toMatch(/default/);
     fireEvent.click(screen.getByText('mine'));
     expect(s.createSession).toHaveBeenCalledWith(F, 'mine');
     expect(screen.queryByText('Choose the agent for the new chat')).toBeNull();
   });
-  test('New chat is disabled without agents', () => {
+  test('"+" says the runtime is starting while the folder has no agents', () => {
     setAgents([]);
-    render(<NewChatButton />);
-    expect((screen.getByText('New chat').closest('button') as HTMLButtonElement).disabled).toBe(true);
+    render(<ProjectTree />);
+    fireEvent.click(screen.getByLabelText('New chat in f'));
+    expect(screen.getByText('Starting the runtime of this folder…')).toBeTruthy();
   });
   test('a chat whose agent is gone says so and records the choice', async () => {
     setFolderChats({ chats: { s1: { agent: 'deleted-agent', model: null } } });

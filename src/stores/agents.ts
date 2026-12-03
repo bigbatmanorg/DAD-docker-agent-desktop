@@ -1,5 +1,6 @@
-// The Agents view (roadmap 0.3 milestone 3): which main view is shown, the selected agent, the
-// folder's default agent, and the operations main.tsx provides (restart, helper paths).
+// The Agents view and the per-folder agent settings (roadmap 0.3 milestone 3; per folder since 0.4
+// milestone 5): which main view is shown, the selected agent, the folder the Agents screen works on,
+// and for each folder its default agent, its own-agents choice and the operations main.tsx provides.
 import { create } from 'zustand';
 import type { ProjectAgentsChoice } from '../runtime/agent-files.ts';
 
@@ -18,23 +19,58 @@ export interface AgentControl {
   restart(reason: string): Promise<string | null | 'cancelled' | 'busy'>;
 }
 
+export interface ProjectAgents { names: string[]; choice: ProjectAgentsChoice | null }
+
 interface AgentsStore {
   view: 'chats' | 'agents';
   selected: string | null;
-  folderDefault: string | null;
+  /** The folder the Agents screen shows. */
+  folder: string | null;
+  /** Per folder, set once its runtime ran in this window. */
+  controls: Record<string, AgentControl>;
+  folderDefaults: Record<string, string | null>;
   /** Agent files in `<folder>/.dad/agents`, and whether the user allowed them (review S2). */
-  projectAgents: { names: string[]; choice: ProjectAgentsChoice | null };
-  control: AgentControl | null;
+  projectAgents: Record<string, ProjectAgents>;
+  /** Helper and paths of this window (set once provisioned). */
+  app: { home: string; bridge: string; runtime: string } | null;
   setView(view: 'chats' | 'agents'): void;
   select(name: string | null): void;
+  setFolder(folder: string | null): void;
 }
 
 export const useAgents = create<AgentsStore>((set) => ({
   view: 'chats',
   selected: null,
-  folderDefault: null,
-  projectAgents: { names: [], choice: null },
-  control: null,
+  folder: null,
+  controls: {},
+  folderDefaults: {},
+  projectAgents: {},
+  app: null,
   setView: (view) => set({ view }),
   select: (selected) => set({ selected }),
+  setFolder: (folder) => set({ folder, selected: null }),
 }));
+
+const NO_PROJECT_AGENTS: ProjectAgents = { names: [], choice: null };
+
+/** Hook: the control of the folder the Agents screen shows. */
+export const useAgentControl = () => useAgents((s) => (s.folder ? s.controls[s.folder] : undefined) ?? null);
+/** Hook: a folder's own default agent (project.json). */
+export const useFolderDefault = (folder: string | null | undefined) => useAgents((s) => (folder ? s.folderDefaults[folder] : undefined) ?? null);
+/** Hook: a folder's own agents and the user's choice about them. */
+export const useProjectAgents = (folder: string | null | undefined) => useAgents((s) => (folder ? s.projectAgents[folder] : undefined) ?? NO_PROJECT_AGENTS);
+/** Patch per-folder maps. */
+export function setFolderAgents(folder: string, p: { control?: AgentControl; folderDefault?: string | null; projectAgents?: ProjectAgents }): void {
+  const s = useAgents.getState();
+  useAgents.setState({
+    ...(p.control ? { controls: { ...s.controls, [folder]: p.control } } : {}),
+    ...(p.folderDefault !== undefined ? { folderDefaults: { ...s.folderDefaults, [folder]: p.folderDefault } } : {}),
+    ...(p.projectAgents ? { projectAgents: { ...s.projectAgents, [folder]: p.projectAgents } } : {}),
+  });
+}
+/** Forget a folder removed from the sidebar. */
+export function dropFolderAgents(folder: string): void {
+  const s = useAgents.getState();
+  const omit = <T,>(r: Record<string, T>) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== folder));
+  useAgents.setState({ controls: omit(s.controls), folderDefaults: omit(s.folderDefaults), projectAgents: omit(s.projectAgents), folder: s.folder === folder ? null : s.folder });
+}

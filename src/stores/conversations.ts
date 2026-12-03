@@ -101,6 +101,8 @@ interface ConversationsStore {
   remove(id: string): Promise<void>;
   /** Forgets the open chats and sessions of one folder (its runtime restarted or stopped). */
   reset(folder: string): void;
+  /** Forgets a folder removed from the sidebar. */
+  removeFolder(folder: string): void;
 }
 
 const emptyEntry = (sessionId: string, folder: string): ConversationEntry => ({ sessionId, folder, history: [], historyLoaded: false, historyError: null, session: null, turn: null, pastStates: [], version: 0, lastError: null, pending: [], resetModel: null });
@@ -202,7 +204,7 @@ export const useConversations = create<ConversationsStore>((set, get) => {
     open: {},
     drafts: {},
     async refreshChanges(folder) {
-      const bridge = useAgents.getState().control?.bridge;
+      const bridge = useAgents.getState().app?.bridge;
       if (!bridge) return;
       try {
         const r = await gitChanges(bridge, folder);
@@ -285,7 +287,8 @@ export const useConversations = create<ConversationsStore>((set, get) => {
       if (prev && get().open[prev.sessionId]) patch(prev.sessionId, { lastViewed: Date.now() });
       if (sel && !get().open[sel.sessionId]) {
         patch(sel.sessionId, { folder: sel.folder, lastViewed: Date.now() });
-        void get().loadHistory(sel.sessionId);
+        // A folder whose runtime is not running yet loads the history once it has started.
+        if (useRuntime.getState().projects[sel.folder]?.api) void get().loadHistory(sel.sessionId);
       } else if (sel) patch(sel.sessionId, { lastViewed: Date.now() });
     },
     async createSession(folder, agent) {
@@ -503,6 +506,12 @@ export const useConversations = create<ConversationsStore>((set, get) => {
         selected: get().selected?.folder === folder ? null : get().selected,
         folders: { ...get().folders, [folder]: { ...emptyFolder(), chats: cur?.chats ?? {} } },
       });
+    },
+    removeFolder(folder) {
+      get().reset(folder);
+      const folders = { ...get().folders };
+      delete folders[folder];
+      set({ folders });
     },
   };
 });

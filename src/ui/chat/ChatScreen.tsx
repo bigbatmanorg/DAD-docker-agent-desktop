@@ -1,8 +1,7 @@
 // Chat screen: this folder's chats on the left, the selected conversation on the right.
-import { AlertTriangle, Bot, MessagesSquare, RefreshCw, Settings as Gear } from 'lucide-react';
+import { Bot, MessagesSquare, Settings as Gear } from 'lucide-react';
 import { useAgents } from '../../stores/agents.ts';
 import { AgentsScreen } from '../agents/AgentsScreen.tsx';
-import { FolderMenu } from './FolderMenu.tsx';
 import { UpdateButton } from './UpdateButton.tsx';
 import { AboutButton } from '../AboutDialog.tsx';
 import { useConversations } from '../../stores/conversations.ts';
@@ -14,9 +13,9 @@ import { Dialog, DialogContent, DialogTitle } from '../kit/dialog.tsx';
 import { TooltipProvider } from '../kit/menu.tsx';
 import { EmptyState } from '../kit/misc.tsx';
 import { ProviderSetup } from '../setup/ProviderSetup.tsx';
-import { NewChatButton } from './AgentPicker.tsx';
 import { ConversationView } from './ConversationView.tsx';
-import { SessionList } from './SessionList.tsx';
+import { ProjectTree } from './ProjectTree.tsx';
+import { workspaceActions } from '../../stores/workspace.ts';
 
 export interface ChatScreenProps {
   onReloadAgents(): void;
@@ -27,8 +26,6 @@ export interface ChatScreenProps {
 }
 
 export function ChatScreen(props: ChatScreenProps) {
-  const folder = useRuntime((s) => s.folder);
-  const stopped = useRuntime((s) => (s.folder ? s.projects[s.folder]?.stopped : null) ?? null);
   const selected = useConversations((s) => s.selected);
   const createError = useConversations((s) => s.createError);
   const setupOpen = useStartup((s) => s.setupOpen);
@@ -36,17 +33,21 @@ export function ChatScreen(props: ChatScreenProps) {
   const provider = useSettings((s) => s.settings.provider);
   const view = useAgents((s) => s.view);
   const setView = useAgents((s) => s.setView);
+  const toggleAgents = () => {
+    if (view === 'agents') return setView('chats');
+    // The Agents screen opens on the selected chat's folder (or the folder last used).
+    const folder = useConversations.getState().selected?.folder ?? useRuntime.getState().folder;
+    if (folder) void workspaceActions().showAgents(folder);
+    else setView('agents');
+  };
   return (
     <TooltipProvider delayDuration={400}>
       <div className="flex h-full">
-        <aside className="flex w-64 shrink-0 flex-col gap-2 border-r bg-sidebar p-2">
+        <aside className="flex w-72 shrink-0 flex-col gap-2 border-r bg-sidebar p-2">
           <div className="flex items-center gap-1">
-            <FolderMenu folder={folder} />
-            <Button size="icon-sm" variant={view === 'agents' ? 'secondary' : 'ghost'} aria-label="Agents" title="Agents" aria-pressed={view === 'agents'} onClick={() => setView(view === 'agents' ? 'chats' : 'agents')}>
+            <span className="flex-1 px-1 text-[13px] font-semibold">DAD</span>
+            <Button size="icon-sm" variant={view === 'agents' ? 'secondary' : 'ghost'} aria-label="Agents" title="Agents" aria-pressed={view === 'agents'} onClick={toggleAgents}>
               <Bot />
-            </Button>
-            <Button size="icon-sm" variant="ghost" aria-label="Reload agents" title="Reload agents" onClick={props.onReloadAgents}>
-              <RefreshCw />
             </Button>
             <Button size="icon-sm" variant="ghost" aria-label="Settings" title="Provider settings" onClick={props.onOpenSetup}>
               <Gear />
@@ -54,22 +55,10 @@ export function ChatScreen(props: ChatScreenProps) {
             <AboutButton />
           </div>
           <UpdateButton onApply={props.onApplyUpdate} />
-          <NewChatButton />
           {createError ? <div className="rounded bg-destructive/10 px-2 py-1 text-xs text-destructive" role="alert">{createError}</div> : null}
-          <SessionList />
+          <ProjectTree />
         </aside>
         <main className="flex min-w-0 flex-1 flex-col">
-          {stopped ? (
-            <div className="flex items-center gap-2 border-b border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive" role="alert">
-              <AlertTriangle className="size-4 shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="font-semibold">The runtime stopped.</span> {stopped}
-              </span>
-              <Button size="sm" onClick={props.onReloadAgents}>
-                <RefreshCw /> Restart
-              </Button>
-            </div>
-          ) : null}
           <div className="min-h-0 flex-1">
           {view === 'agents' ? (
             <AgentsScreen />
@@ -77,7 +66,7 @@ export function ChatScreen(props: ChatScreenProps) {
             <ConversationView key={selected.sessionId} sessionId={selected.sessionId} />
           ) : (
             <EmptyState icon={<MessagesSquare />} title="No chat selected">
-              Choose a chat on the left, or start one with “New chat”.
+              Choose a chat on the left, or start one with “+” next to a folder.
             </EmptyState>
           )}
           </div>

@@ -8,11 +8,12 @@ import { useEffect, useState } from 'react';
 import type { AgentFileConfig } from '../../client/api.ts';
 import { log } from '../../log.ts';
 import { exists, readText, remove, writeText } from '../../platform/fs.ts';
-import { dirname, join } from '../../platform/paths.ts';
+import { basename, dirname, join } from '../../platform/paths.ts';
 import { agentNameProblem, agentsDir, agentTemplate, customizeTargets, type AgentKind, type AgentLocation } from '../../runtime/agent-files.ts';
 import { checkAgentText, openWithSystem, saveFolderDefault, saveProjectAgents } from '../../runtime/agent-ops.ts';
-import { useAgents } from '../../stores/agents.ts';
-import { useFolderAgents, useFolderApi, type AgentInfo } from '../../stores/runtime.ts';
+import { setFolderAgents, useAgentControl, useAgents, useFolderDefault, useProjectAgents } from '../../stores/agents.ts';
+import { useFolderAgents, useFolderApi, useProject, type AgentInfo } from '../../stores/runtime.ts';
+import { workspaceActions } from '../../stores/workspace.ts';
 import { useSettings } from '../../stores/settings.ts';
 import { useToasts } from '../../stores/toasts.ts';
 import { useDefaultAgent } from '../chat/AgentPicker.tsx';
@@ -35,8 +36,18 @@ async function readAgentText(a: AgentInfo): Promise<string> {
 }
 
 /** Restart after a change; returns the rejection text for `file` (or null) and tells the user. */
+/** The control of the folder the Agents screen shows. */
+const screenControl = () => {
+  const s = useAgents.getState();
+  return s.folder ? s.controls[s.folder] ?? null : null;
+};
+const screenProjectAgents = () => {
+  const s = useAgents.getState();
+  return (s.folder ? s.projectAgents[s.folder] : undefined) ?? { names: [], choice: null };
+};
+
 async function restartAfter(reason: string, file: string | null): Promise<string | null | 'cancelled'> {
-  const control = useAgents.getState().control;
+  const control = screenControl();
   if (!control) return 'The runtime is not running.';
   const r = await control.restart(reason);
   if (r === 'cancelled') return r;
@@ -53,19 +64,20 @@ async function restartAfter(reason: string, file: string | null): Promise<string
  * (review S2). Returns the sentence the confirmation adds when others were switched off.
  */
 function folderAgentsNote(): string {
-  const { names, choice } = useAgents.getState().projectAgents;
+  const { names, choice } = screenProjectAgents();
   return choice === 'deny' && names.length ? ` This also switches this folder's other agents on again (${names.join(', ')}).` : '';
 }
-async function allowFolderAgents(projectDir: string): Promise<void> {
-  if (useAgents.getState().projectAgents.choice === 'allow') return;
+async function allowFolderAgents(folder: string, projectDir: string): Promise<void> {
+  const cur = screenProjectAgents();
+  if (cur.choice === 'allow') return;
   await saveProjectAgents(projectDir, 'allow');
-  useAgents.setState((s) => ({ projectAgents: { ...s.projectAgents, choice: 'allow' } }));
+  setFolderAgents(folder, { projectAgents: { ...cur, choice: 'allow' } });
 }
 
 /** Shown when the folder has its own agent files: whether they are used, and a switch. */
 function FolderAgentsChoice() {
-  const { names, choice } = useAgents((s) => s.projectAgents);
-  const control = useAgents((s) => s.control);
+  const control = useAgentControl();
+  const { names, choice } = useProjectAgents(control?.folder);
   const [busy, setBusy] = useState(false);
   if (!names.length || !control) return null;
   const used = choice === 'allow';
@@ -82,7 +94,7 @@ function FolderAgentsChoice() {
     setBusy(true);
     try {
       await saveProjectAgents(control.projectDir, next);
-      useAgents.setState({ projectAgents: { names, choice: next } });
+      setFolderAgents(control.folder, { projectAgents: { names, choice: next } });
       await log(`agents: folder agents ${next === 'allow' ? 'allowed' : 'denied'} on the Agents screen`);
       await restartAfter(next === 'allow' ? 'This folder\'s own agents are used now.' : 'This folder\'s own agents are no longer used.', null);
     } finally {
@@ -102,8 +114,8 @@ function FolderAgentsChoice() {
 }
 
 function NewAgentForm({ onDone }: { onDone: () => void }) {
-  const agents = useFolderAgents(useAgents((s) => s.control?.folder));
-  const control = useAgents((s) => s.control);
+  const control = useAgentControl();
+  const agents = useFolderAgents(control?.folder);
   const select = useAgents((s) => s.select);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -134,7 +146,7 @@ function NewAgentForm({ onDone }: { onDone: () => void }) {
       const err = await checkAgentText(control.bridge, control.runtime, control.home, n, text);
       if (err) return setProblem(err);
       await writeText(file, text);
-      if (location === 'project') await allowFolderAgents(control.projectDir);
+      if (location === 'project') await allowFolderAgents(control.folder, control.projectDir);
       await log(`agents: created ${file}`);
       const r = await restartAfter(`Added the agent “${n}”.`, file);
       if (r && r !== 'cancelled') return setProblem(r);
@@ -190,9 +202,9 @@ function NewAgentForm({ onDone }: { onDone: () => void }) {
 }
 
 function AgentDetail({ agent }: { agent: AgentInfo }) {
-  const api = useFolderApi(useAgents((s) => s.control?.folder));
-  const control = useAgents((s) => s.control);
-  const folderDefault = useAgents((s) => s.folderDefault);
+  const control = useAgentControl();
+  const api = useFolderApi(control?.folder);
+  const folderDefault = useFolderDefault(control?.folder);
   const select = useAgents((s) => s.select);
   const globalDefault = useSettings((s) => s.settings.defaultAgent);
   const updateSettings = useSettings((s) => s.update);
@@ -240,7 +252,7 @@ function AgentDetail({ agent }: { agent: AgentInfo }) {
     });
     if (!ok) return;
     await writeText(file, text);
-    if (to === 'project') await allowFolderAgents(control.projectDir);
+    if (to === 'project') await allowFolderAgents(control.folder, control.projectDir);
     await log(`agents: customized ${agent.name} into ${file}`);
     const r = await restartAfter(`Customized “${agent.name}” for ${LOCATION_LABEL[to]}.`, file);
     if (r && r !== 'cancelled') throw new Error(r);
@@ -297,7 +309,7 @@ function AgentDetail({ agent }: { agent: AgentInfo }) {
     if (!control) return;
     const next = folderDefault === agent.name ? null : agent.name;
     await saveFolderDefault(control.projectDir, next);
-    useAgents.setState({ folderDefault: next });
+    setFolderAgents(control.folder, { folderDefault: next });
     toast(next ? `“${agent.name}” is this folder's default agent` : 'This folder uses the global default agent again');
   });
 
@@ -375,16 +387,50 @@ function AgentDetail({ agent }: { agent: AgentInfo }) {
   );
 }
 
+/** The folder the Agents screen works on, chosen among the window's folders (0.4). */
+function FolderPicker() {
+  const folders = useSettings((s) => s.settings.workspace.folders);
+  const folder = useAgents((s) => s.folder);
+  const state = useProject(folder)?.state ?? 'stopped';
+  if (!folder) return null;
+  return (
+    <div className="flex flex-col gap-1 px-1 pb-1">
+      <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
+        Folder
+        <select
+          aria-label="Agents of folder"
+          className="h-7 rounded-md border bg-background px-1 text-[12px] text-foreground"
+          value={folder}
+          onChange={(e) => {
+            useAgents.getState().setFolder(e.target.value);
+            void workspaceActions().ensureStarted(e.target.value);
+          }}
+        >
+          {folders.map((f) => (
+            <option key={f} value={f} title={f}>
+              {basename(f) || f}
+            </option>
+          ))}
+        </select>
+      </label>
+      {state !== 'running' ? <span className="text-[11px] text-muted-foreground">{state === 'failed' ? 'The runtime of this folder failed; restart it from the folder menu.' : 'Starting the runtime of this folder…'}</span> : null}
+    </div>
+  );
+}
+
 export function AgentsScreen() {
-  const agents = useFolderAgents(useAgents((s) => s.control?.folder));
+  const control = useAgentControl();
+  const folder = useAgents((s) => s.folder);
+  const agents = useFolderAgents(folder);
   const selected = useAgents((s) => s.selected);
   const select = useAgents((s) => s.select);
-  const defaultAgent = useDefaultAgent(useAgents((s) => s.control?.folder));
+  const defaultAgent = useDefaultAgent(folder);
   const [creating, setCreating] = useState(false);
-  const agent = agents.find((a) => a.name === selected) ?? null;
+  const agent = control ? agents.find((a) => a.name === selected) ?? null : null;
   return (
     <div className="flex h-full min-h-0">
       <div className="flex w-60 shrink-0 flex-col gap-1 border-r p-2">
+        <FolderPicker />
         <div className="flex items-center justify-between px-1">
           <h2 className="text-[13px] font-semibold">Agents</h2>
           <Button size="sm" variant="outline" onClick={() => { setCreating(true); select(null); }}>

@@ -2,7 +2,10 @@
 // Tabs and session actions removed; the composer is replaced by the agent picker while the chat
 // has no (existing) agent recorded.
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { AlertTriangle, Clock, MessagesSquare, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Clock, FolderClosed, MessagesSquare, RefreshCw } from 'lucide-react';
+import { basename } from '../../platform/paths.ts';
+import { useRuntime } from '../../stores/runtime.ts';
+import { workspaceActions } from '../../stores/workspace.ts';
 import { shownAttachments } from '../../client/attachments.ts';
 import { AttachmentChips } from './AttachmentChips.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -53,6 +56,7 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
   // return below (review U9).
   useConversations((s) => (entry ? s.folders[entry.folder]?.chats[sessionId]?.agent : undefined));
   const recheck = useConversations((s) => s.recheck);
+  const stopped = useRuntime((s) => (entry ? s.projects[entry.folder]?.stopped : null) ?? null);
   if (!entry) return null;
   const state = entry.turn?.state;
   // Approval, step-limit and question panels only while the turn runs (review U2).
@@ -67,6 +71,10 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
         <h2 className="min-w-24 flex-1 truncate text-[13px] font-semibold" title={title}>
           {title || 'Untitled chat'}
         </h2>
+        <Badge variant="outline" title={entry.folder}>
+          <FolderClosed className="mr-1 size-3" />
+          {basename(entry.folder) || entry.folder}
+        </Badge>
         {agent ? <Badge variant="outline">{agent}</Badge> : null}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <ChangedFiles folder={entry.folder} />
@@ -86,6 +94,17 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
           </Button>
         </div>
       </div>
+      {stopped ? (
+        <div className="flex items-center gap-2 border-b border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive" role="alert">
+          <AlertTriangle className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="font-semibold">The runtime of {basename(entry.folder) || entry.folder} stopped.</span> {stopped}
+          </span>
+          <Button size="sm" onClick={() => void workspaceActions().reloadAgents(entry.folder)}>
+            <RefreshCw /> Restart
+          </Button>
+        </div>
+      ) : null}
       {entry.historyError ? (
         <div className="m-3 flex items-center gap-2 rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive" role="alert">
           <AlertTriangle className="size-4" /> Could not load history: {entry.historyError}

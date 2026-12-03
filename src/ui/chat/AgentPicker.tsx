@@ -1,11 +1,11 @@
 // Choosing the agent of a chat: when creating it ("New chat") and for a chat without a recorded
 // agent (architecture section 5: never fall back to the default silently).
-import { Bot, Plus } from 'lucide-react';
+import { Bot } from 'lucide-react';
 import { useState } from 'react';
 import { useConversations } from '../../stores/conversations.ts';
 import { useCurrentFolder, useFolderAgents, type AgentInfo } from '../../stores/runtime.ts';
 import { effectiveDefault } from '../../runtime/agent-files.ts';
-import { useAgents } from '../../stores/agents.ts';
+import { useFolderDefault } from '../../stores/agents.ts';
 import { useSettings } from '../../stores/settings.ts';
 import { Badge } from '../kit/badge.tsx';
 import { Button } from '../kit/button.tsx';
@@ -15,7 +15,7 @@ export function orderedAgents(agents: AgentInfo[], defaultAgent: string): AgentI
   return [...agents].sort((a, b) => (a.name === defaultAgent ? -1 : b.name === defaultAgent ? 1 : a.name.localeCompare(b.name)));
 }
 
-function AgentRow({ a, isDefault }: { a: AgentInfo; isDefault: boolean }) {
+export function AgentRow({ a, isDefault }: { a: AgentInfo; isDefault: boolean }) {
   return (
     <div className="flex min-w-0 flex-col">
       <div className="flex items-center gap-1.5 font-medium">
@@ -33,42 +33,8 @@ export function useDefaultAgent(folderPath?: string | null): string {
   const current = useCurrentFolder();
   const agents = useFolderAgents(folderPath ?? current);
   const global = useSettings((s) => s.settings.defaultAgent);
-  const folder = useAgents((s) => s.folderDefault);
+  const folder = useFolderDefault(folderPath ?? current);
   return effectiveDefault(folder, global, agents.map((a) => a.name));
-}
-
-export function NewChatButton({ folder: folderProp }: { folder?: string } = {}) {
-  const current = useCurrentFolder();
-  const folder = folderProp ?? current;
-  const agents = useFolderAgents(folder);
-  const defaultAgent = useDefaultAgent(folder);
-  const create = useConversations((s) => s.createSession);
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="flex flex-col gap-1">
-      <Button className="w-full" disabled={!agents.length} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <Plus /> New chat
-      </Button>
-      {open ? (
-        <div role="group" aria-label="Choose the agent for the new chat" className="flex flex-col gap-0.5 rounded-md border bg-popover p-1">
-          <div className="px-2 py-1 text-[11px] font-medium text-muted-foreground">Choose the agent for the new chat</div>
-          {orderedAgents(agents, defaultAgent).map((a) => (
-            <button
-              key={a.name}
-              className="rounded-sm px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent"
-              onClick={() => {
-                setOpen(false);
-                useAgents.getState().setView('chats');
-                if (folder) void create(folder, a.name);
-              }}
-            >
-              <AgentRow a={a} isDefault={a.name === defaultAgent} />
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
 }
 
 /** Shown in place of the composer while the chat has no agent (or its agent is gone). */

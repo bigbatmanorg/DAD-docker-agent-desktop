@@ -5,18 +5,22 @@ import { log, rotateLog } from './log.ts';
 import { onWindowClose, exitApp } from './platform/app.ts';
 import { pickFolder } from './platform/dialogs.ts';
 import { isDirectory, list, remove } from './platform/fs.ts';
-import { canonicalFolder, dadHome, isAbsolute, join, projectKey } from './platform/paths.ts';
+import { basename, canonicalFolder, dadHome, isAbsolute, join, projectKey } from './platform/paths.ts';
 import { errText, pruneOldHelpers, resolveBridge } from './provision/bridge.ts';
 import { resolveRuntime } from './provision/runtime.ts';
 import { writeEngineConfig } from './runtime/engine-config.ts';
 import { layerAgentNames, stageAgents, stagedAgentsDir, stagedFoldersToRemove } from './runtime/staging.ts';
 import { runningPids } from './platform/proc.ts';
 import { getEnv, hostPid } from './platform/env.ts';
-import { runtimeLogTail, stripAnsi } from './runtime/diagnostics.ts';
+import { runtimeLogTail } from './runtime/diagnostics.ts';
 import { savedKeyNames, saveKey } from './runtime/secrets.ts';
 import { Supervisor } from './runtime/supervisor.ts';
 import { ProjectRuntime, StartError, type StartResult } from './runtime/project-runtime.ts';
-import { addRecentFolder, useSettings, type Provider } from './stores/settings.ts';
+import { addRecentFolder, addWorkspaceFolder, useSettings, workspaceWith, type Provider, type Settings, type Workspace } from './stores/settings.ts';
+import { useWorkspace, type WorkspaceActions } from './stores/workspace.ts';
+import { removeFromSidebar, setFolderCollapsed, type FolderOps } from './runtime/folder-ops.ts';
+import { openNewWindow } from './platform/app.ts';
+import { openWithSystem } from './runtime/agent-ops.ts';
 import { useStartup } from './stores/startup.ts';
 import { anyTurnRunning, useConversations } from './stores/conversations.ts';
 import { AppErrorBoundary } from './ui/ErrorBoundary.tsx';
@@ -28,7 +32,7 @@ import { StartupScreen } from './ui/StartupScreen.tsx';
 import { confirmAction, ConfirmHost } from './ui/kit/confirm.tsx';
 import { loadFolderDefault, loadProjectAgents, saveProjectAgents } from './runtime/agent-ops.ts';
 import { projectAgentsStep } from './runtime/agent-files.ts';
-import { useAgents, type AgentControl } from './stores/agents.ts';
+import { dropFolderAgents, setFolderAgents, useAgents, type AgentControl } from './stores/agents.ts';
 import { Toaster } from './ui/Toaster.tsx';
 import { useToasts } from './stores/toasts.ts';
 import { applyPlanned, checkAndUpdate, checkDue, CHECK_EVERY_MS, countOtherWindows, ensureWindowsLauncher, planNow, planUpdate, runningOffer, type UpdateStatus } from './updater.ts';
@@ -81,9 +85,10 @@ function describe(s: UpdateStatus): string {
 let provisioning = false;
 /** Set once the helper and runtime are provisioned for this window. */
 let provisioned: { home: string; bridge: string; runtime: string; tag: string } | null = null;
-/** One runtime per folder of this window (roadmap 0.4 milestone 4; one folder until milestone 5). */
+/** One runtime per folder of this window (architecture section 2). */
 const runtimes = new Map<string, ProjectRuntime>();
 
+/** A failure before the window runs (provisioning): the start-up screen shows it with Retry. */
 async function failed(e: unknown, projectDir?: string): Promise<void> {
   let message = errText(e);
   await log(`startup: failed ${message.split('\n')[0]}`);
@@ -94,21 +99,29 @@ async function failed(e: unknown, projectDir?: string): Promise<void> {
   ui().set({ phase: 'error', error: message, progress: null });
 }
 
-/** Steps 3–5 for a known folder; continues with launch() once a provider is set. */
-async function startRuntime(folder: string): Promise<void> {
+const workspace = () => useSettings.getState().settings.workspace;
+
+/**
+ * Changes the workspace (and the recent folders) in settings.json, applied to the file's current
+ * content under its lock, so folders another window added stay. A failure is logged, not fatal.
+ */
+async function saveWorkspace(change: (w: Workspace) => Workspace, recent?: string): Promise<void> {
+  const patch = (cur: Settings) => ({ workspace: change(cur.workspace), ...(recent ? { recentFolders: addRecentFolder(cur.recentFolders, recent) } : {}) });
+  const s = useSettings.getState().settings;
+  useSettings.setState({ settings: { ...s, ...patch(s) } });
+  await useSettings.getState().update(patch).catch(async (e) => {
+    await log(`settings: could not record the folders: ${errText(e)}`);
+    return useSettings.getState().settings;
+  });
+}
+
+/** Steps 3–5: the helper, docker-agent and the provider; then the window runs. */
+async function provision(focus: string | null): Promise<void> {
   if (provisioning) return;
   provisioning = true;
   try {
-    ui().set({ phase: 'provision', step: 'Checking the helper…', progress: null, error: null, folder });
+    ui().set({ phase: 'provision', step: 'Checking the helper…', progress: null, error: null, folder: focus });
     const home = useSettings.getState().home!;
-    // Recording the folder is not essential: another window may be writing settings.json.
-    const settings = await useSettings
-      .getState()
-      .update({ recentFolders: addRecentFolder(useSettings.getState().settings.recentFolders, folder) })
-      .catch(async (e) => {
-        await log(`settings: could not record the recent folder: ${errText(e)}`);
-        return useSettings.getState().settings;
-      });
     const bridge = await resolveBridge(home, (step) => ui().set({ step }));
     void pruneOldHelpers(home, bridge, log);
     ui().set({ step: 'Checking docker-agent…' });
@@ -116,7 +129,8 @@ async function startRuntime(folder: string): Promise<void> {
       ui().set({ step: 'Downloading docker-agent…', progress: { received, total } }),
     );
     provisioned = { home, bridge, runtime: runtime.path, tag: runtime.tag };
-    if (!settings.provider) {
+    useAgents.setState({ app: { home, bridge, runtime: runtime.path } });
+    if (!useSettings.getState().settings.provider) {
       ui().set({ phase: 'provider', progress: null, savedKeys: await savedKeyNames(home) });
       await log('provider: setup needed');
       return;
@@ -127,10 +141,27 @@ async function startRuntime(folder: string): Promise<void> {
   } finally {
     provisioning = false;
   }
-  // An agent file docker-agent rejects does not keep the window on the error screen: the runtime
-  // starts with the other agents and the Agents screen can fix the file (review U3).
-  const problems = await launch({ tolerateAgentErrors: true });
-  if (problems && problems !== 'busy' && ui().phase === 'running') useToasts.getState().push({ level: 'warning', title: 'Some agent files were not loaded', body: problems.slice(0, 400) });
+  await enterRunning(focus);
+}
+
+/**
+ * The chat screen with every folder of the workspace in the sidebar; their chats come from
+ * chats.json. Only the focused folder's runtime starts now; the others start when expanded or
+ * when one of their chats is opened (architecture section 2).
+ */
+async function enterRunning(focus: string | null): Promise<void> {
+  const folders = workspace().folders;
+  for (const f of folders) {
+    await runtimeFor(f);
+    void useConversations.getState().refreshSessions(f);
+  }
+  const first = focus ?? folders.find((f) => !workspace().collapsed.includes(f)) ?? folders[0] ?? null;
+  useRuntime.getState().setFolder(first);
+  if (first && !useAgents.getState().folder) useAgents.getState().setFolder(first);
+  ui().set({ phase: 'running', tag: provisioned!.tag, progress: null, setupOpen: false });
+  await log(`workspace: ${folders.length} folder(s)${first ? `, focus ${first}` : ''}`);
+  void startUpdateChecks();
+  if (first) await ensureStarted(first);
 }
 
 /** The runtime object of a folder (created on first use; nothing starts yet). */
@@ -139,10 +170,12 @@ async function runtimeFor(folder: string): Promise<ProjectRuntime> {
   if (known) return known;
   const p = provisioned!;
   const projectDir = join(p.home, 'projects', await projectKey(folder));
+  const again = runtimes.get(folder); // created while the key was computed
+  if (again) return again;
   const rt = new ProjectRuntime(folder, projectDir, {
     async stage(r) {
       const folderAgents = join(r.folder, '.dad', 'agents');
-      const useFolderAgents = await folderAgentsAllowed(r.projectDir, folderAgents);
+      const useFolderAgents = await folderAgentsAllowed(r.folder, r.projectDir, folderAgents);
       if (!pruned.has(r.projectDir)) {
         pruned.add(r.projectDir);
         await pruneStagedFolders(r.projectDir);
@@ -160,10 +193,10 @@ async function runtimeFor(folder: string): Promise<ProjectRuntime> {
     log,
     changed: (r) => useRuntime.getState().setProject(r.folder, { state: r.state, api: r.api, agents: r.agents, projectDir: r.projectDir, stopped: r.state === 'failed' ? r.error : null }),
     turnRunning: (f) => anyTurnRunning(f),
-    ask: (reason) =>
+    ask: (reason, f) =>
       confirmAction({
         title: 'Restart the runtime?',
-        body: `${reason} A turn is still running in this window; restarting stops it.`,
+        body: `${reason} A turn is still running in ${basename(f) || f}; restarting stops it.`,
         confirmLabel: 'Restart',
         destructive: true,
       }),
@@ -173,41 +206,49 @@ async function runtimeFor(folder: string): Promise<ProjectRuntime> {
   return rt;
 }
 
-/** After a successful start: the stores, the open chat and the chat screen follow the runtime. */
+/** After a successful start: the folder's chats, agents and open chat follow the new runtime. */
 async function afterStart(rt: ProjectRuntime): Promise<void> {
   const reopen = useConversations.getState().selected;
-  await log(`runtime: running tag=${provisioned!.tag}`);
-  useAgents.setState({ folderDefault: await loadFolderDefault(rt.projectDir), control: agentControl(rt) });
+  await log(`runtime: running tag=${provisioned!.tag} folder=${rt.folder}`);
+  setFolderAgents(rt.folder, { folderDefault: await loadFolderDefault(rt.projectDir), control: agentControl(rt) });
   useConversations.getState().reset(rt.folder);
-  useRuntime.getState().setFolder(rt.folder);
   await useConversations.getState().refreshSessions(rt.folder);
   void useConversations.getState().refreshChanges(rt.folder);
-  // After a restart the open chat comes back with its history reloaded from the runtime.
+  // After a (re)start the open chat comes back with its history reloaded from the runtime.
   if (reopen?.folder === rt.folder && useConversations.getState().folders[rt.folder]?.sessions.some((x) => x.id === reopen.sessionId)) useConversations.getState().select(reopen);
-  ui().set({ phase: 'running', tag: provisioned!.tag, agents: rt.agents });
-  void startUpdateChecks();
+}
+
+const startProblems = (folder: string, problems: string | null) => {
+  if (problems) useToasts.getState().push({ level: 'warning', title: `Some agent files of ${basename(folder) || folder} were not loaded`, body: problems.slice(0, 400) });
+};
+
+/** A folder's runtime that did not start: the folder shows it (red dot, banner with Restart). */
+async function startFailed(rt: ProjectRuntime, e: unknown): Promise<void> {
+  let message = errText(e);
+  if (!(e instanceof StartError && e.agentCheck)) {
+    const tail = await runtimeLogTail(rt.projectDir);
+    if (tail) message += `\n\nLast lines of runtime.log:\n${tail}`;
+  }
+  await log(`runtime: ${rt.folder} failed ${errText(e).split('\n')[0]}`);
+  useRuntime.getState().setProject(rt.folder, { state: 'failed', stopped: message });
 }
 
 /**
- * Step 6: start the runtime of the window's folder. With tolerateAgentErrors an agent file
- * docker-agent rejects does not stop the start: the runtime runs with the other agents and the
- * problems are returned.
+ * Starts a folder's runtime unless it runs or is starting (expanding a folder, opening one of its
+ * chats, choosing it on the Agents screen). An agent file docker-agent rejects does not stop the
+ * start (review U3).
  */
-async function launch(opts: { tolerateAgentErrors?: boolean; keepScreen?: boolean } = {}): Promise<StartResult> {
-  const folder = ui().folder;
-  if (!provisioned || !folder) return 'busy';
+async function ensureStarted(folder: string): Promise<void> {
+  if (!provisioned || !useSettings.getState().settings.provider) return;
   const rt = await runtimeFor(folder);
-  if (rt.busy) return 'busy';
-  // A restart while the chat screen shows keeps it (and an open editor) in place.
-  if (!opts.keepScreen) ui().set({ phase: 'starting', step: 'Starting the runtime…', progress: null, setupOpen: false });
+  if (rt.state === 'running' || rt.busy) return;
   try {
-    const problems = await rt.start(opts);
-    if (problems !== 'busy') await afterStart(rt);
-    return problems;
+    const problems = await rt.start({ tolerateAgentErrors: true });
+    if (problems === 'busy') return;
+    await afterStart(rt);
+    startProblems(folder, problems);
   } catch (e) {
-    // The runtime.log tail helps when the runtime failed, not when an agent file is invalid.
-    await failed(e, e instanceof StartError && e.agentCheck ? undefined : rt.projectDir);
-    return errText(e);
+    await startFailed(rt, e);
   }
 }
 
@@ -236,7 +277,7 @@ async function pruneStagedFolders(projectDir: string): Promise<void> {
  * Review S2: a folder's own agents (`<folder>/.dad/agents`) are used only after the user agreed
  * once for this folder; the answer is kept in project.json and can be changed on the Agents screen.
  */
-async function folderAgentsAllowed(projectDir: string, folderAgents: string): Promise<boolean> {
+async function folderAgentsAllowed(folder: string, projectDir: string, folderAgents: string): Promise<boolean> {
   const names = await layerAgentNames(folderAgents);
   let choice = await loadProjectAgents(projectDir);
   const step = projectAgentsStep(names, choice);
@@ -251,7 +292,7 @@ async function folderAgentsAllowed(projectDir: string, folderAgents: string): Pr
     await saveProjectAgents(projectDir, choice);
     await log(`agents: folder agents ${choice === 'allow' ? 'allowed' : 'denied'} (${names.join(',')})`);
   }
-  useAgents.setState({ projectAgents: { names, choice } });
+  setFolderAgents(folder, { projectAgents: { names, choice } });
   return step === 'use' || (step === 'ask' && choice === 'allow');
 }
 
@@ -268,50 +309,68 @@ function agentControl(rt: ProjectRuntime): AgentControl {
  * The one way to restart a folder's runtime (review U3). Asks while a turn runs in it; an agent
  * file docker-agent rejects does not stop the start (its text is returned).
  */
-async function restartRuntime(folder: string, reason: string, before?: () => Promise<void>): Promise<StartResult | 'cancelled'> {
+async function restartRuntime(folder: string, reason: string): Promise<StartResult | 'cancelled'> {
   if (!provisioned) return 'busy';
   const rt = await runtimeFor(folder);
   if (rt.busy) return 'busy';
   try {
-    const r = await rt.restart(reason, async () => {
-      if (ui().phase !== 'running') ui().set({ phase: 'starting', step: 'Starting the runtime…', progress: null, setupOpen: false });
-      await before?.();
-    });
+    const r = await rt.restart(reason);
     if (r !== 'cancelled' && r !== 'busy') await afterStart(rt);
     return r;
   } catch (e) {
-    await failed(e, e instanceof StartError && e.agentCheck ? undefined : rt.projectDir);
+    await startFailed(rt, e);
     return errText(e);
   }
 }
 
-/** Reload agents and the Restart button: problems with agent files are shown, not fatal. */
-async function reloadAgents(): Promise<void> {
-  const folder = ui().folder;
-  if (!folder) return;
+/** Reload agents and the Restart button of a folder: problems with agent files are shown, not fatal. */
+async function reloadAgents(folder: string): Promise<void> {
   const r = await restartRuntime(folder, 'Reload agents.');
   if (r === 'cancelled') return;
   if (r === 'busy') {
     useToasts.getState().push({ level: 'info', title: 'The runtime is starting', body: 'Try again in a moment.' });
     return;
   }
-  if (r && ui().phase === 'running') useToasts.getState().push({ level: 'warning', title: 'Some agent files were not loaded', body: r.slice(0, 400) });
+  startProblems(folder, r);
 }
 
+/**
+ * Saving the provider restarts every runtime of the window that runs (in parallel). Asks first
+ * while a turn runs in any folder. On the first setup it opens the window.
+ */
 async function saveProvider(provider: Provider, key: { name: string; value: string } | null): Promise<void> {
   if (!provisioned) throw new Error('The helper is not ready yet.');
   const p = provisioned;
-  const folder = ui().folder;
-  if (!folder) throw new Error('No folder is open.');
-  const r = await restartRuntime(folder, 'Saving the provider restarts the runtime.', async () => {
-    if (key) await saveKey(p.bridge, p.home, key.name, key.value);
-    await useSettings.getState().update({ provider });
-    await log(`provider: saved kind=${provider.kind}${key ? ` key=${key.name}` : ''}`);
-    ui().set({ savedKeys: await savedKeyNames(p.home) });
-  });
-  if (r === 'cancelled') throw new Error('Not saved: a turn is still running. Save again when it has finished, or stop it first.');
-  if (r === 'busy') throw new Error('The runtime is starting; save again in a moment.');
-  if (r && ui().phase === 'running') useToasts.getState().push({ level: 'warning', title: 'Some agent files were not loaded', body: r.slice(0, 400) });
+  if (anyTurnRunning()) {
+    const ok = await confirmAction({
+      title: 'Restart the runtimes?',
+      body: 'Saving the provider restarts the runtime of every open folder. A turn is still running; restarting stops it.',
+      confirmLabel: 'Save and restart',
+      destructive: true,
+    });
+    if (!ok) throw new Error('Not saved: a turn is still running. Save again when it has finished, or stop it first.');
+  }
+  if (key) await saveKey(p.bridge, p.home, key.name, key.value);
+  await useSettings.getState().update({ provider });
+  await log(`provider: saved kind=${provider.kind}${key ? ` key=${key.name}` : ''}`);
+  ui().set({ savedKeys: await savedKeyNames(p.home) });
+  if (ui().phase !== 'running') {
+    await enterRunning(ui().folder);
+    return;
+  }
+  ui().set({ setupOpen: false });
+  const running = [...runtimes.values()].filter((rt) => rt.state === 'running' || rt.state === 'failed');
+  await log(`runtime: restarting ${running.length} runtime(s) for the new provider`);
+  await Promise.all(running.map(async (rt) => {
+    try {
+      const r = await rt.start({ tolerateAgentErrors: true });
+      if (r === 'busy') return;
+      await afterStart(rt);
+      startProblems(rt.folder, r);
+    } catch (e) {
+      await startFailed(rt, e);
+    }
+  }));
 }
 
 /** Stops every runtime of this window, in parallel (each stop can take up to 8 s). */
@@ -324,14 +383,115 @@ async function openSetup(): Promise<void> {
   ui().set({ setupOpen: true, savedKeys: await savedKeyNames(provisioned.home) });
 }
 
-async function chooseFolder(picked: string): Promise<void> {
+/** Adds a folder to the window: the list in settings, its runtime object, and starts it. */
+async function addFolder(path: string | null): Promise<void> {
+  let picked = path;
+  if (!picked) {
+    try {
+      picked = await pickFolder('Add a folder');
+    } catch (e) {
+      await log(`folder: dialog failed ${errText(e)}`);
+      useToasts.getState().push({ level: 'error', title: 'The folder dialog failed', body: errText(e) });
+      return;
+    }
+    await log(`folder: dialog returned ${picked ?? '(cancelled)'}`);
+    if (!picked) return;
+  }
   const { folder, problem } = await checkFolder(picked);
   if (!folder) {
-    ui().set({ folderProblem: problem });
+    if (ui().phase === 'running') useToasts.getState().push({ level: 'error', title: 'Cannot add this folder', body: problem ?? picked });
+    else ui().set({ folderProblem: problem });
     return;
   }
-  await log(`folder: ${folder}`);
-  await startRuntime(folder);
+  await log(`folder: added ${folder}`);
+  await saveWorkspace((w) => addWorkspaceFolder(w, folder), folder);
+  if (ui().phase !== 'running') {
+    ui().set({ folder });
+    await provision(folder);
+    return;
+  }
+  await runtimeFor(folder);
+  void useConversations.getState().refreshSessions(folder);
+  useRuntime.getState().setFolder(folder);
+  await ensureStarted(folder);
+}
+
+/** The effects behind expanding, collapsing and removing a folder (src/runtime/folder-ops.ts). */
+const folderOps: FolderOps = {
+  save: (change) => saveWorkspace(change),
+  ensureStarted,
+  async stop(folder) {
+    const rt = runtimes.get(folder);
+    if (!rt) return;
+    await rt.stop();
+    const staged = stagedAgentsDir(rt.projectDir, hostPid());
+    await remove(staged).catch(() => {});
+    stagedDirs.delete(staged);
+  },
+  forget(folder) {
+    runtimes.delete(folder);
+    useConversations.getState().removeFolder(folder);
+    useRuntime.getState().removeProject(folder);
+    dropFolderAgents(folder);
+  },
+  turnRunning: (folder) => anyTurnRunning(folder),
+  ask: (folder) =>
+    confirmAction({
+      title: `Remove ${basename(folder) || folder} from the sidebar?`,
+      body: 'A turn is still running in this folder. Removing the folder stops its runtime and the turn. Its chats stay on disk; adding the folder again shows them.',
+      confirmLabel: 'Remove',
+      destructive: true,
+    }),
+};
+
+async function removeFolder(folder: string): Promise<void> {
+  if (!(await removeFromSidebar(folderOps, folder))) return;
+  if (useRuntime.getState().folder === folder) useRuntime.getState().setFolder(workspace().folders[0] ?? null);
+  if (!useAgents.getState().folder && workspace().folders[0]) useAgents.getState().setFolder(workspace().folders[0]!);
+  await log(`folder: removed ${folder}`);
+}
+
+const actions: WorkspaceActions = {
+  addFolder,
+  ensureStarted,
+  setCollapsed: (folder, collapsed) => setFolderCollapsed(folderOps, folder, collapsed),
+  remove: removeFolder,
+  reloadAgents,
+  async openInNewWindow(folder) {
+    try {
+      await log(`folder: opening a new window on ${folder}`);
+      await openNewWindow(folder);
+      useToasts.getState().push({ level: 'info', title: 'Opening a new window', body: folder });
+    } catch (e) {
+      useToasts.getState().push({ level: 'error', title: 'Could not open a new window', body: errText(e) });
+    }
+  },
+  async reveal(folder) {
+    try {
+      await openWithSystem(provisioned!.bridge, folder);
+    } catch (e) {
+      useToasts.getState().push({ level: 'error', title: 'Could not open the folder', body: errText(e) });
+    }
+  },
+  async openChat(folder, sessionId) {
+    useAgents.getState().setView('chats');
+    useRuntime.getState().setFolder(folder);
+    useConversations.getState().select({ folder, sessionId });
+    await ensureStarted(folder);
+    // Started just now: afterStart re-selected the chat; otherwise make sure its history loads.
+    const e = useConversations.getState().open[sessionId];
+    if (useConversations.getState().selected?.sessionId === sessionId && e && !e.historyLoaded) void useConversations.getState().loadHistory(sessionId);
+  },
+  async showAgents(folder) {
+    useAgents.getState().setFolder(folder);
+    useAgents.getState().setView('agents');
+    await ensureStarted(folder);
+  },
+};
+useWorkspace.setState({ actions });
+
+async function chooseFolder(picked: string): Promise<void> {
+  await addFolder(picked);
 }
 
 async function openFolder(): Promise<void> {
@@ -354,8 +514,7 @@ async function showFolderChooser(problem: string | null): Promise<void> {
 }
 
 async function retry(): Promise<void> {
-  const folder = ui().folder;
-  if (folder) await startRuntime(folder);
+  if (workspace().folders.length) await provision(ui().folder);
   else await showFolderChooser(null);
 }
 
@@ -421,7 +580,7 @@ async function applyUpdateNow(): Promise<void> {
     await log(`update: failed ${errText(e)}`);
     useToasts.getState().push({ level: 'error', title: 'Update failed', body: errText(e) });
     useUpdate.setState({ busy: false });
-    await launch({ tolerateAgentErrors: true });
+    await Promise.all([...runtimes.keys()].map((f) => ensureStarted(f)));
   }
 }
 
@@ -477,7 +636,7 @@ async function main(): Promise<void> {
   if (Number.isFinite(exitAfter) && exitAfter > 0) setTimeout(() => void closeWindow(true), exitAfter);
 
   const setupProps = {
-    onReloadAgents: () => void reloadAgents(),
+    onReloadAgents: () => { const f = useRuntime.getState().folder; if (f) void reloadAgents(f); },
     onApplyUpdate: () => void applyUpdateNow(),
     onOpenSetup: () => void openSetup(),
     onCloseSetup: () => ui().set({ setupOpen: false }),
@@ -533,13 +692,16 @@ async function main(): Promise<void> {
 
   await useSettings.getState().load(await dadHome());
 
-  // 2. Folder
-  if (!folder) {
+  // 2. Folders: `dad <folder>` adds that folder to the window's list (on the first start of 0.4
+  // the list is that folder only) and focuses it.
+  if (folder) await saveWorkspace((w) => workspaceWith(w, folder), folder);
+  if (!workspace().folders.length) {
     await showFolderChooser(problem);
     return;
   }
+  if (problem) useToasts.getState().push({ level: 'warning', title: 'Folder not opened', body: problem });
   // 3–6
-  await startRuntime(folder);
+  await provision(folder);
 }
 
 main().catch(async (e) => {

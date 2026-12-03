@@ -11,6 +11,8 @@ import { diagnosticsText, type AboutInfo } from '../runtime/about.ts';
 import { helperVersion, openWithSystem } from '../runtime/agent-ops.ts';
 import { RUNTIME_TAG } from '../provision/runtime.ts';
 import { useAgents } from '../stores/agents.ts';
+import { useConversations } from '../stores/conversations.ts';
+import { useRuntime } from '../stores/runtime.ts';
 import { useToasts } from '../stores/toasts.ts';
 import { Button } from './kit/button.tsx';
 import { Dialog, DialogContent, DialogTitle } from './kit/dialog.tsx';
@@ -24,7 +26,10 @@ const appLogPath = () => {
 };
 
 export async function collect(): Promise<AboutInfo> {
-  const c = useAgents.getState().control;
+  const c = useAgents.getState().app;
+  // The runtime log of the folder the window shows (the selected chat's folder).
+  const folder = useConversations.getState().selected?.folder ?? useRuntime.getState().folder;
+  const projectDir = folder ? useRuntime.getState().projects[folder]?.projectDir : undefined;
   return {
     dad: window.NL_APPVERSION,
     helper: c ? await helperVersion(c.bridge) : 'not started',
@@ -33,7 +38,7 @@ export async function collect(): Promise<AboutInfo> {
     system: `${window.NL_OS} ${window.NL_ARCH}`,
     dadHome: c?.home ?? 'unknown',
     appLog: appLogPath(),
-    runtimeLog: c ? join(c.projectDir, 'runtime.log') : null,
+    runtimeLog: projectDir ? join(projectDir, 'runtime.log') : null,
   };
 }
 
@@ -51,7 +56,7 @@ export function AboutButton() {
     setInfo(await collect());
   };
   const openFolder = async (path: string) => {
-    const c = useAgents.getState().control;
+    const c = useAgents.getState().app;
     if (!c) return;
     try {
       await openWithSystem(c.bridge, path);

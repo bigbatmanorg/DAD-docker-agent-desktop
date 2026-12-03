@@ -20,7 +20,7 @@ function copyInstead(href: string, why: string): void {
 
 export async function openLink(href: string): Promise<void> {
   const c = checkLink(href);
-  const bridge = useAgents.getState().control?.bridge;
+  const bridge = useAgents.getState().app?.bridge;
   if (!c.ok || !bridge) return copyInstead(href, c.ok ? 'The runtime is not running, so the link was copied:' : `${c.reason} Copied:`);
   if (trusted.needsConfirmation(c.host)) {
     const ok = await confirmAction({

@@ -138,7 +138,7 @@ export interface SettingsIo {
  * window) fails the update and leaves the file as it is, so a provider is never replaced by
  * defaults.
  */
-export async function updateSettingsFile(io: SettingsIo, home: string, patch: Partial<Settings>): Promise<Settings> {
+export async function updateSettingsFile(io: SettingsIo, home: string, patch: Partial<Settings> | ((current: Settings) => Partial<Settings>)): Promise<Settings> {
   const path = io.join(home, 'settings.json');
   return io.withLock(path, async () => {
     let current = parseSettings(null);
@@ -153,7 +153,7 @@ export async function updateSettingsFile(io: SettingsIo, home: string, patch: Pa
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('settings.json does not hold a JSON object; it was not changed.');
       current = parseSettings(text);
     }
-    const next = { ...current, ...patch } as Settings;
+    const next = { ...current, ...(typeof patch === 'function' ? patch(current) : patch) } as Settings;
     await io.writeText(path, JSON.stringify(next, null, 2) + '\n');
     return next;
   });
@@ -165,7 +165,8 @@ interface SettingsStore {
   home: string | null;
   settings: Settings;
   load(home: string): Promise<Settings>;
-  update(patch: Partial<Settings>): Promise<Settings>;
+  /** A patch, or a function of the settings read under the lock (for lists other windows change too). */
+  update(patch: Partial<Settings> | ((current: Settings) => Partial<Settings>)): Promise<Settings>;
 }
 
 export const useSettings = create<SettingsStore>((set, get) => ({
