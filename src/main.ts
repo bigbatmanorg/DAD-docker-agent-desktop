@@ -1,6 +1,6 @@
 import { app, events, filesystem, init, os } from '@neutralinojs/lib';
 import { log, rotateLog } from './log';
-import { checkAndUpdate, type UpdateStatus } from './updater';
+import { checkAndUpdate, ensureWindowsLauncher, type UpdateStatus } from './updater';
 
 /** First positional CLI argument (`dad <folder>`), resolved against the caller's cwd. */
 async function resolveTargetPath(): Promise<string | null> {
@@ -67,6 +67,7 @@ async function main(): Promise<void> {
   setText('target', problem ?? target ?? 'No folder given. Usage: dad <folder>');
   await log(`started (path=${target ?? '-'}, cwd=${window.NL_CWD})${problem ? ` ${problem}` : ''}`);
 
+  await ensureWindowsLauncher();
   setText('update', 'Checking for updates...');
   const status = await checkAndUpdate(target);
   setText('update', describe(status));

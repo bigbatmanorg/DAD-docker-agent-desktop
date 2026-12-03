@@ -184,6 +184,39 @@ async function startInstaller(m: UpdateManifest, reopenPath: string | null): Pro
   await os.execCommand(command, { background: true, cwd: window.NL_CWD });
 }
 
+/** `bin\dad.cmd`: starts dad.exe by its full path so Neutralino finds its files (see below). */
+const WINDOWS_LAUNCHER = '@echo off\r\nrem DAD launcher: starts dad.exe by its full path.\r\nstart "" "%~dp0..\\dad.exe" %*\r\n';
+
+/**
+ * Windows only, installed copy only. Neutralino takes its app folder from argv[0]; cmd.exe passes
+ * the bare name `dad` when it finds dad.exe on PATH, so the app looked for its files in the current
+ * folder and never started. Installs from 0.1.1 put `<app>\bin` (holding dad.cmd) on the user PATH
+ * instead of `<app>`. Copies installed by 0.1.0 update through resources.neu only, so the app
+ * applies the same change once itself. The folder travels in an environment variable, not in the
+ * command line.
+ */
+export async function ensureWindowsLauncher(): Promise<void> {
+  if (!isWindows()) return;
+  const localAppData = (await os.getEnv('LOCALAPPDATA')).replace(/[\\/]+$/, '');
+  const appDir = window.NL_PATH.replace(/\//g, '\\').replace(/[\\]+$/, '');
+  if (!localAppData || appDir.toLowerCase() !== `${localAppData}\\Programs\\DAD`.toLowerCase()) return;
+  const launcher = `${appDir}\\bin\\dad.cmd`;
+  if (await exists(launcher)) return;
+  try {
+    await filesystem.createDirectory(`${appDir}\\bin`).catch(() => {});
+    await filesystem.writeFile(launcher, WINDOWS_LAUNCHER);
+    await os.setEnv('DAD_APP_DIR', appDir);
+    const r = await os.execCommand(
+      `powershell -NoProfile -Command "$a=$env:DAD_APP_DIR; $b=Join-Path $a 'bin'; $p=[Environment]::GetEnvironmentVariable('Path','User'); $parts=@(); if ($p) { $parts=@($p.Split(';') | Where-Object { $_ -and $_.TrimEnd('\\') -ne $a -and $_.TrimEnd('\\') -ne $b }) }; $parts+=$b; [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User')"`,
+    );
+    await log(r.exitCode === 0
+      ? `launcher: installed ${launcher} and put ${appDir}\\bin on the user PATH`
+      : `launcher: PATH update failed (exit ${r.exitCode}): ${r.stdErr.trim()}`);
+  } catch (e) {
+    await log(`launcher: failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
 /**
  * Checks for a newer release and installs it. On success the process restarts
  * (or exits to let the installer run), so callers only see a status when no

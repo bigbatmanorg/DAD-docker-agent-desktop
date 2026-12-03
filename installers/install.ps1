@@ -19,13 +19,16 @@
 
   $Repo = 'bigbatmanorg/DAD-docker-agent-desktop'
   $AppDir = Join-Path $env:LOCALAPPDATA 'Programs\DAD'
+  $BinDir = Join-Path $AppDir 'bin'
   $Shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'DAD.lnk'
   function Say($m) { Write-Host "dad-install: $m" }
 
   function Set-UserPath([bool]$add) {
+    # PATH holds <app>\bin (dad.cmd), never <app> itself: cmd.exe would start dad.exe by its bare
+    # name and Neutralino would then look for its files in the current folder.
     $p = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $parts = @(); if ($p) { $parts = $p.Split(';') | Where-Object { $_ -and ($_.TrimEnd('\') -ne $AppDir) } }
-    if ($add) { $parts += $AppDir }
+    $parts = @(); if ($p) { $parts = @($p.Split(';') | Where-Object { $_ -and ($_.TrimEnd('\') -ne $AppDir) -and ($_.TrimEnd('\') -ne $BinDir) }) }
+    if ($add) { $parts += $BinDir }
     [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User')
   }
 
@@ -97,7 +100,9 @@
     Copy-Item -Force (Join-Path $Tmp 'resources.neu') (Join-Path $AppDir 'resources.neu')
     Remove-Item -Force (Join-Path $AppDir 'update-state.json') -ErrorAction SilentlyContinue
 
-    # `dad <folder>` from any new terminal.
+    # `dad <folder>` from any new terminal: bin\dad.cmd starts dad.exe by its full path.
+    New-Item -ItemType Directory -Force -Path $BinDir | Out-Null
+    Set-Content -Encoding ASCII -Path (Join-Path $BinDir 'dad.cmd') -Value "@echo off`r`nrem DAD launcher: starts dad.exe by its full path.`r`nstart `"`" `"%~dp0..\dad.exe`" %*"
     Set-UserPath $true
 
     $ws = New-Object -ComObject WScript.Shell

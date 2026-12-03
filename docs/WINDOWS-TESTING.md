@@ -20,25 +20,32 @@ Facts below were observed on 2026-12-03.
 
 ## Running scripts
 
-Send a script on stdin; do not build long quoted one-liners:
+`scripts/win/run.sh` copies a PowerShell script to `C:\dadwork\` and runs it with `-File`
+(scripts sent on stdin with `-Command -` silently drop multi-line blocks such as `foreach { }`):
 
 ```bash
-ssh -o BatchMode=yes administrator@windev \
-  "powershell -NoProfile -ExecutionPolicy Bypass -Command -" < .work/check.ps1
+scripts/win/run.sh .work/check.ps1                 # in the SSH session (session 0)
+scripts/win/run.sh --desktop .work/check.ps1 180   # in the logged-on desktop session
 ```
 
-Copy files with `scp -o BatchMode=yes <file> administrator@windev:C:/Users/Administrator/<dir>/`.
+Copy other files with `scp -o BatchMode=yes <file> administrator@windev:C:/dadwork/`.
 
 ## Running the app
 
-No user is logged in on the desktop, so a process started over SSH runs in session 0 without a
-visible desktop. DAD still starts there: the WebView2 processes come up, the page script runs and
-`dad.log` is written (verified with 0.1.0). So:
+Observed on 2026-12-03: while the user is logged on through RDP (`query user` shows an active
+`rdp-tcp` session), `dad.exe` started over SSH in session 0 crashes at once with an access violation
+(`0xc0000005`, Application event log), before it writes `dad.log`. Earlier the same day, with nobody
+logged on, it ran in session 0. So:
 
-- **Check by log lines**, exactly as on Linux. This is why every milestone defines log lines.
-- **Screenshots are not available** over SSH. Do not claim anything about how the window looks on
-  Windows; say "layout not verified on Windows". Layout is checked on Linux.
-- Native dialogs (folder picker) cannot be operated. Pass the folder as an argument instead.
+- **When a user is logged on**, run the app with `scripts/win/run.sh --desktop`. It registers a
+  one-off scheduled task with `LogonType Interactive` for the same account, runs the script on the
+  visible desktop, waits for it, and prints its output. Inside such a script
+  `& C:\dadwork\screenshot.ps1 -Out C:\dadwork\shot.png` captures the screen; fetch it with `scp`.
+  Window layout can then be checked on Windows too.
+- **When nobody is logged on**, run in the SSH session; check by log lines only, no screenshots.
+- Native dialogs (folder picker) are not operated by the checks. Pass the folder as an argument.
+- The environment of the scheduled task is the account's stored one, not the SSH session's: set
+  `DAD_HOME`, `DAD_NO_UPDATE` etc. inside the script.
 
 Pattern for a run:
 
@@ -49,14 +56,17 @@ $p = Start-Process -FilePath "$d\dad.exe" -ArgumentList 'C:\dadwork\proj' -PassT
 $p.WaitForExit(40000) | Out-Null
 if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; 'DID NOT EXIT' }
 Get-Content "$d\dad.log" -Tail 30
-Get-Process dad, dad-bridge, docker-agent, msedgewebview2 -ErrorAction SilentlyContinue |
+Get-Process dad, dad-bridge, docker-agent -ErrorAction SilentlyContinue |
   ForEach-Object { "LEFTOVER $($_.Name) $($_.Id)" }
 ```
 
 - Use `C:\dadwork\` for all test data. Never use the real `C:\Users\Administrator\.dad`.
-- Before `DAD_EXIT_AFTER_MS` exists (milestone 1), stop the process with `Stop-Process` and then
-  also stop leftover `msedgewebview2` processes.
+- `msedgewebview2` processes take a few seconds to exit after `dad.exe`; wait before counting them.
 - After every run, check for leftover processes as shown and stop them.
+- `dad <folder>` typed in cmd.exe needs `<app>\bin\dad.cmd` on PATH (installed since 0.1.1): with
+  `<app>` itself on PATH, cmd.exe passes the bare name `dad` as argv[0], Neutralino looks for its
+  files in the current folder and the window never loads (it leaves an empty `neutralinojs.log`
+  there). PowerShell passes the full path and was not affected.
 
 ## What to test there
 
