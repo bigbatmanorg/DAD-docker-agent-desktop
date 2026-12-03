@@ -148,7 +148,7 @@ Order observed for a plain text reply **[run]**:
 
 ## Agent files
 
-- The built-in files in `docs/reference/agents/` load and run on this version. **[run]**
+- The built-in files in `resources/agents/` load and run on this version. **[run]**
   `assistant` offers the filesystem tools, `shell`, the todo tools and `fetch`; `team` reports the
   agents `root`, `coder`, `reviewer`, `researcher` and offers `transfer_task` to `root`.
 - Toolset type names used: `filesystem`, `shell`, `todo`, `fetch`. **[run]**

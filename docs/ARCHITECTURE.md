@@ -176,8 +176,7 @@ DAD does not create `.dad` inside a project by itself. Skills (`.agents/skills`,
 Three layers, later ones win when the file name (without extension) is the same:
 
 1. Built-in: `resources/agents/*.yaml`, shipped in the app. `assistant` (default agent) and `team`
-   (default team). Reference copies validated against docker-agent v1.168.1 are in
-   `docs/reference/agents/`.
+   (default team). They were validated against docker-agent v1.168.1 and are committed files.
 2. Global: `DAD_HOME/agents/`.
 3. Project: `<folder>/.dad/agents/`.
 
