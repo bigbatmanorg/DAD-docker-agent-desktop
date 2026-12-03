@@ -3,7 +3,21 @@
 A small desktop window around the official [`docker-agent`](https://github.com/docker/docker-agent)
 binary for Linux x64 and Windows x64. Open a folder, choose a model provider, and chat with an agent
 or a team of agents that works in that folder. Every tool call that changes something waits for
-your approval. Old chats can be reopened.
+your approval unless you choose a looser permission mode for the chat.
+
+What it does (v0.3):
+
+- Chats per folder, with search (titles and message text), branching from any of your messages,
+  and export to Markdown.
+- Per chat: the model (from the provider's list or typed), the permission mode (docker-agent's
+  safety policies, from "Ask for everything" to "Allow everything"), attachments (text files and
+  images), and steering or queueing messages while the agent works.
+- An agent manager: built-in, global and project agents; customize, create from a template, edit
+  the YAML with a check by docker-agent before saving, open in your editor, set the default.
+- Links in replies open in your browser; after each turn in a Git folder you see how many files
+  changed. Other or recent folders open in new windows.
+- Updates itself from GitHub Releases, also while it stays open; an About dialog with versions,
+  log locations and a diagnostics text for bug reports.
 
 ```
 dad <folder>      # open DAD on a folder
@@ -159,14 +173,18 @@ its files and logs, opens the log folder, and copies a diagnostics text (version
 Set `DAD_NO_UPDATE=1` to disable updates, or `DAD_UPDATE_URL=<manifest url>` to point at another
 manifest.
 
-## Known limits (v0.2)
+## Known limits (v0.3)
 
 - Linux x64 and Windows x64 only. No macOS, no ARM.
 - One window works on one folder; several windows (also on the same folder) are fine.
-- No agent editor, model catalog screen, MCP manager, skills manager, file browser, Git panel,
-  session forking, or remote runtimes.
+- No visual agent editor (agents are edited as YAML), MCP manager, skills manager, file browser,
+  diff viewer or remote runtimes.
 - PDFs and other binary files cannot be attached.
-- Links other than http and https are copied, not opened. There is no diff viewer.
+- Links other than http and https are copied, not opened.
+- Images reach the model only when docker-agent knows the model accepts images; for a custom
+  endpoint that means declaring `capabilities: { image: true }` on a model in an agent file.
+- Choosing "Default" again after another model was used sends the default once with the next
+  message (docker-agent keeps a model choice on the chat until another one is sent).
 - docker-agent cannot work in a folder whose path contains `..`.
 - After reopening a chat, its token totals come from the stored session; the cost is the sum of
   the stored messages' costs and is left out when they have none.

@@ -269,3 +269,13 @@ describe('chat header menus (milestone 2)', () => {
     expect(s.setModel).toHaveBeenCalledWith('s1', null, 'endpoint/brain');
   });
 });
+
+describe('focus after an approval (regression found in the 0.3 M6 pass)', () => {
+  test('when the approval panel goes away, typing continues in the message box', () => {
+    const approval = { toolName: 'read_file', sessionId: 's1', args: {}, argsText: '{}', agent: 'root' } as unknown as PendingApproval;
+    const view = render(<><Composer entry={entry()} /><ApprovalPanel sessionId="s1" approval={approval} /></>);
+    expect(document.activeElement?.getAttribute('role')).toBe('alertdialog');
+    view.rerender(<><Composer entry={entry()} /></>);
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Message');
+  });
+});

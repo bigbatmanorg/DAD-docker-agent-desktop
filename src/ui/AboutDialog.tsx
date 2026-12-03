@@ -17,7 +17,9 @@ import { Dialog, DialogContent, DialogTitle } from './kit/dialog.tsx';
 /** dad.log in the install folder; NL_PATH is relative ('.') under `neu run`. */
 const appLogPath = () => {
   const dir = /^([a-zA-Z]:[\\/]|\/)/.test(window.NL_PATH) ? window.NL_PATH : window.NL_PATH === '.' ? window.NL_CWD : join(window.NL_CWD, window.NL_PATH);
-  return join(dir.replace(/\//g, window.NL_OS === 'Windows' ? '\\' : '/').replace(/[\\/]+$/, ''), 'dad.log');
+  // "/./" appears when DAD was started by a relative path; dad-bridge open wants a clean path.
+  const clean = dir.replace(/[\\/]\.(?=[\\/]|$)/g, '').replace(/\//g, window.NL_OS === 'Windows' ? '\\' : '/').replace(/[\\/]+$/, '');
+  return join(clean, 'dad.log');
 };
 
 async function collect(): Promise<AboutInfo> {

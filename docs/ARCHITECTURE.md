@@ -1,4 +1,4 @@
-# DAD architecture (target for v0.2)
+# DAD architecture (v0.3)
 
 This is the design the roadmap implements. It is decided; do not redesign it while implementing.
 If something here turns out to be impossible, stop and tell the user what you found.
@@ -10,8 +10,9 @@ Facts about docker-agent that this design relies on are in `docs/DOCKER-AGENT-FA
 A small desktop window around the official `docker-agent` binary. docker-agent does all agent work
 (models, tools, sessions, skills). DAD starts it, talks to its HTTP API, and shows a chat.
 
-v0.2 scope: open a folder, choose a provider, chat with an agent in that folder, approve tool calls,
-come back to old chats. Nothing else.
+Scope: open a folder, choose a provider, chat with an agent in that folder, approve tool calls,
+come back to old chats; since v0.3 also the per-chat controls, the Agents screen and the chat
+tools listed in section 10. Nothing else.
 
 Supported systems: Linux x64 and Windows x64. Every feature must work on both.
 
@@ -256,9 +257,9 @@ On every runtime start the app deletes `projects/<key>/agents/`, recreates it, a
 winning file of each name into it (built-ins are read with `fetch('/agents/<name>.yaml')`).
 The app remembers which layer each name came from and shows it as a small label.
 
-- Only `.yaml` and `.yml` are staged in v0.2.
+- Only `.yaml` and `.yml` are staged.
 - docker-agent reads the folder once at startup, so "Reload agents" = restart the helper.
-- An agent file must be self-contained in v0.2: paths written inside it resolve against the staged
+- An agent file must be self-contained: paths written inside it resolve against the staged
   copy, not the original location.
 - The Agents screen (a third main view) lists the staged agents with their layer, shows the YAML,
   and changes files: Customize (copy a built-in or global file into a writable layer), New agent
@@ -378,7 +379,7 @@ providers:
   through Neutralino's `os.open` (which builds a shell command from the address). Other schemes
   are copied to the clipboard instead.
 - Long timelines are virtualised with `@tanstack/react-virtual`, as in the old project.
-- Do not add Monaco, Mermaid, React Flow, a command palette or resizable panels in v0.2:
+- Do not add Monaco, Mermaid, React Flow, a command palette or resizable panels:
   `resources.neu` is downloaded on every update and must stay small.
 
 Source layout:
@@ -408,7 +409,7 @@ Scratch files (test homes, downloaded runtime, screenshots) go under `.work/`, n
 `neu build` uses `.tmp/` as its staging folder, packs everything in it into `resources.neu`, and
 then deletes it.
 
-Screens in v0.2:
+Screens:
 
 1. Startup progress (update check, downloads) with clear error text and a Retry button.
 2. Provider setup (first run, and from a settings button later).
@@ -435,8 +436,14 @@ Screens in v0.2:
 - Both tokens exist only in memory. docker-agent's token is visible in the process list to other
   processes of the same user; this is accepted (they can already read `DAD_HOME/.env`).
 
-## 10. Not in v0.2
+## 10. Not in v0.3
 
-Agent editor, model catalog screen, MCP manager, skills manager, file browser, Git panel, plans,
-evaluations, agent sharing, protocol servers, diagnostics screen, remote runtimes, in-app runtime
-version switching, attachments, steering and follow-up queues, session forking, macOS, ARM.
+Visual agent editing (schema forms, agent graph), model catalog screen, MCP manager, skills
+manager, file browser, full diff viewer or Git panel (v0.3 shows only the list of changed files),
+plans, evaluations, agent sharing, protocol servers, remote runtimes, in-app runtime version
+switching, session cost history, PDF and binary attachments, macOS, ARM.
+
+v0.3 added (roadmap `docs/ROADMAP.md`): per-chat model and permission mode, steering and
+follow-up queues, attachments (text and images), the Agents screen (a manager, not an editor),
+chat search, branching (fork), Markdown export, opening links, new windows for other folders,
+changed-file counts, update checks while running, About and diagnostics.

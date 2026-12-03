@@ -36,6 +36,8 @@ export function ApprovalPanel({ sessionId, approval }: { sessionId: string; appr
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+  // When the panel goes away (answered), typing continues in the message box.
+  useEffect(() => () => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement | null)?.focus(), []);
   const ann = approval.definition?.annotations;
   const safety = approval.metadata?.safety_label;
   return (
