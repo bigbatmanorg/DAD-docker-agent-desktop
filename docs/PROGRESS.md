@@ -397,3 +397,64 @@ docker-agent downloads) and the mock model:
   build`; `go vet` and `go test` in `bridge/`; `resources.neu` 857 KB, contents only
   `/neutralino.config.json` and `/resources/…`, no source map; every curl call starts with `-q`;
   CI green on `ubuntu-latest` and `windows-latest`.
+
+### Milestone 8 — v0.2.0, released 2026-12-03 — final report
+
+**Confirmation of 0.2.0** (2026-12-03): the installed copies on Linux and Windows updated
+themselves 0.1.9 → 0.2.0 (`dad.log`). A fresh install with `install.sh` (Linux, sandbox `HOME`) and
+with `install.ps1` (Windows lab machine) downloaded the 0.2.0 helper and docker-agent v1.168.1 and
+reached a working chat against the mock model: streamed reply with non-ASCII text, file write and
+shell command after approval, delegation to a sub-agent; on Windows also Stop, rename, delete,
+close confirmation, reopen with history, `dad <folder>` from cmd.exe and PowerShell, and the
+update deferral with three windows. With the user's dev endpoint (model `brain`), the 0.2.0 Linux
+install fixed a bug in a file after approving `edit_file` and a test command (screenshot).
+
+**What works in v0.2.0**
+- `dad <folder>` (or the folder chooser with recent folders) opens one window per folder; each
+  window runs its own docker-agent v1.168.1 through `dad-bridge`; closing the window or killing
+  DAD ends both (Linux: process group + Pdeathsig; Windows: Job Object).
+- First run downloads and verifies the helper and docker-agent; provider setup for docker-agent's
+  catalog providers, any OpenAI-compatible endpoint, or keys from the environment; keys only in
+  `~/.dad/.env`.
+- Built-in `assistant` and `team`, global agents in `~/.dad/agents`, project agents in
+  `<folder>/.dad/agents`, with source labels, Reload agents, and clear errors for invalid files.
+- Chat: streaming Markdown (sanitized, no raw HTML), tool cards, approval panel (approve once /
+  always allow this tool / reject with reason, Alt+Y / Alt+N), questions from the agent, Stop,
+  step-limit prompt, per-chat auto-approve (off by default), delegation groups with sub-agent
+  names, token usage, rename and delete, chats per folder with the agent recorded per chat.
+- Runtime stops show a banner with Restart; start-up failures each have a specific message and
+  Retry; closing during a turn asks first; several windows, also on one folder, work.
+- Self-update from GitHub Releases, deferred while other DAD windows are open; each version fetches
+  its own helper build.
+
+**How to install**
+- Linux x64 (needs WebKitGTK 4.1):
+  `curl -q -fsSL https://github.com/bigbatmanorg/DAD-docker-agent-desktop/releases/latest/download/install.sh | sh`
+- Windows x64 (PowerShell):
+  `irm https://github.com/bigbatmanorg/DAD-docker-agent-desktop/releases/latest/download/install.ps1 | iex`
+  then `dad <folder>` in a new terminal, or the Start menu entry.
+
+**Not verified**
+- Catalog providers with real keys (Anthropic, OpenAI, …): no such keys here. A real model was
+  used only through the custom-endpoint path (the user's dev endpoint).
+- Linux window layout is verified under Xvfb without a window manager; the GTK folder dialog
+  opened (log) but never appeared in screenshots there, and closing via the window manager (the
+  close confirmation) was checked on Windows only.
+- Windows was tested on Windows Server 2022 with 150 % scaling in an RDP session; not on
+  Windows 10/11 desktops. Linux on Debian with WebKitGTK 4.1 only.
+- The read-only folder case on Windows; `.env` permissions on Windows (inherits the folder ACL).
+- A console window flashing for less than 0.5 s during start would not be caught by sampling
+  (none was seen).
+
+**Known limits**
+- docker-agent runs tools it marks read-only (reading and listing files, `transfer_task`)
+  without asking; DAD answers only the confirmations docker-agent requests.
+- Token usage comes from usage events seen in the open window ("Usage unknown" after reopening).
+- Folders whose path contains `..` cannot be used (docker-agent refuses them).
+- Old helper builds stay in `~/.dad/bin`.
+- Links in model output are copied, not opened. No agent editor, MCP or skills manager, model
+  catalog screen, attachments, forking, macOS or ARM (architecture section 10).
+
+**Tools installed for the work**: Go 1.24.4 on the Windows lab machine (go.dev zip, `C:\go-sdk`),
+Node 22.23.5 on the Linux machine (nodejs.org tarball, `/opt/node22`; vitest 5's failure reporter
+needs Node 21+), tcpdump on Linux (Debian package, for the WebKit stream investigation).

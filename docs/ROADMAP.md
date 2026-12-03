@@ -30,7 +30,7 @@ Read first: `CLAUDE.md`, `docs/ARCHITECTURE.md`, `docs/DOCKER-AGENT-FACTS.md`, `
 | 5. Chat with tool approval | 0.1.5 | released 2026-12-03 |
 | 6. Teams and chat management | 0.1.6 | released 2026-12-03 |
 | 7. Hardening | 0.1.7 | released 2026-12-03 |
-| 8. Release | 0.2.0 | not started |
+| 8. Release | 0.2.0 | released 2026-12-03 |
 
 ## Checks used in every milestone
 
