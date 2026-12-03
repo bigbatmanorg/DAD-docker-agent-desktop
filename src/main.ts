@@ -39,7 +39,7 @@ async function main(): Promise<void> {
   await log(`started (path=${target ?? '-'}, cwd=${window.NL_CWD})`);
 
   setText('update', 'Checking for updates…');
-  const status = await checkAndUpdate();
+  const status = await checkAndUpdate(target);
   setText('update', describe(status));
   await log(`update: ${describe(status)}`);
 }

@@ -6,6 +6,7 @@
 # Environment:
 #   $env:DAD_VERSION = '0.1.0'   install that release instead of the latest
 #   $env:DAD_RELAUNCH = '1'      start DAD after installing (used by the in-app updater)
+#   $env:DAD_RELAUNCH_PATH       folder to reopen when relaunching
 #   $env:DAD_UNINSTALL = '1'     uninstall
 #
 # Written for Windows PowerShell 5.1. No `exit` (it would close the caller's
@@ -109,7 +110,9 @@
     Say "installed DAD $Version to $AppDir (open a new terminal to use 'dad')"
 
     if ($env:DAD_RELAUNCH -eq '1') {
-      Start-Process -FilePath (Join-Path $AppDir 'dad.exe') -WorkingDirectory $AppDir
+      $exe = Join-Path $AppDir 'dad.exe'
+      if ($env:DAD_RELAUNCH_PATH) { Start-Process -FilePath $exe -ArgumentList ('"' + $env:DAD_RELAUNCH_PATH + '"') -WorkingDirectory $AppDir }
+      else { Start-Process -FilePath $exe -WorkingDirectory $AppDir }
     }
   }
   finally {

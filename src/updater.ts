@@ -116,19 +116,18 @@ async function applyResourcesUpdate(m: UpdateManifest): Promise<void> {
   await filesystem.remove(bak).catch(() => {});
 }
 
-async function startInstaller(m: UpdateManifest): Promise<void> {
-  if (isWindows()) {
-    const ps =
-      `$env:DAD_VERSION='${m.version}'; $env:DAD_RELAUNCH='1'; ` +
-      `irm '${m.installers.windows}' | iex`;
-    await os.execCommand(
-      `cmd /c start "" /min powershell -NoProfile -ExecutionPolicy Bypass -Command "${ps}"`,
-      { background: true },
-    );
-  } else {
-    const sh = `curl -fsSL '${m.installers.linux}' | DAD_VERSION='${m.version}' DAD_RELAUNCH=1 sh`;
-    await os.execCommand(`setsid nohup sh -c "${sh}" >/dev/null 2>&1 &`, { background: true });
-  }
+async function startInstaller(m: UpdateManifest, reopenPath: string | null): Promise<void> {
+  // Values travel as environment variables, so nothing user-controlled is spliced into a shell command.
+  const envs = {
+    ...(await os.getEnvs()),
+    DAD_VERSION: m.version,
+    DAD_RELAUNCH: '1',
+    DAD_RELAUNCH_PATH: reopenPath ?? '',
+  };
+  const command = isWindows()
+    ? `cmd /c start "" /min powershell -NoProfile -ExecutionPolicy Bypass -Command "irm '${m.installers.windows}' | iex"`
+    : `setsid nohup sh -c "curl -fsSL '${m.installers.linux}' | sh" >/dev/null 2>&1 &`;
+  await os.spawnProcess(command, { cwd: window.NL_CWD, envs });
 }
 
 /**
@@ -136,7 +135,7 @@ async function startInstaller(m: UpdateManifest): Promise<void> {
  * (or exits to let the installer run), so callers only see a status when no
  * update was applied.
  */
-export async function checkAndUpdate(): Promise<UpdateStatus> {
+export async function checkAndUpdate(reopenPath: string | null = null): Promise<UpdateStatus> {
   if ((await os.getEnv('DAD_NO_UPDATE')) === '1') return { kind: 'disabled' };
 
   const current = window.NL_APPVERSION;
@@ -162,7 +161,7 @@ export async function checkAndUpdate(): Promise<UpdateStatus> {
     }
 
     await log(`runtime ${window.NL_VERSION} -> ${m.neutralinoVersion}: running installer for ${m.version}`);
-    await startInstaller(m);
+    await startInstaller(m, reopenPath);
     setTimeout(() => app.exit(), 500);
     return { kind: 'installer-started', to: m.version };
   } catch (e) {

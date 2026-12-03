@@ -6,6 +6,7 @@
 # Environment:
 #   DAD_VERSION=0.1.0   install that release instead of the latest
 #   DAD_RELAUNCH=1      start DAD after installing (used by the in-app updater)
+#   DAD_RELAUNCH_PATH   folder to reopen when relaunching
 # Uninstall:
 #   curl -fsSL .../install.sh | sh -s -- --uninstall
 set -eu
@@ -97,5 +98,9 @@ case ":$PATH:" in
 esac
 
 if [ "${DAD_RELAUNCH:-}" = "1" ]; then
-  setsid nohup "$APP_DIR/dad" >/dev/null 2>&1 &
+  if [ -n "${DAD_RELAUNCH_PATH:-}" ]; then
+    setsid nohup "$APP_DIR/dad" "$DAD_RELAUNCH_PATH" >/dev/null 2>&1 &
+  else
+    setsid nohup "$APP_DIR/dad" >/dev/null 2>&1 &
+  fi
 fi
