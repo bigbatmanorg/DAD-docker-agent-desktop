@@ -1,0 +1,202 @@
+// Ported from packages/agent-client/src/api/client.ts (old project, MIT).
+// Typed client for `docker-agent serve api` (v1.168.1). Method names are ours
+// (spec 03); every method binds to an exact route from
+// contracts/upstream/v1.168.1/routes.json — no invented endpoints. Wire types
+// come from the official SDK. Unknown response fields are preserved.
+
+import type {
+  APIMessage,
+  Agent,
+  HealthResponse,
+  Session,
+  SessionResponse,
+  SessionStatusResponse,
+  SessionsResponse,
+  UpdateSessionTitleResponse,
+} from '../sdk/index.ts';
+import type { HttpMethod, HttpStream, Transport } from './transport.ts';
+import { AgentClientError, errorFromResponse, fromPlatformError } from './errors/index.ts';
+import { EventDecoder, type DecodedEvent } from './decode.ts';
+import { SseParser } from './sse.ts';
+
+export type ResumeConfirmation = 'approve' | 'approve-tool' | 'reject';
+export type ElicitationAction = 'accept' | 'decline' | 'cancel';
+
+export interface RunOptions {
+  /** Agent source id from GET /api/agents (`name`). */
+  agentId: string;
+  /** Optional team member to run (route /agent/:agent/:agent_name). */
+  agentName?: string;
+  messages: APIMessage[];
+  signal?: AbortSignal;
+}
+
+/** A live run: decoded events in arrival order plus explicit cancellation. */
+export interface RunHandle {
+  readonly sessionId: string;
+  readonly events: AsyncIterable<DecodedEvent>;
+  /** Closes the stream; the runtime cancels the run (verified v1.168.1). */
+  cancel(): Promise<void>;
+  /** How the transport ended, and whether the SSE stream ended mid-event. */
+  readonly done: Promise<{ end: Awaited<HttpStream['done']>; truncatedEvent: boolean; oversizeEvents: number }>;
+}
+
+const enc = encodeURIComponent;
+const MAX_JSON_BYTES = 64 * 1024 * 1024;
+
+export class DockerAgentApi {
+  private readonly transport: Transport;
+  private readonly timeoutMs: number;
+
+  constructor(transport: Transport, opts: { timeoutMs?: number } = {}) {
+    this.transport = transport;
+    this.timeoutMs = opts.timeoutMs ?? 60_000;
+  }
+
+  // ---- low level -------------------------------------------------------
+
+  private async call<T>(operation: string, method: HttpMethod, path: string, body?: unknown, opts: { headers?: Record<string, string>; timeoutMs?: number; signal?: AbortSignal; expect?: number[] } = {}): Promise<{ status: number; data: T }> {
+    const attempts = method === 'GET' ? 3 : 1; // never retry mutations
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      try {
+        const res = await this.transport.request({
+          method,
+          path,
+          headers: { Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers ?? {}) },
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+          timeoutMs: opts.timeoutMs ?? this.timeoutMs,
+          maxBytes: MAX_JSON_BYTES,
+          ...(opts.signal ? { signal: opts.signal } : {}),
+        });
+        const text = new TextDecoder().decode(res.body);
+        const ok = opts.expect ? opts.expect.includes(res.status) : res.status >= 200 && res.status < 300;
+        if (!ok) throw errorFromResponse(operation, res.status, text, res.headers);
+        if (!text.trim()) return { status: res.status, data: null as T };
+        try {
+          return { status: res.status, data: JSON.parse(text) as T };
+        } catch (e) {
+          throw new AgentClientError({ category: 'protocol', domain: 'runtime', message: `invalid JSON from ${method} ${path}: ${(e as Error).message}`, operation, status: res.status, detail: { preview: text.slice(0, 500) } });
+        }
+      } catch (e) {
+        const err = e instanceof AgentClientError ? e : fromPlatformError(operation, e);
+        lastErr = err;
+        if (!(err.retryable && method === 'GET' && attempt + 1 < attempts) || opts.signal?.aborted) throw err;
+        await new Promise((r) => setTimeout(r, 150 * 2 ** attempt + Math.random() * 100));
+      }
+    }
+    throw lastErr;
+  }
+
+  // ---- health ------------------------------------------------------------
+
+  /** GET /health */
+  health(): Promise<HealthResponse> {
+    return this.call<HealthResponse>('health', 'GET', '/health', undefined, { timeoutMs: 5000 }).then((r) => r.data);
+  }
+
+  // ---- agents ------------------------------------------------------------
+
+  /** GET /api/agents */
+  listAgents(): Promise<Agent[]> {
+    return this.call<Agent[] | null>('listAgents', 'GET', '/api/agents').then((r) => r.data ?? []);
+  }
+
+  // ---- sessions ----------------------------------------------------------
+
+  /** GET /api/sessions */
+  listSessions(): Promise<SessionsResponse[]> {
+    return this.call<SessionsResponse[] | null>('listSessions', 'GET', '/api/sessions').then((r) => r.data ?? []);
+  }
+  /** GET /api/sessions/:id */
+  getSession(id: string): Promise<SessionResponse> {
+    return this.call<SessionResponse>('getSession', 'GET', `/api/sessions/${enc(id)}`).then((r) => r.data);
+  }
+  /** GET /api/sessions/:id/status[?wait=] */
+  getStatus(id: string, opts: { wait?: string } = {}): Promise<SessionStatusResponse> {
+    const q = opts.wait ? `?wait=${enc(opts.wait)}` : '';
+    return this.call<SessionStatusResponse>('getStatus', 'GET', `/api/sessions/${enc(id)}/status${q}`, undefined, { timeoutMs: opts.wait ? 6 * 60_000 : this.timeoutMs }).then((r) => r.data);
+  }
+  /** POST /api/sessions — body is a session.Session template (working_dir, permissions, ...). */
+  createSession(template: Partial<Session> & Record<string, unknown> = {}): Promise<Session> {
+    return this.call<Session>('createSession', 'POST', '/api/sessions', template).then((r) => r.data);
+  }
+  /** DELETE /api/sessions/:id[?wait=true&timeout=] → 200 or 202 (stop still in progress). */
+  async deleteSession(id: string, opts: { wait?: boolean; timeout?: string } = {}): Promise<{ stopped: boolean; message: string }> {
+    const q = new URLSearchParams();
+    if (opts.wait) q.set('wait', 'true');
+    if (opts.timeout) q.set('timeout', opts.timeout);
+    const qs = q.toString() ? `?${q.toString()}` : '';
+    const r = await this.call<{ message: string }>('deleteSession', 'DELETE', `/api/sessions/${enc(id)}${qs}`, undefined, { expect: [200, 202] });
+    return { stopped: r.status === 200, message: r.data?.message ?? '' };
+  }
+  /** PATCH /api/sessions/:id/title */
+  updateTitle(id: string, title: string): Promise<UpdateSessionTitleResponse> {
+    return this.call<UpdateSessionTitleResponse>('updateTitle', 'PATCH', `/api/sessions/${enc(id)}/title`, { title }).then((r) => r.data);
+  }
+  /** POST /api/sessions/:id/tools/toggle — flips tools_approved (auto-approve all). */
+  async toggleToolsApproved(id: string): Promise<void> {
+    await this.call('toggleToolsApproved', 'POST', `/api/sessions/${enc(id)}/tools/toggle`);
+  }
+
+  // ---- run control -------------------------------------------------------
+
+  /** POST /api/sessions/:id/resume */
+  async resume(id: string, confirmation: ResumeConfirmation, opts: { reason?: string; toolName?: string } = {}): Promise<void> {
+    if (confirmation === 'approve-tool' && !opts.toolName) throw new AgentClientError({ category: 'validation', domain: 'application', message: 'approve-tool requires a tool name pattern', operation: 'resume' });
+    await this.call('resume', 'POST', `/api/sessions/${enc(id)}/resume`, { confirmation, ...(opts.reason ? { reason: opts.reason } : {}), ...(opts.toolName ? { tool_name: opts.toolName } : {}) });
+  }
+  /** POST /api/sessions/:id/elicitation */
+  async respondElicitation(id: string, action: ElicitationAction, content: Record<string, unknown> | null, elicitationId?: string | null): Promise<void> {
+    await this.call('respondElicitation', 'POST', `/api/sessions/${enc(id)}/elicitation`, { action, content, ...(elicitationId ? { elicitation_id: elicitationId } : {}) });
+  }
+
+  /** POST /api/sessions/:id/agent/:agent[/:agent_name] — SSE run stream. */
+  async run(sessionId: string, opts: RunOptions): Promise<RunHandle> {
+    const path = `/api/sessions/${enc(sessionId)}/agent/${enc(opts.agentId)}${opts.agentName ? `/${enc(opts.agentName)}` : ''}`;
+    return this.openStream('run', 'POST', path, { messages: opts.messages }, sessionId, opts.signal);
+  }
+
+
+  private async openStream(operation: string, method: HttpMethod, path: string, body: unknown, sessionId: string, signal?: AbortSignal): Promise<RunHandle> {
+    let stream: HttpStream;
+    try {
+      stream = await this.transport.stream({
+        method,
+        path,
+        headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        ...(signal ? { signal } : {}),
+      });
+    } catch (e) {
+      throw fromPlatformError(operation, e);
+    }
+    if (stream.status !== 200 || !(stream.headers['content-type'] ?? '').startsWith('text/event-stream')) {
+      let text = '';
+      const dec = new TextDecoder();
+      for await (const b of stream.body) {
+        text += dec.decode(b, { stream: true });
+        if (text.length > 64 * 1024) break;
+      }
+      await stream.cancel();
+      throw errorFromResponse(operation, stream.status, text, stream.headers);
+    }
+    const parser = new SseParser();
+    const decoder = new EventDecoder();
+    let truncatedEvent = false;
+    const events = (async function* () {
+      for await (const chunk of stream.body) {
+        for (const item of parser.push(chunk)) if (item.kind === 'message') yield decoder.decode(item.message);
+      }
+      const tail = parser.end();
+      truncatedEvent = tail.truncated;
+      for (const item of tail.items) if (item.kind === 'message') yield decoder.decode(item.message);
+    })();
+    return {
+      sessionId,
+      events,
+      cancel: () => stream.cancel(),
+      done: stream.done.then((end) => ({ end, truncatedEvent, oversizeEvents: parser.oversizeEvents })),
+    };
+  }
+}
