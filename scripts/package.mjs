@@ -6,6 +6,7 @@
 //   dad.png            icon used by the Linux installer
 //   install.sh         Linux installer / updater
 //   install.ps1        Windows installer / updater
+//   dad-bridge-linux_x64, dad-bridge-win_x64.exe   helper binaries (downloaded by the app)
 //   update.json        manifest the running app polls for updates
 //   SHA256SUMS         checksums of all of the above (minus itself)
 import { createHash } from 'node:crypto';
@@ -31,6 +32,8 @@ const files = {
   'dad.png': join('resources', 'icons', 'appIcon.png'),
   'install.sh': join('installers', 'install.sh'),
   'install.ps1': join('installers', 'install.ps1'),
+  'dad-bridge-linux_x64': join('dist', 'bridge', 'dad-bridge-linux_x64'),
+  'dad-bridge-win_x64.exe': join('dist', 'bridge', 'dad-bridge-win_x64.exe'),
 };
 for (const [name, from] of Object.entries(files)) copyFileSync(from, join(out, name));
 
