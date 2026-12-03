@@ -14,9 +14,51 @@ import (
 )
 
 // gitQueries are the only git command lines `dad-bridge git` runs (roadmap 0.3 milestone 4).
+// Submodules are left out: git would run inside them with their own configuration.
 var gitQueries = map[string][]string{
-	"status":  {"status", "--porcelain"},
-	"numstat": {"diff", "--numstat"},
+	"status":  {"status", "--porcelain", "--ignore-submodules=all"},
+	"numstat": {"diff", "--numstat", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all"},
+}
+
+// safeGitArgs are put before every query so that nothing configured in the repository runs
+// (review B1): no fsmonitor, no hooks (an empty hooks folder), no external diff. Clean filters
+// and filter processes are switched off per driver by filterOverrides.
+func safeGitArgs(emptyHooks string) []string {
+	return []string{
+		"-c", "core.fsmonitor=false",
+		"-c", "core.hooksPath=" + emptyHooks,
+		"-c", "diff.external=",
+		"-c", "core.untrackedCache=false",
+	}
+}
+
+// filterOverrides lists the filter drivers the repository configures (reading configuration runs
+// nothing) and empties their commands, so git treats each file as unfiltered.
+func filterOverrides(ctx context.Context, dir string, env []string) []string {
+	cmd := exec.CommandContext(ctx, "git", "config", "--null", "--name-only", "--get-regexp", `^filter\.`)
+	cmd.Dir = dir
+	cmd.Env = env
+	hideWindow(cmd)
+	out, _ := cmd.Output() // exit 1 when there are none
+	seen := map[string]bool{}
+	var args []string
+	for _, key := range strings.Split(string(out), "\x00") {
+		key = strings.TrimSpace(key)
+		i := strings.LastIndex(key, ".")
+		if !strings.HasPrefix(key, "filter.") || i <= len("filter.") {
+			continue
+		}
+		name := key[len("filter."):i]
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		for _, k := range []string{"clean", "smudge", "process"} {
+			args = append(args, "-c", "filter."+name+"."+k+"=")
+		}
+		args = append(args, "-c", "filter."+name+".required=false")
+	}
+	return args
 }
 
 // runGit implements `dad-bridge git`: one JSON line {"dir": "<abs folder>", "query":
@@ -51,10 +93,18 @@ func runGit(args []string, stdin io.Reader, out *emitter) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", argv...)
-	cmd.Dir = req.Dir
 	// No index lock that could disturb the agent's own git commands; never ask for credentials.
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
+	env := append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
+	emptyHooks, err := os.MkdirTemp("", "dad-git-hooks-")
+	if err != nil {
+		return out.fail("git: %v", err)
+	}
+	defer os.RemoveAll(emptyHooks)
+	full := append(safeGitArgs(emptyHooks), filterOverrides(ctx, req.Dir, env)...)
+	full = append(full, argv...)
+	cmd := exec.CommandContext(ctx, "git", full...)
+	cmd.Dir = req.Dir
+	cmd.Env = env
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

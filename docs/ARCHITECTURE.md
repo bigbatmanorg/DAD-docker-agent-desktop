@@ -159,9 +159,14 @@ own check and, for the first link to a host in a window, a confirmation showing 
 ### 3.4b `dad-bridge git`
 
 Takes no command-line arguments; reads one JSON line `{"dir": "<abs folder>", "query":
-"status" | "numstat"}` (unknown fields refused) and runs exactly `git status --porcelain` or
-`git diff --numstat` in that folder with `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`,
-`LC_ALL=C` and a 20 s limit. Prints `{"event":"done","output":"…"}` (at most 1 MB), or
+"status" | "numstat"}` (unknown fields refused) and runs exactly `git status --porcelain
+--ignore-submodules=all` or `git diff --numstat --no-ext-diff --no-textconv
+--ignore-submodules=all` in that folder with `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`,
+`LC_ALL=C` and a 20 s limit. Nothing the repository configures may run (a downloaded repository
+is untrusted): every call adds `-c core.fsmonitor=false -c core.hooksPath=<empty temporary
+folder> -c diff.external= -c core.untrackedCache=false`, and for every filter driver named in the
+configuration (`git config --get-regexp ^filter\.`, which only reads) `-c filter.<name>.clean=`,
+`.smudge=`, `.process=` and `.required=false`. Submodules are left out of the counts. Prints `{"event":"done","output":"…"}` (at most 1 MB), or
 `{"event":"error","message":"not a git repository"}` outside a repository. The chat header shows
 "N files changed" after each turn from these two outputs; there is no diff viewer.
 
