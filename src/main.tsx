@@ -1,25 +1,38 @@
-import { app, events, filesystem, init, os } from '@neutralinojs/lib';
-import { useEffect, useState } from 'react';
+// Start-up sequence (architecture section 6) and the window's lifecycle.
+import { filesystem, init } from '@neutralinojs/lib';
 import { createRoot } from 'react-dom/client';
 import { log, rotateLog } from './log.ts';
+import { onWindowClose, exitApp } from './platform/app.ts';
+import { pickFolder } from './platform/dialogs.ts';
+import { getEnv } from './platform/env.ts';
+import { canonicalFolder, dadHome, join, projectKey } from './platform/paths.ts';
+import { errText, resolveBridge } from './provision/bridge.ts';
+import { resolveRuntime } from './provision/runtime.ts';
+import { writeEngineConfig } from './runtime/engine-config.ts';
+import { stageAgents } from './runtime/staging.ts';
+import { Supervisor } from './runtime/supervisor.ts';
+import { useStartup, type AgentSummary } from './stores/startup.ts';
+import { StartupScreen } from './ui/StartupScreen.tsx';
 import { checkAndUpdate, ensureWindowsLauncher, type UpdateStatus } from './updater.ts';
+
+const ui = () => useStartup.getState();
 
 /** First positional CLI argument (`dad <folder>`), resolved against the caller's cwd. */
 async function resolveTargetPath(): Promise<string | null> {
   const arg = window.NL_ARGS.slice(1).find((a) => !a.startsWith('--'));
   if (!arg) return null;
-  const isAbsolute = /^([a-zA-Z]:[\\/]|[\\/])/.test(arg);
-  const joined = isAbsolute ? arg : await filesystem.getJoinedPath(window.NL_CWD, arg);
+  const isAbs = /^([a-zA-Z]:[\\/]|[\\/])/.test(arg);
+  const joined = isAbs ? arg : await filesystem.getJoinedPath(window.NL_CWD, arg);
   return filesystem.getNormalizedPath(joined);
 }
 
-/** A file argument means its parent folder; a missing path means "no folder". */
+/** A file means its parent folder; a missing path means "no folder" plus a message. */
 async function checkFolder(path: string | null): Promise<{ folder: string | null; problem: string | null }> {
   if (!path) return { folder: null, problem: null };
   try {
     const st = await filesystem.getStats(path);
-    if (st.isDirectory) return { folder: path, problem: null };
-    return { folder: (await filesystem.getPathParts(path)).parentPath, problem: null };
+    const dir = st.isDirectory ? path : (await filesystem.getPathParts(path)).parentPath;
+    return { folder: canonicalFolder(dir), problem: null };
   } catch {
     return { folder: null, problem: `Folder not found: ${path}` };
   }
@@ -37,54 +50,116 @@ function describe(s: UpdateStatus): string {
   }
 }
 
-let closing = false;
-/** What closing the window does. DAD_EXIT_AFTER_MS runs the same function. */
-async function onWindowClose(): Promise<void> {
-  if (closing) return;
-  closing = true;
-  await log('shutdown: clean');
-  await app.exit();
+let supervisor: Supervisor | null = null;
+let starting = false;
+
+async function listAgents(s: Supervisor): Promise<AgentSummary[]> {
+  const ep = s.endpoint!;
+  const r = await fetch(`${ep.baseUrl}/api/agents`, { headers: { Authorization: `Bearer ${ep.token}` } });
+  if (!r.ok) throw new Error(`GET /api/agents: HTTP ${r.status}`);
+  const list = (await r.json()) as { name: string; description?: string }[];
+  return list.map((a) => ({ name: a.name, description: a.description ?? '' }));
 }
 
-function App() {
-  const [folder, setFolder] = useState('...');
-  const [update, setUpdate] = useState('Checking for updates...');
-  useEffect(() => {
-    void (async () => {
-      const { folder: target, problem } = await checkFolder(await resolveTargetPath());
-      setFolder(problem ?? target ?? 'No folder given. Usage: dad <folder>');
-      await log(`started (path=${target ?? '-'}, cwd=${window.NL_CWD})${problem ? ` ${problem}` : ''}`);
-      await ensureWindowsLauncher();
-      const status = await checkAndUpdate(target);
-      setUpdate(describe(status));
-      await log(`update: ${describe(status)}`);
-    })().catch((e) => setUpdate(`Startup error: ${String(e)}`));
-  }, []);
-  return (
-    <main className="mx-auto flex h-full max-w-xl flex-col justify-center gap-4 p-8">
-      <h1 className="text-2xl font-semibold">
-        DAD <span className="text-sm font-normal text-muted-foreground">v{window.NL_APPVERSION}</span>
-      </h1>
-      <section>
-        <div className="text-xs uppercase tracking-wide text-muted-foreground">Folder</div>
-        <code className="break-all">{folder}</code>
-      </section>
-      <section>
-        <div className="text-xs uppercase tracking-wide text-muted-foreground">Updates</div>
-        <span>{update}</span>
-      </section>
-    </main>
-  );
+/** Steps 3–6 for a known folder. Errors end in the error screen with a Retry button. */
+async function startRuntime(folder: string): Promise<void> {
+  if (starting) return;
+  starting = true;
+  try {
+    ui().set({ phase: 'provision', step: 'Checking the helper…', progress: null, error: null, folder });
+    const home = await dadHome();
+    const bridge = await resolveBridge(home, (step) => ui().set({ step }));
+
+    ui().set({ step: 'Checking docker-agent…' });
+    const runtime = await resolveRuntime(home, bridge, (received, total) =>
+      ui().set({ step: `Downloading docker-agent…`, progress: { received, total } }),
+    );
+
+    ui().set({ phase: 'starting', step: 'Starting the runtime…', progress: null });
+    const projectDir = join(home, 'projects', await projectKey(folder));
+    await stageAgents(join(projectDir, 'agents'));
+    await writeEngineConfig(home);
+    await supervisor?.stop();
+    supervisor = new Supervisor({ bridge, runtime: runtime.path, home, projectDir, folder, env: {} });
+    await supervisor.start();
+    await log(`runtime: running tag=${runtime.tag}`);
+    const agents = await listAgents(supervisor);
+    await log(`agents: ${agents.map((a) => a.name).join(',')}`);
+    ui().set({ phase: 'running', tag: runtime.tag, agents });
+  } catch (e) {
+    const message = errText(e);
+    await log(`startup: failed ${message}`);
+    ui().set({ phase: 'error', error: message, progress: null });
+  } finally {
+    starting = false;
+  }
+}
+
+async function openFolder(): Promise<void> {
+  const picked = await pickFolder();
+  if (!picked) return;
+  const { folder, problem } = await checkFolder(picked);
+  if (!folder) {
+    ui().set({ folderProblem: problem });
+    return;
+  }
+  await log(`folder: ${folder}`);
+  await startRuntime(folder);
+}
+
+async function retry(): Promise<void> {
+  const folder = ui().folder;
+  if (folder) await startRuntime(folder);
+  else ui().set({ phase: 'folder' });
+}
+
+let closing = false;
+/** What closing the window does. DAD_EXIT_AFTER_MS runs the same function. */
+async function closeWindow(): Promise<void> {
+  if (closing) return;
+  closing = true;
+  try {
+    await supervisor?.stop();
+  } catch (e) {
+    await log(`shutdown: stopping the helper failed: ${errText(e)}`);
+  }
+  await log('shutdown: clean');
+  await exitApp();
 }
 
 async function main(): Promise<void> {
   init();
   if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark');
-  events.on('windowClose', () => void onWindowClose());
+  onWindowClose(() => void closeWindow());
   await rotateLog();
-  const exitAfter = Number(await os.getEnv('DAD_EXIT_AFTER_MS'));
-  if (Number.isFinite(exitAfter) && exitAfter > 0) setTimeout(() => void onWindowClose(), exitAfter);
-  createRoot(document.getElementById('root')!).render(<App />);
+  const exitAfter = Number(await getEnv('DAD_EXIT_AFTER_MS'));
+  if (Number.isFinite(exitAfter) && exitAfter > 0) setTimeout(() => void closeWindow(), exitAfter);
+
+  createRoot(document.getElementById('root')!).render(
+    <StartupScreen version={window.NL_APPVERSION} onRetry={() => void retry()} onOpenFolder={() => void openFolder()} />,
+  );
+
+  const { folder, problem } = await checkFolder(await resolveTargetPath());
+  await log(`started (path=${folder ?? '-'}, cwd=${window.NL_CWD})${problem ? ` ${problem}` : ''}`);
+  await ensureWindowsLauncher();
+
+  // 1. Update check
+  ui().set({ phase: 'update', step: 'Checking for updates…' });
+  const status = await checkAndUpdate(folder);
+  ui().set({ updateText: describe(status) });
+  await log(`update: ${describe(status)}`);
+  if (status.kind === 'restarting' || status.kind === 'installer-started') return;
+
+  // 2. Folder
+  if (!folder) {
+    ui().set({ phase: 'folder', folderProblem: problem });
+    return;
+  }
+  // 3–6
+  await startRuntime(folder);
 }
 
-void main();
+main().catch(async (e) => {
+  await log(`startup: error ${errText(e)}`);
+  ui().set({ phase: 'error', error: errText(e) });
+});

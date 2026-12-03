@@ -17,7 +17,8 @@
     "app.*",
     "os.*",
     "filesystem.*",
-    "debug.log"
+    "debug.log",
+    "clipboard.writeText"
   ],
   "modes": {
     "window": {
@@ -30,7 +31,7 @@
       "icon": "/resources/icons/appIcon.png",
       "enableInspector": false,
       "resizable": true,
-      "exitProcessOnClose": true,
+      "exitProcessOnClose": false,
       "injectGlobals": true
     }
   },
