@@ -152,9 +152,52 @@ export function modelTriggerText(chosen: string | null, settings: ProviderSettin
   return `${p ? providerLabel(p) : id} · ${modelLabel(chosen)}`;
 }
 
+/** Sets (or with null clears) an agent's own default model in settings; no restart needed. */
+export async function setAgentModel(agent: string, ref: string | null): Promise<void> {
+  await useSettings.getState().update((cur) => {
+    const next = { ...cur.agentModels };
+    if (ref) next[agent] = ref;
+    else delete next[agent];
+    return { agentModels: next };
+  });
+}
+
+/** The Agents screen's "Model" of one agent (0.5 milestone 3). */
+export function AgentModelMenu({ agent, team }: { agent: string; team: boolean }) {
+  const settings = useSettings((s) => s.settings);
+  const [open, setOpen, ref] = usePopover();
+  const [error, setError] = useState<string | null>(null);
+  const own = settings.agentModels[agent] ?? null;
+  const removed = own !== null && providerRemoved(own, settings);
+  const pick = (r: string | null) => {
+    setOpen(false);
+    setError(null);
+    setAgentModel(agent, r).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  };
+  return (
+    <div className="flex flex-col gap-1" ref={ref}>
+      <button className={cn(triggerClass, 'h-7 w-fit')} aria-expanded={open} aria-label={`Model for ${agent}`} onClick={() => setOpen(!open)}>
+        <Cpu className="size-3.5 text-muted-foreground" />
+        <span className="max-w-72 truncate">{own && !removed ? modelTriggerText(own, settings) : `Default (${defaultModelName(settings)})`}</span>
+        <ChevronDown className="size-3 text-muted-foreground" />
+      </button>
+      {open ? (
+        <div role="group" aria-label={`Choose the model for ${agent}`} className="flex w-80 flex-col gap-0.5 rounded-md border bg-popover p-1 shadow-md">
+          <ModelList chosen={removed ? null : own} onPick={pick} />
+        </div>
+      ) : null}
+      <span className="text-[11px] text-muted-foreground">New chats with this agent start on it; existing chats keep their model.</span>
+      {team ? <span className="text-[11px] text-muted-foreground">Applies to the team lead. Its sub-agents keep <code>model: auto</code> (the default model).</span> : null}
+      {removed ? <span className="text-[11px] text-destructive">The provider of {own} was removed; new chats with this agent use the default model.</span> : null}
+      {error ? <span className="text-[11px] text-destructive" role="alert">{error}</span> : null}
+    </div>
+  );
+}
+
 export function ModelMenu({ entry }: { entry: ConversationEntry }) {
   const id = entry.sessionId;
   const chosen = useConversations((s) => s.folders[entry.folder]?.chats[id]?.model ?? null);
+  const agent = useConversations((s) => s.folders[entry.folder]?.chats[id]?.agent ?? null);
   const setModel = useConversations((s) => s.setModel);
   const api = useFolderApi(entry.folder);
   const settings = useSettings((s) => s.settings);
@@ -192,6 +235,12 @@ export function ModelMenu({ entry }: { entry: ConversationEntry }) {
       {open ? (
         <div role="group" aria-label="Choose the model" className="absolute right-0 top-7 z-40 flex w-80 flex-col gap-0.5 rounded-md border bg-popover p-1 shadow-md">
           <ModelList chosen={chosen} onPick={pick} chatModels={models} chatNote={note} />
+          {agent && chosen && settings.agentModels[agent] !== chosen ? (
+            <button className={cn(itemClass, 'border-t text-muted-foreground')} onClick={() => { setOpen(false); void setAgentModel(agent, chosen); }}>
+              <Check className="invisible mt-0.5 size-3.5 shrink-0" />
+              <span>Use for {agent} by default</span>
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>

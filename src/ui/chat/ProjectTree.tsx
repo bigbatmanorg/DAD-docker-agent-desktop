@@ -9,6 +9,7 @@ import type { DockerAgentApi } from '../../client/api.ts';
 import { basename } from '../../platform/paths.ts';
 import { cachedChatList } from '../../runtime/chats.ts';
 import { effectiveDefault } from '../../runtime/agent-files.ts';
+import { newChatModel } from '../../runtime/models.ts';
 import type { RuntimeState } from '../../runtime/project-runtime.ts';
 import { useAgents, useFolderDefault } from '../../stores/agents.ts';
 import { useConversations, useFolderChats, type FolderChats } from '../../stores/conversations.ts';
@@ -159,7 +160,8 @@ function NewChatMenu({ folder }: { folder: string }) {
   const settings = useSettings((s) => s.settings);
   const create = useConversations((s) => s.createSession);
   const [open, setOpen, ref] = usePopover();
-  const [model, setModel] = useState<string | null>(null);
+  // undefined: each agent's own model (else the default); null: the default model.
+  const [model, setModel] = useState<string | null | undefined>(undefined);
   const [choosingModel, setChoosingModel] = useState(false);
   const defaultAgent = effectiveDefault(folderDefault, globalDefault, agents.map((a) => a.name));
   const name = folderName(folder);
@@ -184,12 +186,12 @@ function NewChatMenu({ folder }: { folder: string }) {
         <div role="group" aria-label={`Choose the agent for the new chat in ${name}`} className="absolute inset-x-0 top-full z-40 mt-1 flex flex-col gap-0.5 rounded-md border bg-popover p-1 shadow-md">
           <button className="flex items-center gap-1 rounded-sm px-2 py-1 text-left text-[11px] hover:bg-accent" aria-label="Model for the new chat" aria-expanded={choosingModel} onClick={() => setChoosingModel(!choosingModel)}>
             <Cpu className="size-3.5 text-muted-foreground" />
-            <span className="truncate">Model: {modelTriggerText(model, settings)}</span>
+            <span className="truncate">Model: {model === undefined ? "each agent's own" : modelTriggerText(model, settings)}</span>
             <ChevronDown className="size-3 text-muted-foreground" />
           </button>
           {choosingModel ? (
             <div role="group" aria-label="Choose the model" className="flex flex-col gap-0.5 border-b pb-1">
-              <ModelList chosen={model} onPick={(m) => { setModel(m); setChoosingModel(false); }} />
+              <ModelList chosen={model ?? null} onPick={(m) => { setModel(m); setChoosingModel(false); }} />
             </div>
           ) : null}
           <div className="px-2 py-1 text-[11px] font-medium text-muted-foreground">Choose the agent for the new chat</div>
@@ -206,6 +208,10 @@ function NewChatMenu({ folder }: { folder: string }) {
               }}
             >
               <AgentRow a={a} isDefault={a.name === defaultAgent} />
+              <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground" aria-label={`Model of ${a.name}`}>
+                <Cpu className="size-3" />
+                <span className="truncate">{modelTriggerText(newChatModel(model, a.name, settings), settings)}</span>
+              </div>
             </button>
           ))}
         </div>

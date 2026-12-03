@@ -381,6 +381,7 @@ system, the last 50 lines of `dad.log` with secrets redacted).
   "schemaVersion": 1,
   "providers": [],
   "defaultModel": null,
+  "agentModels": {},
   "defaultAgent": "assistant",
   "recentFolders": [],
   "theme": "system",
@@ -453,6 +454,15 @@ providers:
 - The key is typed into a password field, written with `dad-bridge write-private`, and never
   stored in `settings.json`, logged, or shown again. "Test" on a custom endpoint runs
   `dad-bridge list-models`; a key typed but not saved yet travels to the helper on stdin.
+- `agentModels: { "<agent name>": "<provider/model>" }` (0.5 milestone 3): each agent's own
+  default model, set on the Agents screen or with "Use for <agent> by default" in the chat's model
+  menu; no restart (it travels as the run's `model`). The model a run uses: the chat's own choice,
+  else the agent's model, else `defaultModel`. A new chat stores the model picked in "+" or else
+  its agent's model in `chats.json` when it is created, so a later change of the agent's model
+  does not change existing chats. The override reaches the agent the session runs, the root of a
+  team; **sub-agents of a team keep `model: auto`** (the default model), which the Agents screen
+  says next to a team's choice. An agent's model whose provider was removed falls back to the
+  default, with a note on the Agents screen.
 - A chat whose model ref names a removed provider is left as it is: its next run shows
   docker-agent's error and the model menu marks the ref "provider removed".
 - The provider catalog (names, key variables, default models) is ported from the old project's
@@ -520,7 +530,7 @@ Screens:
    cards, approval prompts, the composer, and header tools: the folder name, model, permission
    mode, changed files of that folder, export to Markdown (native save dialog).
 5. Agents (section 5), for one folder at a time, with a folder picker at its top that defaults to
-   the selected chat's folder.
+   the selected chat's folder; each agent has a "Model" menu (section 7, `agentModels`).
 
 ## 9. Security rules
 

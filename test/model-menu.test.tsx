@@ -117,7 +117,7 @@ describe('"+" new chat picker', () => {
     useSettings.setState({ settings: { ...DEFAULT_SETTINGS, providers: [{ id: 'endpoint', kind: 'custom', label: 'Local', baseUrl: 'http://h/v1', keyVar: null }], defaultModel: 'endpoint/brain', workspace: { folders: [F], collapsed: [] } } });
     render(<ProjectTree />);
     fireEvent.click(screen.getByLabelText('New chat in f'));
-    expect(screen.getByLabelText('Model for the new chat').textContent).toContain('Default (brain)');
+    expect(screen.getByLabelText('Model for the new chat').textContent).toContain("each agent's own");
     fireEvent.click(screen.getByLabelText('Model for the new chat'));
     fireEvent.click(await screen.findByText('endpoint/evilbrain'));
     expect(screen.getByLabelText('Model for the new chat').textContent).toContain('evilbrain');

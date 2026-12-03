@@ -16,6 +16,8 @@ import type { APIMessage, MessagePart, SafetyPolicy, SessionResponse, SessionsRe
 import type { PreparedAttachment } from '../client/attachments.ts';
 import { useRuntime } from './runtime.ts';
 import { useAgents } from './agents.ts';
+import { useSettings } from './settings.ts';
+import { agentModel, newChatModel } from '../runtime/models.ts';
 import { gitChanges } from '../runtime/agent-ops.ts';
 import { changedFiles, type ChangedFile } from '../runtime/git-changes.ts';
 
@@ -82,7 +84,10 @@ interface ConversationsStore {
   /** Reads chats.json, and the sessions when the folder's runtime runs. */
   refreshSessions(folder: string): Promise<void>;
   select(sel: Selection | null): void;
-  /** A new chat with its agent and, optionally, its model (null = Default). */
+  /**
+   * A new chat with its agent and its model: the one picked (null = the default model), or when
+   * none was picked (undefined) the agent's own model (0.5 milestone 3).
+   */
   createSession(folder: string, agent: string, model?: string | null): Promise<string | null>;
   setAgent(id: string, agent: string): Promise<void>;
   loadHistory(id: string): Promise<void>;
@@ -292,9 +297,10 @@ export const useConversations = create<ConversationsStore>((set, get) => {
         if (useRuntime.getState().projects[sel.folder]?.api) void get().loadHistory(sel.sessionId);
       } else if (sel) patch(sel.sessionId, { lastViewed: Date.now() });
     },
-    async createSession(folder, agent, model = null) {
+    async createSession(folder, agent, picked) {
       set({ createError: null });
       try {
+        const model = newChatModel(picked, agent, useSettings.getState().settings);
         const s = await apiOf(folder).createSession({ working_dir: folder });
         await writeChat(folder, s.id!, { agent, model, title: null, updated: new Date().toISOString() });
         await log(`chat: created session=${s.id} agent=${agent}${model ? ` model=${model}` : ''}`);
@@ -307,7 +313,11 @@ export const useConversations = create<ConversationsStore>((set, get) => {
       }
     },
     async setAgent(id, agent) {
-      await writeChat(folderFor(id), id, { agent });
+      // A chat that gets its agent now and has no model of its own starts on the agent's model.
+      const folder = folderFor(id);
+      const own = get().folders[folder]?.chats[id]?.model ?? null;
+      const m = own ?? agentModel(agent, useSettings.getState().settings);
+      await writeChat(folder, id, { agent, ...(m && !own ? { model: m } : {}) });
     },
     async setModel(id, model, resetTo) {
       try {

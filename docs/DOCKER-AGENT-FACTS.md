@@ -140,6 +140,14 @@ Each fact is marked:
 - An `--env-from-file` file holding only an empty line (every key removed) does not stop the
   start. **[run]**
 
+## Model per agent (0.5 milestone 3)
+
+- A run `model` override on a team session applies to the agent the session runs (the root,
+  `applyRunModelOverride` uses `CurrentAgentName`): with `[[delegate]]` and
+  `model: "endpoint/mock-model-2"`, every request of the root carried `mock-model-2`, every
+  request of the sub-agent `helper` (`model: auto`) carried `mock-model`, the
+  `DOCKER_AGENT_DEFAULT_MODEL`. **[run]** (`test/integration/agent-models.test.ts`)
+
 ## Safety policies
 
 Per-session mode, `PATCH /api/sessions/:id/safety-policy` with `{ "safety_policy": "<mode>" }`

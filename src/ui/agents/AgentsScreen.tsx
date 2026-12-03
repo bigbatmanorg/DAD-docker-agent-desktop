@@ -18,6 +18,7 @@ import { useSettings } from '../../stores/settings.ts';
 import { useToasts } from '../../stores/toasts.ts';
 import { useDefaultAgent } from '../chat/AgentPicker.tsx';
 import { Badge } from '../kit/badge.tsx';
+import { AgentModelMenu } from '../chat/ChatMenus.tsx';
 import { Button } from '../kit/button.tsx';
 import { confirmAction } from '../kit/confirm.tsx';
 import { Input, Textarea } from '../kit/input.tsx';
@@ -328,7 +329,9 @@ function AgentDetail({ agent }: { agent: AgentInfo }) {
       <p className="text-[13px]">{agent.description}</p>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
         {agent.source !== 'built-in' ? (<><dt className="text-muted-foreground">File</dt><dd className="break-all font-mono">{agent.path}</dd></>) : null}
-        {root ? (<><dt className="text-muted-foreground">Model</dt><dd className="font-mono">{root.model || 'auto'}{root.model === 'auto' || !root.model ? ' (the provider and model from settings)' : ''}</dd></>) : null}
+        <dt className="pt-1 text-muted-foreground">Model</dt>
+        <dd><AgentModelMenu agent={agent.name} team={!!root?.subs.length} /></dd>
+        {root ? (<><dt className="text-muted-foreground">In the file</dt><dd className="font-mono">{root.model || 'auto'}{root.model === 'auto' || !root.model ? ' (the default model from settings)' : ''}</dd></>) : null}
         {root?.subs.length ? (<><dt className="text-muted-foreground">Sub-agents</dt><dd>{members.filter((m) => m !== root).map((m) => `${m.name} (${m.model || 'auto'})`).join(', ')}</dd></>) : null}
       </dl>
       <div className="flex flex-wrap gap-2">

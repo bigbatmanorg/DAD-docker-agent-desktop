@@ -7,7 +7,7 @@ import { addRecentFolder, parseSettings } from '../src/stores/settings.ts';
 describe('settings', () => {
   test('missing or broken file gives defaults', () => {
     for (const t of [null, '', 'not json', '[1]']) {
-      expect(parseSettings(t)).toEqual({ schemaVersion: 1, providers: [], defaultModel: null, defaultAgent: 'assistant', recentFolders: [], theme: 'system', workspace: { folders: [], collapsed: [] } });
+      expect(parseSettings(t)).toEqual({ schemaVersion: 1, providers: [], defaultModel: null, agentModels: {}, defaultAgent: 'assistant', recentFolders: [], theme: 'system', workspace: { folders: [], collapsed: [] } });
     }
   });
   test('unknown fields are kept, invalid ones replaced', () => {

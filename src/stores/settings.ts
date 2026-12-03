@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import { exists, readText, withLock, writeText } from '../platform/fs.ts';
 import { isWindows, join } from '../platform/paths.ts';
+import { parseAgentModels, type AgentModels } from '../runtime/models.ts';
 import { migrateProvider, parseDefaultModel, parseLegacyProvider, parseProviders, type ProviderEntry } from '../runtime/providers.ts';
 
 export type { ProviderEntry } from '../runtime/providers.ts';
@@ -16,6 +17,8 @@ export interface Settings {
   providers: ProviderEntry[];
   /** `<provider id>/<model>`; null only when the list is [environment]. */
   defaultModel: string | null;
+  /** Each agent's own default model (0.5 milestone 3): agent name -> model ref. */
+  agentModels: AgentModels;
   defaultAgent: string;
   recentFolders: string[];
   theme: 'system' | 'light' | 'dark';
@@ -27,6 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
   schemaVersion: 1,
   providers: [],
   defaultModel: null,
+  agentModels: {},
   defaultAgent: 'assistant',
   recentFolders: [],
   theme: 'system',
@@ -55,6 +59,7 @@ export function parseSettings(text: string | null): Settings {
     schemaVersion: 1,
     providers: migrated ? migrated.providers : parseProviders(raw.providers),
     defaultModel: migrated ? migrated.defaultModel : parseDefaultModel(raw.defaultModel),
+    agentModels: parseAgentModels(raw.agentModels),
     defaultAgent: typeof raw.defaultAgent === 'string' && raw.defaultAgent ? raw.defaultAgent : DEFAULT_SETTINGS.defaultAgent,
     recentFolders: Array.isArray(raw.recentFolders) ? raw.recentFolders.filter((x): x is string => typeof x === 'string').slice(0, MAX_RECENT) : [],
     theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : 'system',

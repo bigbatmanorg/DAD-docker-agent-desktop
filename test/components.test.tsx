@@ -269,7 +269,7 @@ describe('agent picker', () => {
     expect(names[0]).toMatch(/^assistant/);
     expect(names[0]).toMatch(/default/);
     fireEvent.click(screen.getByText('mine'));
-    expect(s.createSession).toHaveBeenCalledWith(F, 'mine', null);
+    expect(s.createSession).toHaveBeenCalledWith(F, 'mine', undefined);
     expect(screen.queryByText('Choose the agent for the new chat')).toBeNull();
   });
   test('"+" says the runtime is starting while the folder has no agents', () => {

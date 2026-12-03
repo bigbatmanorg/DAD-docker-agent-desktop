@@ -2,7 +2,7 @@
 // "Default" means for the providers in settings, and how a typed model name becomes a model
 // reference for the run request.
 import type { SafetyPolicy } from '../sdk/index.ts';
-import { refProvider, type ProviderSettings } from './providers.ts';
+import { parseDefaultModel, providerRemoved, refProvider, type ProviderSettings } from './providers.ts';
 
 /** The reference DOCKER_AGENT_DEFAULT_MODEL is set to, or null (docker-agent chooses). */
 export function defaultModelRef(s: ProviderSettings): string | null {
@@ -25,6 +25,42 @@ export function modelRefFromInput(input: string, s: ProviderSettings): string | 
   if (t.includes('/')) return t;
   const id = (s.defaultModel ? refProvider(s.defaultModel) : '') || s.providers.find((p) => p.kind !== 'environment')?.id;
   return id ? `${id}/${t}` : null;
+}
+
+/** settings.json `agentModels` (0.5 milestone 3): agent name -> model ref. */
+export type AgentModels = Record<string, string>;
+
+/** The valid entries of an `agentModels` value. */
+export function parseAgentModels(v: unknown): AgentModels {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  const out: AgentModels = {};
+  for (const [agent, ref] of Object.entries(v as Record<string, unknown>)) {
+    const r = parseDefaultModel(ref);
+    if (agent && r) out[agent] = r;
+  }
+  return out;
+}
+
+/** An agent's own default model; null when it has none or its provider was removed. */
+export function agentModel(agent: string, s: ProviderSettings & { agentModels?: AgentModels }): string | null {
+  const ref = s.agentModels?.[agent];
+  return ref && !providerRemoved(ref, s) ? ref : null;
+}
+
+/**
+ * The model a new chat stores when it is created (architecture section 7): the model chosen in the
+ * "+" picker (null = the default model), else the agent's model, else null (the default model).
+ * A chat keeps it afterwards, so changing the agent's model does not change existing chats; the
+ * run sends the chat's model (an empty one leaves docker-agent on DOCKER_AGENT_DEFAULT_MODEL).
+ */
+export function newChatModel(picked: string | null | undefined, agent: string, s: ProviderSettings & { agentModels?: AgentModels }): string | null {
+  if (picked !== undefined) return picked;
+  return agentModel(agent, s);
+}
+
+/** The model a run of a chat uses: the chat's own choice, else the agent's model, else the default. */
+export function effectiveModel(chatModel: string | null, agent: string, s: ProviderSettings & { agentModels?: AgentModels }): string | null {
+  return chatModel ?? agentModel(agent, s) ?? s.defaultModel;
 }
 
 /** The model name part of a reference, for display. */
