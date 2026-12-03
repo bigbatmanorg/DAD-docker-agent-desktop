@@ -77,8 +77,9 @@ describe('Composer', () => {
     expect(screen.queryByLabelText('Send')).toBeNull();
     const box = screen.getByLabelText('Message') as HTMLTextAreaElement;
     expect(box.disabled).toBe(false);
-    expect((screen.getByLabelText('Steer') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByLabelText('Steer')).toBeNull();
     fireEvent.change(box, { target: { value: 'later' } });
+    expect(screen.getByLabelText('Steer')).toBeTruthy();
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(s.send).toHaveBeenLastCalledWith('s1', 'later', { mode: 'queue', parts: [] });
     fireEvent.change(box, { target: { value: 'go left' } });

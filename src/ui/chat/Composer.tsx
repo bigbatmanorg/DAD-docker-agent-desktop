@@ -2,14 +2,13 @@
 // Queue (Enter) runs the message after the turn (POST /followup), Steer hands it to the agent at its
 // next step (POST /steer), Stop (Esc) ends the turn. Files are attached through the native dialog or
 // by pasting an image (roadmap 0.3 milestone 2); the composer of the old project was the model.
-import { ListPlus, Navigation, Paperclip, Send, Square } from 'lucide-react';
+import { ArrowUp, ListPlus, Navigation, Plus, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { attachmentName, checkRequestBudget, MAX_FILE_BYTES, prepareAttachment, type PreparedAttachment } from '../../client/attachments.ts';
 import { log } from '../../log.ts';
 import { pickFiles } from '../../platform/dialogs.ts';
 import { readBytes } from '../../platform/fs.ts';
 import { useConversations, type ComposeMode, type ConversationEntry } from '../../stores/conversations.ts';
-import { Kbd } from '../kit/badge.tsx';
 import { Button } from '../kit/button.tsx';
 import { Textarea } from '../kit/input.tsx';
 import { AttachmentChips } from './AttachmentChips.tsx';
@@ -73,23 +72,31 @@ export function Composer({ entry }: { entry: ConversationEntry }) {
     void send(entry.sessionId, t, { mode, parts: files.map((f) => f.part) });
   };
   const empty = !text.trim() && !files.length;
+  // The box grows with its text up to max-h-48 (WebKitGTK has no field-sizing).
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
   const hasImage = files.some((f) => f.kind === 'image');
   return (
-    <div className="border-t p-3">
+    <div className="px-3 pb-3 pt-2">
       <div className="mx-auto flex max-w-4xl flex-col gap-1.5">
         <AttachmentChips items={files.map((f) => ({ name: f.name, kind: f.kind, size: f.size, ...(f.kind === 'image' ? { url: (f.part.image_url?.url ?? '') } : {}) }))} onRemove={(i) => setFiles((f) => f.filter((_, j) => j !== i))} />
         {problem ? <div className="text-[11px] text-destructive" role="alert">{problem}</div> : null}
         {hasImage ? <div className="text-[11px] text-muted-foreground">Images reach the model only when docker-agent knows the model accepts images; otherwise it leaves them out.</div> : null}
-        <div className="flex items-end gap-2">
-          <Button variant="ghost" size="icon" aria-label="Attach files" title="Attach files" onClick={() => void attach()}>
-            <Paperclip />
+        <div className="flex items-end gap-1 rounded-2xl border border-input bg-muted/40 p-1.5 focus-within:border-ring">
+          <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label="Attach files" title="Attach files (or paste an image)" onClick={() => void attach()}>
+            <Plus />
           </Button>
           <Textarea
             ref={box}
             aria-label="Message"
-            placeholder={active ? 'Queue a message for after this turn, or steer the agent…' : 'Message the agent'}
-            rows={2}
-            className="max-h-48 min-h-[2.5rem] flex-1 resize-none"
+            placeholder={active ? 'Enter to queue · Esc to stop' : 'Message the agent'}
+            title={active ? 'Enter queues the message for after this turn; Steer hands it to the agent at its next step' : 'Enter sends · Shift+Enter new line'}
+            rows={1}
+            className="max-h-48 overflow-y-auto min-h-8 flex-1 border-0 bg-transparent px-1.5 py-1.5 text-[14px] focus-visible:outline-none"
             value={text}
             autoFocus
             onChange={(e) => setText(e.target.value)}
@@ -106,29 +113,26 @@ export function Composer({ entry }: { entry: ConversationEntry }) {
           />
           {active ? (
             <>
-              <Button variant="outline" onClick={() => submit('steer')} disabled={empty} aria-label="Steer" title="The agent reads this at its next step">
-                <Navigation /> <span className="max-md:hidden">Steer</span>
-              </Button>
-              <Button variant="outline" onClick={() => submit('queue')} disabled={empty} aria-label="Queue" title="Runs after the current turn">
-                <ListPlus /> <span className="max-md:hidden">Queue</span>
-              </Button>
-              <Button variant="destructive" onClick={() => void cancel(entry.sessionId)} disabled={status === 'cancelling'} aria-label="Stop">
-                <Square /> Stop
+              {!empty ? (
+                <>
+                  <Button variant="ghost" size="icon" className="shrink-0 rounded-full" onClick={() => submit('steer')} aria-label="Steer" title="Steer: the agent reads this at its next step">
+                    <Navigation />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="shrink-0 rounded-full" onClick={() => submit('queue')} aria-label="Queue" title="Queue: runs after the current turn (Enter)">
+                    <ListPlus />
+                  </Button>
+                </>
+              ) : null}
+              <Button variant="ghost" size="icon" className="shrink-0 rounded-full" onClick={() => void cancel(entry.sessionId)} disabled={status === 'cancelling'} aria-label="Stop" title="Stop (Esc)">
+                <Square className="fill-current" />
               </Button>
             </>
           ) : (
-            <Button onClick={() => submit('run')} disabled={empty} aria-label="Send">
-              <Send /> Send
+            <Button size="icon" className="shrink-0 rounded-full" onClick={() => submit('run')} disabled={empty} aria-label="Send" title="Send (Enter)">
+              <ArrowUp />
             </Button>
           )}
         </div>
-      </div>
-      <div className="mx-auto mt-1 max-w-4xl text-[11px] text-muted-foreground">
-        {active ? (
-          <><Kbd>Enter</Kbd> queue · <Kbd>Shift+Enter</Kbd> new line · <Kbd>Esc</Kbd> stop · Steer: read at the agent’s next step</>
-        ) : (
-          <><Kbd>Enter</Kbd> send · <Kbd>Shift+Enter</Kbd> new line · paste an image or attach files</>
-        )}
       </div>
     </div>
   );

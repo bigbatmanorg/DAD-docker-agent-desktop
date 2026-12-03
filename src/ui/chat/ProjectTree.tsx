@@ -157,7 +157,8 @@ function NewChatMenu({ folder }: { folder: string }) {
   const defaultAgent = effectiveDefault(folderDefault, globalDefault, agents.map((a) => a.name));
   const name = folderName(folder);
   return (
-    <div className="relative" ref={ref}>
+    // Not `relative`: the list is placed under the whole folder header, so it stays inside the sidebar.
+    <div ref={ref}>
       <Button
         size="icon-sm"
         variant="ghost"
@@ -172,7 +173,7 @@ function NewChatMenu({ folder }: { folder: string }) {
         <Plus />
       </Button>
       {open ? (
-        <div role="group" aria-label={`Choose the agent for the new chat in ${name}`} className="absolute right-0 top-7 z-40 flex w-64 flex-col gap-0.5 rounded-md border bg-popover p-1 shadow-md">
+        <div role="group" aria-label={`Choose the agent for the new chat in ${name}`} className="absolute inset-x-0 top-full z-40 mt-1 flex flex-col gap-0.5 rounded-md border bg-popover p-1 shadow-md">
           <div className="px-2 py-1 text-[11px] font-medium text-muted-foreground">Choose the agent for the new chat</div>
           {agents.length === 0 ? <div className="px-2 py-1.5 text-[12px] text-muted-foreground">Starting the runtime of this folder…</div> : null}
           {orderedAgents(agents, defaultAgent).map((a) => (
@@ -241,7 +242,7 @@ function FolderNode({ folder, collapsed, filter }: { folder: string; collapsed: 
   if (filter && !shown.length) return null;
   return (
     <section aria-label={`Folder ${name}`} className="flex flex-col">
-      <div className={cn('group flex items-center gap-0.5 rounded-md pr-0.5 hover:bg-accent/60', focused && 'bg-accent/40')}>
+      <div className={cn('group relative flex items-center gap-0.5 rounded-md pr-0.5 hover:bg-accent/60', focused && 'bg-accent/40')}>
         <button
           className="flex min-w-0 flex-1 items-center gap-1 px-1 py-1 text-left"
           aria-expanded={expanded}
