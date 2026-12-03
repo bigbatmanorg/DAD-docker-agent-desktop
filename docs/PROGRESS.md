@@ -290,3 +290,61 @@ Evidence (2026-12-03):
 Not verified: the step-limit prompt against the real runtime (no mock scenario reaches
 `max_iterations`; covered by reducer and controller tests); `transfer_task` asked for no approval
 in these runs (docker-agent treats it as read-only).
+
+### Milestone 7 — Hardening (0.1.7), released 2026-12-03
+
+Results per roadmap item:
+
+1. **Runtime stopped unexpectedly** — manual check (Linux GUI): during a `[[slow]]` turn
+   docker-agent was killed (`kill -9`). Log: `runtime: exited code=-1`, `bridge: exited
+   unexpectedly code=1`, `chat: turn ended status=disconnected`. Screenshot: banner "The runtime
+   stopped. docker-agent exited unexpectedly …" with Restart; the turn shows "disconnected".
+   Restart started a new runtime (`bridge: ready`) and the open chat came back with its history
+   reloaded from the server (screenshot). The turn controller no longer waits 5 s for an
+   unreachable runtime (an `unavailable` error keeps the turn `disconnected`).
+2. **Start-up failures** — manual checks (Linux GUI, screenshots of each error screen with
+   Retry): helper download without network (`DAD_BRIDGE_BASE_URL=http://127.0.0.1:9`), helper
+   checksum mismatch (wrong file), helper cannot start (not an executable: "exited with code
+   127"), runtime not ready in 30 s (a fake runtime that only prints two lines: message plus the
+   last lines of `runtime.log`), invalid agent file (`<folder>/.dad/agents/broken.yaml`: the file
+   path and docker-agent's load error, read from `GET /api/agents/<name>`), runtime download
+   without network (`HTTPS_PROXY` to a closed port). Unit tests for the log tail and colour codes.
+3. **Closing while a turn runs** — Windows (UI Automation, `WindowPattern.Close`): "Close DAD?"
+   appeared (screenshot); Cancel kept the window and the turn; Close again → Close ended it
+   (`shutdown: closing with a running turn`, `shutdown: clean`, no `dad-bridge`/`docker-agent`
+   left). `DAD_EXIT_AFTER_MS` closes without asking so checks cannot hang.
+4. **Two windows on one folder** — integration test: two helpers on one `sessions.db`, a turn in
+   each, both list both sessions and read the other's history. No database-busy errors, so two
+   windows on one folder stay allowed.
+5. **Long streams** — integration tests `[[flood]]` (1,000 deltas) and `[[flood5k]]` (5,000):
+   both finish with every delta in the text; the retained raw events stay at or below 2,000.
+   docker-agent batches deltas (about 220 events per 1,000 chunks), so a reducer unit test feeds
+   5,000 events directly: 2,000 kept, 3,001 dropped.
+6. **Folder edge cases** — Linux GUI and Windows: path with spaces (`my folder`,
+   `C:\dadwork\session proj`) and non-ASCII path (`prøjekt ü`) chat normally; `a..b` is refused
+   at start-up with "docker-agent cannot work in a folder whose path contains ".."…" and the
+   folder chooser; a read-only folder (Linux, mode 555): an approved `write_file` shows the
+   tool error "permission denied".
+7. **Update safety** — Linux built copy: with one window running its runtime, a second start
+   with a newer manifest logged `update plan: deferred 0.9.0`. After the 0.1.7 release both
+   installed copies updated 0.1.6 → 0.1.7 and downloaded the 0.1.7 helper build (hashes equal to
+   the release `SHA256SUMS`).
+8. **README** rewritten (what DAD is, install, first run, file layout, agents, known limits,
+   development, release).
+9. **Review** — `grep -rn "TODO\|FIXME\|console.log" src/` finds only `src/log.ts:22`
+   (`console.log` mirrors each log line to the webview console for development; kept). Removed
+   the unused ported `src/client/parts.ts` and `basename` in `src/ui/utils.ts`.
+
+Also: the step-limit prompt is now tested against docker-agent (fixture agent with
+`max_iterations: 1`: Continue finishes the turn, Stop ends it).
+
+Windows scripted session (desktop session, UI Automation, mock model): three chats
+(`[[hello]]`, `[[write]]` + approve, `[[shell]]` + approve), a fourth with the close check, close
+and reopen: all four chats listed, the history of the write chat shown, a follow-up in the
+reopened chat ran with its recorded agent.
+
+Checks: `npm run typecheck`, `npm test` (90 tests), `npm run build`; CI 18/18 integration tests
+on `ubuntu-latest` and `windows-latest`.
+
+Not verified: the read-only folder case on Windows; the close confirmation on Linux (no window
+manager under Xvfb to send a close request).
