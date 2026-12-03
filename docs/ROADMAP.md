@@ -503,12 +503,12 @@ Release with `npm run release -- minor` (0.6.0), then the final report in `docs/
 
 ## v0.6.0 → v0.6.1 (compact activity view)
 
-**Status: requirement approved by the user on 2026-12-04; release not yet approved.** The user
+**Status: requirement approved by the user on 2026-12-04; release approved by the user on
+2026-12-04 (later the same day).** The user
 asked for a Kilo-style compact view of the agent's work (semantic activity groups, progressive
 disclosure, automatic collapse, every detail still reachable). The precise spec is
 `docs/ACTIVITY-VIEW.md`; read it in full before step 1. Work starts after v0.6.0 is released.
-Cutting 0.6.1 is **not** covered by the approval in `CLAUDE.md` "Releasing": ask the user before
-`npm run release`. Every milestone check listed at the top of this file applies.
+Cutting 0.6.1 is approved in advance under the rules in `CLAUDE.md` "Releasing". Every milestone check listed at the top of this file applies.
 
 | Milestone | Version | Status |
 |---|---|---|
@@ -612,18 +612,18 @@ Check on Windows: the `[[activity]]` scenario in the installed copy (compact row
 history keeps the rows), the View menu setting kept after a restart; layout not verified on
 Windows.
 
-Release (after the user approves it): `npm run release -- patch` (0.6.1), then the report in
+Release: `npm run release -- patch` (0.6.1), then the report in
 `docs/PROGRESS.md`.
 
 ## v0.6.1 → v0.7.0 (generative UI in conversations)
 
-**Status: product direction approved by the user on 2026-12-04; release not yet approved.**
+**Status: product direction approved by the user on 2026-12-04; release approved by the user on
+2026-12-04 (later the same day).**
 DAD becomes a generative UI-first agent interface: the built-in agents answer with OpenUI
 components (tables, metrics, charts, findings, forms) inside the normal conversation, mixed with
 Markdown; custom agents keep working as before. The precise spec is `docs/GENERATIVE-UI.md`; read
 it in full before step 1. Work starts after milestone 13 (0.6.1) is released. Cutting 0.7.0 is
-**not** covered by the approval in `CLAUDE.md` "Releasing": ask the user before
-`npm run release`. Every milestone check listed at the top of this file applies.
+approved in advance under the rules in `CLAUDE.md` "Releasing". Every milestone check listed at the top of this file applies.
 
 | Milestone | Version | Status |
 |---|---|---|
@@ -754,7 +754,7 @@ Check on Windows (38): the installed copy renders the fixture chat (table, chart
 action sends its message, the plain mode and the instructions switch work, no Node on the
 machine's `PATH` is needed (39: run with Node removed from `PATH`); layout not verified on Windows.
 
-Release (after the user approves it): `npm run release -- minor` (0.7.0), then the report in
+Release: `npm run release -- minor` (0.7.0), then the report in
 `docs/PROGRESS.md`.
 
 ## After 0.6

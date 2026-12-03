@@ -105,8 +105,9 @@ installed copies on Linux and Windows update themselves), and the design change 
 (`provider` becomes `providers` plus `defaultModel`, one `config.yaml` block per custom
 provider). On 2026-12-04 the user approved the roadmap from 0.5.1 to v0.6.0 (milestones 5–12 of
 `docs/ROADMAP.md`) in the same way: pushing to `master` and cutting the 0.5.1–0.5.7 and 0.6.0
-releases without asking, under the same rules, after v0.5.0 is released. The 0.6.1 and 0.7.0 releases (milestones 13
-and 14) are not approved yet: ask the user before cutting them. This covers this repository only. It does not cover anything
+releases without asking, under the same rules, after v0.5.0 is released. On 2026-12-04 the user also approved the 0.6.1 and 0.7.0
+releases (milestones 13 and 14) in the same way: do the whole roadmap to v0.7.0 and cut every
+release without asking, under the same rules. This covers this repository only. It does not cover anything
 else that leaves the machine (other repositories, issues elsewhere, messages, paid services).
 
 Releases reach every installed copy automatically, so the bar is the checks, not a question:
