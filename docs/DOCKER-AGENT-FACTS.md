@@ -679,6 +679,24 @@ Checked on 2026-12-04 with the pinned react-markdown 10.1.0 and rehype-sanitize 
   milestone 16); tools with `readOnlyHint` (`list_canvases`, `read_canvas_file`) run without an
   approval in the default mode, and `write_canvas_file` asks (`test/integration/canvases.test.ts`).
 
+## OpenUI tool calls (0.8 milestone 21)
+
+Checked on 2026-12-04 in the pinned `@openuidev/react-lang` and `@openuidev/lang-core` 1.2.0
+with the real `Renderer` (`test/openui-tools-fact.test.tsx`, fixture
+`test/fixtures/openui/app.openui`):
+
+- `Renderer.toolProvider` is either a map of functions `{ [toolName]: (args) => Promise<unknown> }`
+  or an MCP client with `callTool({ name, arguments })`; not `{ callTool(name, args) }`. A name the
+  map does not have fails with `ToolNotFoundError`, reported through `onError` as
+  `tool-not-found` with the hint "Available tools: …".
+- `Query` runs when it is first rendered and again every `refresh` seconds (`setInterval`); a tick
+  is skipped while a call of the same query is in flight. Without a provider the defaults show and
+  nothing is called.
+- `Mutation` runs only from an `Action` step on click; `@Run(query)` runs a query again.
+- `ParseResult.queryStatements` and `mutationStatements` hold the tool name as `toolAST`
+  (`{k: 'Str', v}` for a literal) and the interval as `refreshAST`; DAD reads them to list the
+  tools an app uses before anything runs.
+
 ## Windows
 
 - Release assets include `docker-agent-windows-amd64.exe` (raw binary, about 140 MB). There is no

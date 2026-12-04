@@ -389,6 +389,21 @@ global one; a name in both needs the layer.
 `dad-bridge canvas-read` reads one canvas file for the Canvases screen with the same checks: one
 JSON line `{"root","path","max"}`, then `{"event":"done","base64":…,"size":N}`.
 
+`app_canvas_guide` (read-only) returns the app canvas guide, `bridge/canvasapp.md`, embedded at
+build time and generated with the chat reference from DAD's OpenUI registry (`npm run
+gen:openui`; a test fails when it is stale), followed by the script tools that exist now (read
+from `DAD_TOOLS_DIR`) and `web/web_search`.
+
+### 3.4m `dad-bridge canvas-call` (0.8 milestone 21)
+
+One tool call of an app canvas: one JSON line `{"tool","args","cwd","toolsDir","uv","envFile",
+"uvCache","uvPython","searchUrl"}`, then `{"event":"done","output":…}` or an error event. `tool`
+is `<group>/<tool>` of the user's script tools, run with milestone 17's runner (arguments as JSON
+on stdin, only the keys the tool declares, its timeout, output cut at 100 KB, secrets redacted)
+in `cwd` (the folder the Canvases screen works on), or `web/web_search`, which answers SearXNG's
+JSON (at most 10 results). Anything else, `..`, a missing or broken tool and arguments that are
+not a JSON object are refused (`bridge/canvascall.go`).
+
 ### 3.4h `dad-bridge chatgpt` (milestone 15)
 
 Signs in for docker-agent's `chatgpt` provider (a ChatGPT plan instead of an API key). One JSON
@@ -607,6 +622,31 @@ open its files' modification times are polled every 2 s and the view reloads on 
 transform and the sanitizer's protocol list are both extended by `canvas` only. The approval
 card of `write_canvas_file` shows layer, canvas and path and a line diff against the file as it
 is now.
+
+**App canvases (0.8 milestone 21).** A canvas whose frontmatter has `kind: app` and
+`tools: [<group>/<tool>, …]` shows its `app.openui` (one openui-lang program, milestone 14's
+components plus `Query`, `Mutation`, `$variables` and the built-in functions) under an **App**
+tab and `CANVAS.md` under **About** (`src/ui/canvases/AppView.tsx`). The program goes to
+OpenUI's `<Renderer>` with a `toolProvider` built by `appToolProvider`
+(`src/runtime/app-canvas.ts`): a function map with one entry per listed tool, each calling
+`dad-bridge canvas-call` (section 3.4m); an unlisted tool fails on the block as
+`tool-not-found`. Nothing runs before a **grant**: the first time, and whenever the tool list or
+`app.openui` changes, a card lists the tools (reads data / changes things) and the program's
+SHA-256, with **Allow these tools for this canvas** / Cancel and, when a listed tool is used by a
+`Mutation`, "Also run changes without asking". Grants are kept in `DAD_HOME/canvas-grants.json`
+(canvas folder → hash, tools, allowChanges). With a grant, tools used only by `Query` run without
+asking; a tool used by any `Mutation` asks on each call with its arguments (unless changes are
+allowed). Reads of the same tool and arguments start at most every 10 s (OpenUI skips interval
+ticks while a call is in flight, so a shorter `refresh` becomes 10 s) and wait while the window
+is hidden; after a change the next reads start at once. Form and `$state` values are kept in
+`DAD_HOME/engine/canvas-state/<hash of the folder>.json` and passed back as `initialState`.
+`@ToAssistant` and **Fix with agent** (shown with the program's problems: parse errors, unlisted
+or computed tool names) open a chat in the folder with the text in the message box. The approval
+card of a write to an `.openui` file lists what keeps the program from showing. **Save as canvas**
+on a chat's OpenUI block asks for a title, a folder name and a layer and writes a new app canvas
+without tools. `assistant` and the `team` lead have one instruction line: live data goes into an
+app canvas built after `app_canvas_guide`. The builder has the canvas tools too, so it can stage
+a script tool and then write a canvas that uses it (that write asks on its own card).
 
 - Only `.yaml` and `.yml` are staged.
 - docker-agent reads the folder once at startup, so "Reload agents" = restart the helper.
@@ -986,6 +1026,9 @@ Screens:
   without data actions; links never leave the canvas folder except to web pages (which open as in
   chat) and other canvases. Reading canvases runs without asking; writing and deleting ask, with a
   diff. The project layer is written only while the folder's own agents are allowed.
+- App canvases run only DAD's own tools (the user's script tools and `web_search`), only those
+  the canvas lists, and only after the user allowed that list for that exact program; each
+  changing call asks unless the user allowed changes for that grant.
 - Both tokens exist only in memory. docker-agent's token is visible in the process list to other
   processes of the same user; this is accepted (they can already read `DAD_HOME/.env`).
 
@@ -1002,7 +1045,8 @@ docker-agent shared by several folders, stopping idle runtimes, drag-and-drop or
 message search in folders whose runtime is stopped. Browser and computer use (0.8): macOS,
 physical (`--headed`) input, attaching to the user's Chrome, cloud browsers, agent-browser's auth
 vault and recording, agent-desktop's `sandbox exec`, installing system libraries. Canvases (0.8):
-Mermaid or other diagrams, editing a canvas inside DAD, sharing or exporting canvases.
+Mermaid or other diagrams, editing a canvas inside DAD, sharing or exporting canvases; app
+canvases calling other MCP servers of the user's agents (they need an MCP client in DAD).
 
 v0.4 added (roadmap `docs/ROADMAP-0.4.md`): the fixes of `docs/REVIEW-0.3.md`, one `ProjectRuntime`
 per folder, and several folders in one window (section 2).

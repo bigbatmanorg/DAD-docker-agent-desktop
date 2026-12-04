@@ -136,6 +136,8 @@ test('an unlisted tool and a parse problem are listed; Fix with agent opens a ch
   render(<Show c={canvas('[text/word_count]')} onChat={onChat} />);
   const note = await screen.findByRole('note');
   expect(note.textContent).toContain('save: "text/save_note" is not in this canvas\'s tools list');
+  // GUI finding: only an unlisted tool changes things, so there is no "run changes" choice to offer.
+  expect(screen.queryByLabelText('Also run changes without asking')).toBeNull();
   fireEvent.click(within(note).getByRole('button', { name: /Fix with agent/ }));
   expect(onChat.mock.calls[0]![0]).toMatch(/^Fix the app canvas `words` \(global layer\)\. DAD reports:\n- save: "text\/save_note" is not in/);
   cleanup();

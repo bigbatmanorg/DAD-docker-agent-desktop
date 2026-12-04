@@ -31,6 +31,12 @@ describe('openui-lang.md', () => {
     expect(estimateTokens(guide)).toBeLessThanOrEqual(2000);
   });
 
+  test.each(['assistant.md', 'team-lead.md'])('%s sends live data to an app canvas through the app_canvas_guide tool (GUI finding, milestone 21)', (file) => {
+    // The dev model typed the counts into a document canvas and called read_canvas_file for the guide.
+    expect(dad(file)).toContain('first call the `app_canvas_guide` tool (a tool, not a file)');
+    expect(dad(file)).toContain('Do not compute the data yourself');
+  });
+
   test('(23) names every registered component and action, and no other', () => {
     const text = dad('openui-lang.md');
     for (const name of COMPONENT_NAMES) expect(text, name).toMatch(new RegExp(`(^|\\n)${name}\\(`));

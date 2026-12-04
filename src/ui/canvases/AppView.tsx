@@ -195,7 +195,7 @@ function AppBody({ canvas, bridge, home, folder, onChat, source }: AppViewProps 
             ))}
           </ul>
           <p className="text-[11px] text-muted-foreground">Program {hash.slice(0, 12)}. Allowing covers this program and this tool list; a change to either asks again.</p>
-          {use.changes.length ? (
+          {use.changes.some((t) => listed.tools.includes(t)) ? (
             <label className="flex items-center gap-2 text-[12px]">
               <input type="checkbox" checked={allowChanges} onChange={(e) => setAllowChanges(e.target.checked)} />
               Also run changes without asking

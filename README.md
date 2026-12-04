@@ -349,6 +349,14 @@ from it, which you read on the **Canvases** screen (the canvas button at the top
 - The agent reads canvases without asking; every write and delete asks, with a diff.
 - **Change with agent** opens a chat about the canvas; **Open in editor**, **Reveal folder** and
   **Delete** are next to it. The view reloads when the files change.
+- **App canvases** show live data: ask for “a canvas that shows …” and the agent writes a small
+  OpenUI program (`app.openui`) that calls tools you list (`web/web_search` and your own tool
+  groups). Nothing runs until you click **Allow these tools for this canvas**; the grant covers
+  that program and that tool list, and a change to either asks again. Reads then run without
+  asking (at most every 10 seconds, and not while the window is hidden); each change asks, unless
+  you ticked “Also run changes without asking”. **Fix with agent** sends DAD's problem list to a
+  chat.
+- **Save as canvas** on an interface in a reply keeps it as an app canvas.
 
 ### Memory
 

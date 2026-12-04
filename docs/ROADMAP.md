@@ -1372,7 +1372,7 @@ and not at all in DAD or in OpenUI's shipped code (checked on 2026-12-04).
 | Milestone | Version | Status |
 |---|---|---|
 | 20. Document canvases | 0.8.0 | built; Windows check pending |
-| 21. App canvases (OpenUI with tool data) | 0.8.0 | planned |
+| 21. App canvases (OpenUI with tool data) | 0.8.0 | built; Windows check pending |
 
 ### Milestone 20 — Document canvases (0.8.0)
 
@@ -1472,8 +1472,10 @@ artifacts" and "data-connected components through a reviewed `toolProvider`" ext
 
 Facts this rests on (read 2026-12-04):
 
-- OpenUI's `Renderer` takes `toolProvider: { callTool(name, args): Promise<unknown> }`
-  (`@openuidev/lang-core` 1.2.0, `ToolProvider`). `Query(tool, args, defaults, refresh)` runs
+- OpenUI's `Renderer` takes `toolProvider`: a map `{ [name]: (args) => Promise<unknown> }` or an
+  MCP client with `callTool({ name, arguments })` (`@openuidev/lang-core` 1.2.0, `ToolProvider`;
+  corrected 2026-12-04 by the step 1 fact check, which first read it as
+  `{ callTool(name, args) }`). DAD passes the map. `Query(tool, args, defaults, refresh)` runs
   without a click and can refresh on an interval; `Mutation` and `@Run` run on a click. Without
   a `toolProvider` none of them run (milestone 14 passes none).
 - docker-agent's HTTP API has no route that calls a tool without a model turn (routes in
@@ -1527,13 +1529,31 @@ Steps:
 
 Done when:
 
-- [ ] Go, unit and component tests above; `npm run typecheck`, `npm test`.
-- [ ] Integration test (mock model): the assistant writes an app canvas that queries a script
+- [x] Go, unit and component tests above; `npm run typecheck`, `npm test`.
+- [x] Integration test (mock model): the assistant writes an app canvas that queries a script
       tool; opening it asks for the grant; after Allow the table shows the tool's output; a
       button's `Mutation` asks and runs; editing `app.openui` asks again.
-- [ ] Real check with the dev model: "make a canvas that shows the word count of each Markdown
+- [x] Real check with the dev model: "make a canvas that shows the word count of each Markdown
       file in this project, using the `text` tool group".
-- [ ] Linux GUI check: grant card, data shown, refresh, Save as canvas from a chat block.
+- [x] Linux GUI check: grant card, data shown, refresh, Save as canvas from a chat block.
+
+Evidence (2026-12-04, Linux): `go test ./...` (canvas-call: web_search cut to 10, group and tool
+name checks, a missing tool, the milestone 17 runner's timeout and output cut); `npm run
+typecheck`; unit and component tests 649 passed in 79 files (`test/openui-tools-fact.test.tsx`
+with the real `Renderer`; `test/app-canvas.test.ts`: tool use, unlisted tool refused, hash,
+grants, throttle; `test/app-canvas-view.test.tsx`: grant card, changed source asks again,
+mutation asks, no "allow changes" box for an unlisted tool). Integration suite 105 passed in 28
+files, with `test/integration/app-canvas.test.ts` (mock model reads `app_canvas_guide` without a
+card, writes `app.openui` and `CANVAS.md` after two cards) and `app-canvas-view.test.tsx` (real
+`dad-bridge canvas-call` and real uv: grant, then "Files: 2", the `save_note` Mutation asks and
+writes `note.txt`, an edit asks again). Real check and GUI check together with the dev model on
+Xvfb (`.work/gui-m21/`): the first run wrote a static document with typed-in numbers (finding,
+fixed by an instruction line pinned in `test/openui-instructions.test.ts`); the second read the
+guide and wrote an app canvas using `text/word_count`, each write's diff card read before
+approval. The grant card, data (3 files, 24 words, table and chart), Refresh after adding a file
+(4 files, 32 words), the About tab, Save as canvas from a chat block, the changed-since card with
+the problem list, and Fix with agent were each screenshotted and read. Not seen in the GUI: a
+Mutation dialog (the dev model's app had none; the integration test covers it).
 
 Check on Windows: a script tool feeding an app canvas from a folder path with spaces; a
 mutation that writes a file; grants survive a restart; layout not verified on Windows.

@@ -2389,3 +2389,44 @@ Housekeeping: the test app, the two local SearXNG servers of milestone 19 and th
 runtime were stopped by executable path under `.work/`.
 
 Not verified yet: the "Check on Windows" list (with the 0.8.0 candidate; layout not verified on Windows).
+
+## Milestone 21 — App canvases (2026-12-04, ships in 0.8.0)
+
+Done: `dad-bridge canvas-call` (`bridge/canvascall.go`) runs one tool of a script-tool group
+with the milestone 17 runner, or `web/web_search` through the user's SearXNG, and prints
+`{"event":"done","output":…}`. `src/runtime/app-canvas.ts` reads which tools an app uses from
+the parse result, hashes the tool list and source, and builds OpenUI's tool provider: unlisted
+tools refused, reads throttled, changes asked. `src/stores/app-canvas.ts` keeps grants in
+`DAD_HOME/canvas-grants.json` and state in `DAD_HOME/engine/canvas-state/`. The Canvases screen
+shows `kind: app` canvases in an App tab (grant card, problem list with Fix with agent) and an
+About tab. OpenUI blocks in replies have a Save as canvas button. The app canvas guide is
+generated from OpenUI's prompt sections (`npm run gen:openui` writes `bridge/canvasapp.md`).
+
+Design changes (rule 3):
+
+- **The guide is a tool, `app_canvas_guide` in `dad-mcp canvas-tools`**, not a `_dad/` file: the
+  Query, Mutation and Action sections are about 1,700 tokens, which would push the root agents'
+  instructions past milestone 14's 4,000-token budget on every turn. The tool also lists the
+  tool groups an app can use now. Two lines in `assistant.md` and `team-lead.md` say when to
+  call it.
+- **The builder writes the canvas on its own card**, not in the same Apply as a staged tool:
+  the builder got `canvas-tools` (writes ask, as for the other agents) instead of a new staged
+  change kind. Apply stays for agent files, skills and `.env`.
+- **Refresh below 10 s**: OpenUI's interval cannot be changed from outside, so the provider makes
+  a read of the same tool and arguments wait until 10 s after the last one and while the window
+  is hidden. A successful change lets the next read through.
+- **`toolProvider` shape**: the fact check found a function map or an MCP client, not
+  `{ callTool(name, args) }`; the roadmap fact is corrected.
+- **Integration split**: vitest's jsdom AbortSignal breaks Node's streaming fetch ("HTTP 0"),
+  so the model test runs in the node environment and the view test in jsdom with the real
+  helper and uv but no runtime.
+
+GUI findings, each fixed and pinned: the dev model typed counts into a document canvas and
+tried to read `app_canvas_guide` as a file (instruction line, `test/openui-instructions.test.ts`);
+"Also run changes without asking" showed for a mutation on an unlisted tool
+(`test/app-canvas-view.test.tsx`).
+
+Evidence: see the milestone's "Evidence" paragraph in `docs/ROADMAP.md`.
+
+Not verified yet: a Mutation dialog in the GUI with a real model (covered by the integration
+test); the "Check on Windows" list (with the 0.8.0 candidate; layout not verified on Windows).

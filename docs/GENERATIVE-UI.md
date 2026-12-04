@@ -27,6 +27,9 @@ compatibility; settings; checks on Linux and Windows and with local models.
 Out of scope (recorded in section 14 as later extensions of the same foundation): persistent
 artifacts, dashboards and their editing, generated applications, live data bindings and refresh
 (`Query`, `Mutation`, `@Run`), MCP tools called from components, scripting, any extra service.
+Roadmap 0.8 milestone 21 adds the first of these outside conversations: app canvases, persistent
+programs with `Query` and `Mutation` on DAD's own tools behind a grant (ARCHITECTURE section 5,
+"App canvases"). Blocks in chat stay as described here, without tools.
 
 Two independent switches, never mixed up:
 - **Rendering capability** (the app): any assistant message from any agent that contains an
@@ -447,9 +450,11 @@ milestone 13 is done first).
 
 ## 14. Later extensions (not in milestone 14)
 
-Persistent artifacts and dashboards rendered by the same registry and `OpenUIBlock`; editable
-generated interfaces; data-connected components through a reviewed `toolProvider` that routes
-through docker-agent tools and their approvals; specialised DAD components (git history,
+Persistent artifacts and dashboards rendered by the same registry and `OpenUIBlock` (done for
+canvases in 0.8 milestone 21); editable generated interfaces; data-connected components through
+a reviewed `toolProvider` (done in milestone 21 for DAD's own tools through `dad-bridge
+canvas-call` and a grant, not through docker-agent: its HTTP API has no route that calls a tool
+without a model turn; other MCP servers stay a later extension); specialised DAD components (git history,
 repository analytics, SQL results, monitoring, topology, project views); opt-in OpenUI
 instructions for custom agents (a "Use DAD interfaces" switch that adds the `_dad/` files to a
 user's agent through the Agents screen); option A (react-ui) if its peers allow it.
