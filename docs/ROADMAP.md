@@ -905,8 +905,8 @@ the release is cut only after the user's go-ahead.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 16. Agent builder and agent overview | 0.8.0 | planned |
-| 17. Script tools: DAD's own MCP toolbox | 0.8.0 | planned |
+| 16. Agent builder and agent overview | 0.8.0 | built; Windows check pending |
+| 17. Script tools: DAD's own MCP toolbox | 0.8.0 | built; Windows check pending |
 
 ### Milestone 16 — Agent builder and agent overview (0.8.0)
 
@@ -994,17 +994,24 @@ Steps:
 
 Done when:
 
-- [ ] Go tests for `dad-bridge agent-tools`; unit and component tests above; `npm run typecheck`,
+- [x] Go tests for `dad-bridge agent-tools`; unit and component tests above; `npm run typecheck`,
       `npm test`.
-- [ ] Integration test (mock model scripted to call the tools): "add this MCP server to agent X"
+- [x] Integration test (mock model scripted to call the tools): "add this MCP server to agent X"
       stages a file, Apply writes it, the restarted runtime lists the server's tools; a secret
       reaches `.env` and not `dad.log`.
-- [ ] Integration test: "make a skill from chat Y" reads the chat and stages a `SKILL.md` that a
+- [x] Integration test: "make a skill from chat Y" reads the chat and stages a `SKILL.md` that a
       new chat then lists.
-- [ ] Real check with the dev model (`.work/dev-llm.env`): the builder creates a two-agent team
+- [x] Real check with the dev model (`.work/dev-llm.env`): the builder creates a two-agent team
       that passes `check-agent` and answers one message.
-- [ ] Linux GUI check: overview of `team` shows the tree, tools and skills; Change with builder,
+- [x] Linux GUI check: overview of `team` shows the tree, tools and skills; Change with builder,
       Apply, the card list updates; Edit YAML on a built-in asks for the layer.
+
+Evidence (2026-12-04): Go tests, 554 unit tests, the integration suite (94 tests, 23 files) on
+Linux; `test/integration/builder.test.ts` stages and applies the server, key, skill and tool, and
+reads `list_chats` (`read_chat` is covered by the Go tests); the real and GUI checks ran on Linux
+with the dev model (`haiku` team built, applied and answered; `word_count` built, tried, applied
+and used by `assistant` after approval). The "Check on Windows" lists of milestones 16–23 run on
+the lab machine with the release candidate, before 0.8.0 is cut.
 
 Check on Windows: Apply with a folder path containing spaces; `DAD_BRIDGE` command starts with a
 `.exe` path; a staged MCP server listed; layout not verified on Windows.
@@ -1083,15 +1090,15 @@ Steps:
 
 Done when:
 
-- [ ] Go tests and unit/component tests above; `npm run typecheck`, `npm test`.
-- [ ] Integration test (mock model): the builder stages a tool, `try_tool` asks and runs it,
+- [x] Go tests and unit/component tests above; `npm run typecheck`, `npm test`.
+- [x] Integration test (mock model): the builder stages a tool, `try_tool` asks and runs it,
       Apply publishes it into a group attached to an agent, a new chat on that agent calls it
       after approval and gets the script's output.
-- [ ] Integration test: an agent with a deferred group sees only `search_tool`/`add_tool` until it
+- [x] Integration test: an agent with a deferred group sees only `search_tool`/`add_tool` until it
       adds a tool.
-- [ ] Real check with the dev model: "write a tool that returns the word count of a file, publish
+- [x] Real check with the dev model: "write a tool that returns the word count of a file, publish
       it to group `text`, attach it to `assistant`", then use it in a new chat.
-- [ ] Linux GUI check: Tools section lists the group and tool; Delete asks.
+- [x] Linux GUI check: Tools section lists the group and tool; Delete asks.
 
 Check on Windows: uv downloaded and verified; a tool with one dependency runs from a folder path
 with spaces; timeout kills the process; a listed `env` secret reaches the script and not

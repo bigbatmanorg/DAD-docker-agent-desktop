@@ -2195,3 +2195,48 @@ hard coded … the first thing should be this check"):
   Linux and Windows, then `build`, which published the assets. `update.json` reports 0.7.2.
 - Self-update: the Linux sandbox copy (`.work/rel`) and the lab machine's installed copy updated
   from 0.7.1 to 0.7.2, restarted and logged `[0.7.2] update: Up to date (latest release 0.7.2)`.
+
+## Milestones 16 and 17 — The builder, the Agents overview and script tools (2026-12-04, ships in 0.8.0)
+
+Done: the built-in `builder` agent with DAD's own MCP server (`dad-mcp agent-tools`), staging in
+`projects/<key>/builder-<host pid>/pending/` and the Apply card; the Agents screen as an overview
+(team tree with tool chips, MCP servers, skills, Change with builder in a drawer, Edit YAML in a
+modal window that asks where a built-in copy goes); script tools as uv scripts served by
+`dad-mcp script-tools --group <name>`, uv 0.13.12 pinned in `src/tools.lock.json`, and the Script
+tools section of the Agents screen.
+
+Design changes (rule 3):
+
+- **`command: ${env.DAD_BRIDGE}` does not work.** docker-agent v1.168.1 does not expand `${env.…}`
+  in an MCP `command` (run: the server did not start). It finds a bare name on the `PATH` of its
+  own environment (run: `command: factnode` started a server from a folder put first on `PATH`).
+  So DAD copies its helper to `DAD_HOME/bin/mcp-<sha12>/dad-mcp[.exe]` and puts that folder on
+  docker-agent's `PATH` (`DAD_MCP_DIR`); agent files say `command: dad-mcp`. Milestone 18's
+  `${env.DAD_AGENT_BROWSER}` commands need the same change. Recorded in
+  `docs/DOCKER-AGENT-FACTS.md` and architecture section 3.4i.
+- **uv blocks must not touch.** uv reads `# /// script` directly followed by `# /// dad-tool` as one
+  block and fails; the tool format needs an empty line between them, and the bridge refuses
+  adjacent blocks with that explanation.
+- **uv lock in its own file** (`src/tools.lock.json`), because `scripts/fetch-runtime.mjs
+  --write-lock` rewrites `src/runtime.lock.json`.
+
+Bugs found by the real checks and fixed with a failing test first: `try_tool` failed before the
+first group existed, because uv is installed only then (the builder config now carries the pinned
+uv asset and the bridge downloads and checks it on first use); the Script tools section stayed
+stale after Apply (it now reads the tools folder again when the runtime restarts).
+
+Evidence: `go test ./...`; `npm run typecheck`; `npm test` (554 passed); the integration suite on
+Linux (94 passed, 23 files), including `builder.test.ts` (6 tests: staging an MCP server, key,
+skill, group and tool without approvals; a rejected file explained to the model; Apply writing the
+files and the agent listing its MCP tools with the key absent from every output; the tool through
+`dad-mcp script-tools`; a deferred group found, added and run after approval in a new chat).
+Linux GUI check with the dev model (`.work/gui-m16/*.png`): the `team` overview with its tree and
+chips; Edit YAML on a built-in asks "In this folder / In all folders"; New agent opened a builder
+chat that staged a `haiku` team, Apply wrote it, the runtime restarted, the overview showed it and
+a new chat with it delegated to the poet and answered; New tool with builder staged group `text`,
+`word_count` and an `assistant` copy, `try_tool` asked and returned 7, Apply published it, a new
+`assistant` chat found it with `search_tool`, asked before the call and answered 7 words; the
+Script tools section shows the script, "used by assistant", and Delete asks.
+
+Not verified yet: the "Check on Windows" lists (run with the 0.8.0 candidate on the lab machine);
+a changed global agent reaches other folders' runtimes only at their next restart.
