@@ -766,12 +766,12 @@ Release: `npm run release -- minor` (0.7.0), then the report in
 ## v0.7.0 → v0.7.1 (every built-in provider, ChatGPT sign-in)
 
 **Status: planned on 2026-12-04 at the user's request ("expose it and plan next mini release");
-built the same day ("Yes, build it"), report in `docs/PROGRESS.md`. Cutting 0.7.1 still needs the user's go-ahead** (`CLAUDE.md` "Releasing" covers releases up to
-0.7.0 only). Every milestone check listed at the top of this file applies.
+built the same day ("Yes, build it") and released as 0.7.1 after the user's go-ahead ("Push and
+release"). Report in `docs/PROGRESS.md`.** Every milestone check listed at the top of this file applies.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 15. Every built-in provider, ChatGPT sign-in | 0.7.1 | done, not released |
+| 15. Every built-in provider, ChatGPT sign-in | 0.7.1 | released 2026-12-04 |
 
 Why: docker-agent v1.168.1 already supports more than DAD offers, so this milestone exposes what
 the engine has and ports nothing new into it. What was checked in the source
@@ -871,6 +871,9 @@ Open problems:
 - The real check above is not done yet: it needs the user's ChatGPT account.
 - The token refresh against the real auth.openai.com is unverified for the same reason
   (docker-agent refreshes against a fixed address, so a fake server cannot stand in).
+- The planned Apache-2.0 note "in the release's third-party notices": DAD's release has no
+  notices file (nothing else it ships has one either). The ported code credits upstream in the
+  header of `bridge/chatgpt.go`. Adding a notices file to the release is for the user to decide.
 
 Check on Windows: sign-in against the fake server writes an owner-only `chatgpt-auth.json`; the
 browser opens; port 1455 in use gives the error; one turn on the mock; layout not verified on

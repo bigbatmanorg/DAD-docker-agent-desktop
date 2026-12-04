@@ -2064,10 +2064,10 @@ docker-agent joins them, as the system prompt; no tools were offered.
   approval (2026-12-04): the `build` job, which publishes, now `needs: bridge-tests`, so a failing
   test on either system stops the release.
 
-## Milestone 15 — Every built-in provider, ChatGPT sign-in (0.7.1, not released)
+## Milestone 15 — Every built-in provider, ChatGPT sign-in (0.7.1)
 
-Done on 2026-12-04 at the user's request ("Yes, build it"). Not released: cutting 0.7.1 needs the
-user's go-ahead.
+Done on 2026-12-04 at the user's request ("Yes, build it"); released the same day after the
+user's go-ahead ("Push and release").
 
 **What was done:**
 - `dad-bridge chatgpt` (`bridge/chatgpt.go`, architecture 3.4h): `login`, `status`, `logout`.
@@ -2124,3 +2124,12 @@ user's go-ahead.
 - docker-agent's not-signed-in error tells the user to run `docker agent setup`, and DAD shows it
   unchanged.
 - The `dad.log` line `removed=CHATGPT_OAUTH_TOKEN` also appears when no such line was in `.env`.
+
+**Release 0.7.1:**
+- `npm run release -- patch` tagged `v0.7.1`. Workflow run 47282969059 passed: `bridge-tests` on
+  Linux and Windows, then `build`, which published the assets. `update.json` reports 0.7.1.
+- Self-update: the Linux sandbox copy (`.work/rel`) and the lab machine's installed copy updated
+  from 0.7.0 to 0.7.1, restarted and logged `[0.7.1] update: Up to date (latest release 0.7.1)`
+  (`dad.log`).
+- Open: the real-account check (sign-in, one reply, refresh) and an Apache-2.0 notices file in
+  the release (DAD ships none; the ported code credits upstream in its source header).
