@@ -255,9 +255,15 @@ docker-agent found issues, not a helper error. Outputs are redacted and without 
 3.4e. Timeout and bad input: `{"event":"error","message":"…"}`. The "Logs and doctor" dialog (roadmap
 0.5 milestone 9) shows the report.
 
-### 3.4g `dad-bridge toolsets` and `dad-bridge oauth`
+### 3.4g `dad-bridge toolsets`, `dad-bridge skills` and `dad-bridge oauth`
 
-For the MCP servers of an agent (roadmap 0.5 milestone 11), with the engine fields of 3.4e:
+For the MCP servers (roadmap 0.5 milestone 11) and skills (milestone 12) of an agent, with the
+engine fields of 3.4e:
+
+- `skills` with `"file"`, as `toolsets`: `<runtime> debug skills --json <engine flags> -- <file>`,
+  run in `"dir"` (docker-agent finds local skills from the working folder), prints
+  `{"event":"done","output":"<JSON>"}` with each skill's name, description, `forked` and the path
+  of its SKILL.md.
 
 - `toolsets` with `"file"` (the agent as staged for the folder's runtime): `<runtime> debug toolsets
   --json <engine flags> -- <file>`, 90 s limit (it starts the agent's MCP servers), prints
@@ -368,6 +374,9 @@ DAD does not create `.dad` inside a project by itself; only "Customize for this 
 "New agent" in this folder (Agents screen) write `<folder>/.dad/agents/<name>.yaml`, after a
 confirmation that says so. Skills (`.agents/skills`, `.claude/skills`,
 `~/.agents/skills`) and `AGENTS.md` are discovered by docker-agent; DAD adds no convention for them.
+The Skills section of the Agents screen (0.5 milestone 12) creates a skill only in a folder
+docker-agent searches: `<folder>/.agents/skills`, `~/.agents/skills`, or a local folder a listed
+skill lives in, after the user chose it.
 
 ## 5. Agents
 
@@ -589,6 +598,16 @@ providers:
   unreported cost, a `context_limit` of 0 or a cost of $0 for tokens is shown as unknown. The raw
   event log is kept for the latest turn only (the previous turn's log is dropped when the next one
   starts) and shown redacted.
+- **Skills (roadmap 0.5 milestone 12).** A section of an agent on the Agents screen
+  (`src/ui/agents/SkillsPanel.tsx`, helpers in `src/runtime/skills.ts`): which team member uses
+  which skills (the `skills` field of the resolved config), the skills docker-agent finds for the
+  folder (`dad-bridge skills` on the staged file, run in the folder), a SKILL.md with its
+  frontmatter (split as docker-agent does; unknown keys shown) and its body through the sanitized
+  Markdown renderer, never run. "Edit" only for a SKILL.md in a local skill folder docker-agent
+  searches (not the engine cache, where remote skills are kept); the file keeps its line ends and
+  is written through a temporary file and a rename, then listed again. "New skill" writes
+  `<root>/<name>/SKILL.md` in a folder named in section 4. Calls of `read_skill`,
+  `read_skill_file` and `run_skill` in the folder's open chats are listed.
 - **MCP servers (roadmap 0.5 milestone 11).** A section of an agent on the Agents screen
   (`src/ui/agents/McpPanel.tsx`, helpers in `src/runtime/mcp.ts`): the MCP toolsets of the resolved
   file (`GET /api/agents/:id`; env and header values are dropped before display), "Show tools"
@@ -704,7 +723,9 @@ Screens:
 ## 10. Not in v0.4
 
 Visual agent editing (schema forms, agent graph), model catalog screen, editing or removing MCP
-servers other than in the YAML (0.5 milestone 11 lists them and adds one), skills manager, editing files, a Git panel (branches, commits; 0.5 milestone 10 adds a read-only file
+servers other than in the YAML (0.5 milestone 11 lists them and adds one), deleting or
+moving skills, editing remote or inline skills (0.5 milestone 12 lists, shows, creates and edits
+local ones), editing files, a Git panel (branches, commits; 0.5 milestone 10 adds a read-only file
 browser and diff viewer),
 plans, evaluations, agent sharing, protocol servers, remote runtimes, in-app runtime version
 switching, session cost history, PDF and binary attachments, macOS, ARM. For several folders: one

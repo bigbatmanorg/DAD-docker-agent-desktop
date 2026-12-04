@@ -44,6 +44,26 @@ func TestToolsetsArgsAndOutput(t *testing.T) {
 	}
 }
 
+func TestSkillsArgs(t *testing.T) {
+	req := fakeEngine(t, "echo-args")
+	file := filepath.Join(req.ConfigDir, "a.yaml")
+	code, ev, _ := lastEvent(func(e *emitter) int {
+		return runSkills(strings.NewReader(engineLine(req, map[string]any{"file": file})), e)
+	})
+	if code != 0 || ev["event"] != "done" {
+		t.Fatalf("code %d %v", code, ev)
+	}
+	rec, _ := os.ReadFile(filepath.Join(req.ConfigDir, "args.txt"))
+	if !strings.HasPrefix(string(rec), "debug\nskills\n--json\n") || !strings.Contains(string(rec), "\n--\n"+file+"\n") {
+		t.Fatalf("args:\n%s", rec)
+	}
+	if code, _, _ := lastEvent(func(e *emitter) int {
+		return runSkills(strings.NewReader(engineLine(req, map[string]any{"file": "rel.yaml"})), e)
+	}); code != 1 {
+		t.Fatal("relative file accepted")
+	}
+}
+
 func TestToolsetsFailureAndSecrets(t *testing.T) {
 	req := fakeEngine(t, "fail")
 	code, ev, all := lastEvent(func(e *emitter) int {

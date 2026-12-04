@@ -20,6 +20,7 @@ import { useDefaultAgent } from '../chat/AgentPicker.tsx';
 import { Badge } from '../kit/badge.tsx';
 import { AgentModelMenu } from '../chat/ChatMenus.tsx';
 import { McpPanel } from './McpPanel.tsx';
+import { SkillsPanel } from './SkillsPanel.tsx';
 import { MemoryNavItem, MemoryPanel } from './MemoryPanel.tsx';
 
 /** The Agents screen's selection that shows the shared memory instead of an agent. */
@@ -380,6 +381,7 @@ function AgentDetail({ agent }: { agent: AgentInfo }) {
       </div>
       {problem ? <pre className="max-h-40 shrink-0 overflow-auto whitespace-pre-wrap rounded-md bg-destructive/10 p-2 text-xs text-destructive" role="alert">{problem}</pre> : null}
       {editing === null ? <McpPanel agent={agent.name} config={config} control={control} text={text} writable={writable} saveText={saveText} /> : null}
+      {editing === null ? <SkillsPanel agent={agent.name} config={config} control={control} /> : null}
       {editing !== null ? (
         <div className="flex min-h-80 flex-1 flex-col gap-2">
           <Textarea aria-label="Agent YAML" spellCheck={false} wrap="off" className="min-h-80 flex-1 whitespace-pre font-mono text-xs" value={editing} onChange={(e) => setEditing(e.target.value)} />

@@ -1735,7 +1735,7 @@ runs code (list in `bridge/open.go`) or they are executable on Linux. "Reveal fo
 **Not verified:** "Open in editor" with a real program on either system (the check in the helper
 is unit-tested; starting an editor was left out); layout on Windows beyond the screenshots.
 
-## 0.5 milestone 11: MCP servers (2026-12-04, ships in 0.7.0)
+## 0.5 milestone 11 — MCP servers (2026-12-04, ships in 0.7.0)
 
 **Done.** A section "MCP servers" under each agent on the Agents screen: the servers of the
 resolved file (local command, remote address, catalog ref; names of env variables and headers,
@@ -1778,3 +1778,48 @@ check-write-restart-rollback path.
 
 **Not verified:** sign-in with a real OAuth server (needs an account at a hosted MCP server);
 layout on Windows beyond the screenshots.
+
+## 0.5 milestone 12 — Skills (2026-12-04, ships in 0.7.0)
+
+**Done.** A section "Skills" under each agent on the Agents screen: which team member uses which
+skills (the resolved config's `skills` field: local, remote addresses, name filters, inline
+skills), **Show skills** through the new `dad-bridge skills` (`docker-agent debug skills --json`,
+run in the chat folder), a skill's SKILL.md with its frontmatter split as docker-agent does
+(unknown keys shown) and its body through the sanitized Markdown renderer, **Edit** for a local
+SKILL.md (line ends kept, written through a temporary file and a rename, then listed again with a
+toast saying how docker-agent reads it), **New skill** in the folder's `.agents/skills`,
+`~/.agents/skills` or a local folder a listed skill lives in, and the `read_skill`,
+`read_skill_file` and `run_skill` calls of the folder's open chats. Remote skills (in the engine
+cache) and inline skills are shown, not edited. Architecture 3.4g, sections 4 and 8; facts
+"Skills"; README.
+
+**Decision.** The roadmap says "New skill only inside a skill folder the runtime reported". With no
+skill yet there is no reported folder, so DAD also offers the two standard folders docker-agent
+always searches for the chat folder (`<folder>/.agents/skills`, `~/.agents/skills`, from the
+source and checked with the real binary). Names are limited to letters, digits, `.`, `-`, `_` (no
+leading dot: docker-agent skips hidden folders; Windows device names refused).
+
+**Evidence**
+- Go: `TestSkillsArgs` (argument order, relative file refused); the toolsets tests run through the
+  shared code. `go test` passed, `go vet` for Windows clean.
+- Unit (`test/skills.test.ts`, 9): frontmatter (order, quotes, `: ` in values, indented lines,
+  unknown keys, CRLF, missing end), the `skills` field forms, editable paths on Linux (project,
+  parent, home flat/recursive, hidden, `..`, sibling prefix, cache, inline) and Windows (case,
+  either separator, spaces, another drive), name checks, the new file read back, skill tool calls
+  in chats. Component (`test/skills-panel.test.tsx`, 4): list, frontmatter and Markdown, remote
+  read-only, edit keeps CRLF, create in the project folder, a taken name, an agent without skills.
+  Whole suite 372 passed, typecheck clean. Integration (`test/integration/skills.test.ts`, real
+  docker-agent, HOME and USERPROFILE in the test folder): no skill, then a CRLF SKILL.md is listed
+  with its path (scope "project"), and a chat's `read_skill` returns its body without a runtime
+  restart. Suite 71 passed.
+- Linux GUI (Xvfb, AT-SPI, HOME set to a test folder): "deploy" listed as "this folder", its
+  frontmatter (with `x-owner`) and Markdown shown; edited and saved (bytes checked: CRLF kept;
+  toast "docker-agent reads it as deploy"); "it-notes" created through the form and shown; a chat
+  with the agent called `read_skill` and finished; "Used in open chats: it-notes read … done".
+- Windows (lab machine, built copy, USERPROFILE set to a test folder, folder `folder S`, skill
+  folder `my deploy` with a CRLF SKILL.md): listed (1), shown, edited (new text, CRLF only),
+  listed again, new skill created and listed (2), a chat read it and finished, the use listed
+  (UIA), screenshots.
+
+**Not verified:** a remote skill source (needs a published skills repository) and `run_skill`
+(fork) with a real model; layout on Windows (the lab window is small; screenshots only).

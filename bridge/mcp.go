@@ -24,26 +24,37 @@ var oauthLimit = 30 * time.Second
 // included) and lists their tools, and prints {"event":"done","output":"<the JSON>","stderr":"…",
 // "code":N}. Outputs are redacted as for `doctor`.
 func runToolsets(stdin io.Reader, out *emitter) int {
+	return runDebugList("toolsets", stdin, out)
+}
+
+// runSkills implements `dad-bridge skills` (roadmap 0.5 milestone 12) like `toolsets`: `docker-agent
+// debug skills --json <engine flags> -- <file>`, run in "dir" (local skills are found from the
+// working folder), lists every agent's skills with the path of each SKILL.md.
+func runSkills(stdin io.Reader, out *emitter) int {
+	return runDebugList("skills", stdin, out)
+}
+
+func runDebugList(what string, stdin io.Reader, out *emitter) int {
 	var req struct {
 		engineRequest
 		File string `json:"file"`
 	}
 	if err := readConfigLine(stdin, &req); err != nil {
-		return out.fail("toolsets: %v", err)
+		return out.fail("%s: %v", what, err)
 	}
 	if err := req.validate(); err != nil {
-		return out.fail("toolsets: %v", err)
+		return out.fail("%s: %v", what, err)
 	}
 	if !filepath.IsAbs(req.File) {
-		return out.fail("toolsets: the agent file must be an absolute path")
+		return out.fail("%s: the agent file must be an absolute path", what)
 	}
-	args := append(append([]string{"debug", "toolsets", "--json"}, req.engineFlags()...), "--", req.File)
+	args := append(append([]string{"debug", what, "--json"}, req.engineFlags()...), "--", req.File)
 	res, err := runEngine(&req.engineRequest, args, toolsetsLimit)
 	if err != nil {
-		return out.fail("toolsets: %v", err)
+		return out.fail("%s: %v", what, err)
 	}
 	if res.TimedOut {
-		return out.fail("docker-agent debug toolsets did not finish within %d s", int(toolsetsLimit/time.Second))
+		return out.fail("docker-agent debug %s did not finish within %d s", what, int(toolsetsLimit/time.Second))
 	}
 	if res.Code != 0 {
 		return out.fail("%s", shorten(lastLines(res.Stderr, 20), 4000))

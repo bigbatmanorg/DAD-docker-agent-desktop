@@ -9,7 +9,7 @@ import { parseProjectAgents, parseProjectDefault, type ProjectAgentsChoice } fro
  * Runs `dad-bridge <command>` (a constant word) with one JSON line on stdin. Returns the error
  * message or null, and the `output` field of the done event.
  */
-async function helperRun(bridge: string, command: 'open' | 'check-agent' | 'git' | 'title' | 'doctor' | 'toolsets' | 'oauth', request: object): Promise<{ error: string | null; output: string; done: Record<string, unknown> }> {
+async function helperRun(bridge: string, command: 'open' | 'check-agent' | 'git' | 'title' | 'doctor' | 'toolsets' | 'skills' | 'oauth', request: object): Promise<{ error: string | null; output: string; done: Record<string, unknown> }> {
   const proc = await spawnHelper(bridge, [command]);
   let error: string | null = null;
   let done = false;
@@ -78,6 +78,13 @@ export async function runDoctor(bridge: string, req: EngineRun & { file: string 
   const r = await helperRun(bridge, 'doctor', req);
   if (r.error) throw new Error(r.error);
   return { output: r.output, stderr: String(r.done.stderr ?? ''), code: Number(r.done.code ?? 0) };
+}
+
+/** The skills of every agent of a file (`docker-agent debug skills --json`, run in the chat folder `dir`). */
+export async function listSkills(bridge: string, req: EngineRun & { file: string }): Promise<string> {
+  const r = await helperRun(bridge, 'skills', req);
+  if (r.error) throw new Error(r.error);
+  return r.output;
 }
 
 /** The tools of every agent of a file (`docker-agent debug toolsets --json`; starts its MCP servers). */

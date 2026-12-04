@@ -351,7 +351,7 @@ for release tags; the CI suites on both systems and the self-update check run fo
 | 9. Logs and doctor | 0.5.5 | done (ships in 0.7.0) |
 | 10. File browser and diff viewer | 0.5.6 | done (ships in 0.7.0) |
 | 11. MCP servers | 0.5.7 | done (ships in 0.7.0) |
-| 12. Skills | 0.6.0 | planned |
+| 12. Skills | 0.6.0 | done (ships in 0.7.0) |
 
 ### Milestone 5 — Todo list of a chat (0.5.1)
 

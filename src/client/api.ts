@@ -38,7 +38,9 @@ export interface ToolsetConfig {
 
 /** The parts of GET /api/agents/:id DAD shows (upstream config.Config; `Name` has no JSON tag). */
 export interface AgentFileConfig {
-  agents?: { Name?: string; name?: string; model?: string; description?: string; sub_agents?: string[]; toolsets?: ToolsetConfig[] }[];
+  agents?: { Name?: string; name?: string; model?: string; description?: string; sub_agents?: string[]; toolsets?: ToolsetConfig[];
+    /** false, true (local skills) or a list of sources, name filters and inline skills. */
+    skills?: boolean | (string | { name?: string; description?: string; context?: string })[] }[];
   models?: Record<string, { provider?: string; model?: string }>;
 }
 

@@ -201,6 +201,14 @@ agent's layer, model and sub-agents, its YAML, and these actions:
   `~/.dad/.env` and the agent file refers to it by name (`${NAME}` as an environment variable of a
   local server, or `Authorization: Bearer ${NAME}` for a remote one); the file is checked by
   docker-agent before it is saved.
+- **Skills**: which skills the agent uses (`skills:` in its file) and **Show skills**, the skills
+  docker-agent finds for the folder (in `.agents/skills` and `.github/skills` of the folder and its
+  parents, the folder's `.claude/skills`, and `~/.agents/skills`, `~/.claude/skills`,
+  `~/.codex/skills`).
+  Choosing one shows its SKILL.md: the frontmatter and the text as Markdown. **Edit** changes a
+  local SKILL.md (line ends kept); **New skill** creates `<name>/SKILL.md` in the folder's
+  `.agents/skills`, in `~/.agents/skills` or next to a listed skill. Remote and inline skills are
+  shown, not edited. Skills read or run in the folder's open chats are listed below.
 
 `AGENTS.md` in the folder and skills (`.agents/skills`, `.claude/skills`, `~/.agents/skills`) are
 found by docker-agent itself.
@@ -284,8 +292,9 @@ manifest.
   use take about 0.9–1.1 GB with the window.
 - Message search covers only folders whose runtime runs; folders cannot be reordered by dragging.
 - Several windows (also on the same folder) are fine; they share the list of folders in settings.
-- No visual agent editor (agents are edited as YAML), skills manager or remote runtimes. MCP
-  servers are added with a form but changed or removed in the YAML. The file browser and diff viewer are read-only (no editing, branches or commits); a
+- No visual agent editor (agents are edited as YAML) or remote runtimes. MCP servers are added
+  with a form but changed or removed in the YAML; skills are created and edited, but deleted or
+  renamed in the file manager. The file browser and diff viewer are read-only (no editing, branches or commits); a
   symbolic link to a folder is shown as the folder it points to.
 - PDFs and other binary files cannot be attached.
 - Links other than http and https are copied, not opened.

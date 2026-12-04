@@ -60,6 +60,13 @@ export const DEFAULT_SCENARIOS: Record<string, MockScenario> = {
       { kind: 'text', chunks: ['Note ', 'stored.'] },
     ],
   },
+  // docker-agent's read_skill of the skill the skills integration test creates.
+  readskill: {
+    steps: [
+      { kind: 'tools', calls: [{ name: 'read_skill', args: { name: 'it-notes' } }] },
+      { kind: 'text', chunks: ['Skill ', 'read.'] },
+    ],
+  },
   // A read-only tool call (read_file is annotated read-only).
   read: {
     steps: [

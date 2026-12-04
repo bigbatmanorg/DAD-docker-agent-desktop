@@ -27,12 +27,12 @@ import { Select, Spinner } from '../kit/misc.tsx';
 
 type Config = AgentFileConfig;
 
-async function engine(control: AgentControl): Promise<EngineRun> {
+export async function engine(control: AgentControl): Promise<EngineRun> {
   return engineRun(control.home, control.runtime, engineEnv(control.home, engineSetup(useSettings.getState().settings)), control.folder);
 }
 
 /** The agent file as staged for the folder's runtime (what docker-agent actually loads). */
-async function stagedFile(control: AgentControl, agent: string): Promise<string> {
+export async function stagedFile(control: AgentControl, agent: string): Promise<string> {
   const f = join(stagedAgentsDir(control.projectDir, hostPid()), `${agent}.yaml`);
   if (!(await exists(f))) throw new Error('The agent is not staged for this folder yet; start its runtime first.');
   return f;

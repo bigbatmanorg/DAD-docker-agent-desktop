@@ -417,6 +417,31 @@ as a local stdio server):
   lists sign-ins only on request.
 - There is no way to restart one MCP server (old gap MCP-013): restarting the runtime restarts them.
 
+## Skills (0.5 milestone 12)
+
+Checked in the source (`cmd/root/debug.go`, `pkg/skills/local.go`, `frontmatter.go`,
+`pkg/teamloader/teamloader.go`, `pkg/config/latest/types.go`) and with the real binary
+(`test/integration/skills.test.ts`, Linux GUI and the Windows lab machine):
+
+- `debug skills --json <file>` prints `[{"agent","skills":[{"name","description","forked","path"}]}]`;
+  `path` is missing for an inline skill. Skills are loaded from the working folder of the process
+  (or `--working-dir`), so DAD runs it in the chat folder.
+- An agent uses skills only with `skills:` in its file: `true` (local), or a list of sources
+  (`local`, http(s) addresses), name filters and inline skills (`name`, `description`,
+  `instructions`, …). The resolved config (GET /api/agents/:id) gives `false`, `true` or that list.
+- Local skills: `~/.codex/skills` and `~/.agents/skills` (any depth), `~/.claude/skills` (one
+  level), `<folder>/.claude/skills` (one level), and `.github/skills` and `.agents/skills` (one
+  level) of the folder and each parent up to the home folder (or up to the Git root outside it);
+  later ones win for the same name. Hidden folders and (one level) links are skipped. The home
+  folder is `os.UserHomeDir()`: `HOME`, or `USERPROFILE` on Windows. Remote skills are cached under
+  `<cache dir>/skills`.
+- SKILL.md must start with `---`; keys split at the first `": "` (a value may contain `:`),
+  indented lines continue a key, surrounding quotes are removed; CR LF is accepted. Without a
+  description the skill is ignored; without a name the folder name is used.
+- A skill created while the runtime runs is found by the next chat without a restart; the model
+  reads it with `read_skill` (`{"name"}`; returns the body), `read_skill_file` or, for
+  `context: fork`, `run_skill`. These are ordinary tool calls (category `skills`), read-only.
+
 ## Windows
 
 - Release assets include `docker-agent-windows-amd64.exe` (raw binary, about 140 MB). There is no
