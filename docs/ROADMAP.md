@@ -872,8 +872,9 @@ Open problems:
   ChatGPT account ("not supported when using Codex with a ChatGPT account"). Fix, not released
   yet: `dad-bridge chatgpt models` lists the account's models as Codex CLI does. The model menu
   shows them, a new provider form takes the first, and the sign-in block warns about a saved
-  default the plan does not offer (architecture 3.4h). The list has not yet been read from the
-  real backend.
+  default the plan does not offer (architecture 3.4h). With the user's account the real backend
+  listed eight models, from `gpt-6.2-sol` down to `gpt-5.6-luna`, and not `gpt-5.6`
+  (`DOCKER-AGENT-FACTS.md`).
 - The real check above is not finished: one reply still needs the user's ChatGPT account.
 - The token refresh against the real auth.openai.com is unverified for the same reason
   (docker-agent refreshes against a fixed address, so a fake server cannot stand in).

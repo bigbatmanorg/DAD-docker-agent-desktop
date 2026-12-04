@@ -2160,6 +2160,8 @@ released):
       gpt-5.6-terra, gpt-5.6-luna" and the warning about `gpt-5.6`.
     - The default-model menu lists both models under ChatGPT. Picking `gpt-5.6-terra` saved it.
     - No token or code is in the logs.
-- Not verified: the list from the real backend (which `client_version` it wants, what it returns
-  for the user's plan) and one reply with the user's account. Both need the user. Windows GUI
+- Real backend (the user ran the new bridge with their own sign-in): HTTP 200 with
+  `client_version=0.174.0`, eight models, first `gpt-6.2-sol`, last `gpt-5.6-luna`, no `gpt-5.6`.
+  Only model names were printed.
+- Not verified: one reply with the user's account. Both need the user. Windows GUI
   not run for this change; layout not verified on Windows.

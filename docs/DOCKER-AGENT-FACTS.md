@@ -517,8 +517,12 @@ pinned Linux binary, `dad-bridge chatgpt` and a fake auth server plus mock Codex
   answers `{"models":[{"slug","display_name","visibility":"list|hide|none","priority",…}]}`
   (read in openai/codex `codex-rs/codex-api/src/endpoint/models.rs`, `protocol/src/openai_models.rs`
   and `models-manager/src/manager.rs`, which sorts by `priority` and shows `visibility: list`).
-  **[source]** (Codex CLI). docker-agent does not use this list. Not yet run against the real
-  backend.
+  **[source]** (Codex CLI). docker-agent does not use this list.
+- **[run]** by the user on 2026-12-04 with a real Plus sign-in and `dad-bridge chatgpt models`
+  (`client_version=0.174.0`): HTTP 200. In Codex's order, the backend listed `gpt-6.2-sol`,
+  `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna` and
+  `gpt-5.6-luna`. Neither `gpt-5.6` nor `gpt-5.6-sol` is on the list, so docker-agent's catalog
+  is behind the backend.
 
 - The catalog entry `chatgpt` (`pkg/model/provider/catalog/providers.json`): `base_url`
   `https://chatgpt.com/backend-api/codex`, `default_model` `gpt-5.6`, token variable
