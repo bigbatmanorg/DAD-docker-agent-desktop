@@ -153,7 +153,9 @@ export const OpenUIBlock = memo(function OpenUIBlock({ source, closed, done, blo
     if (!done) markLive(responseKey);
   }, [done, responseKey, markLive]);
   const sent = useOpenUIState((s) => !!s.sent[chatId]?.[blockKey]);
-  const initialState = useMemo(() => useOpenUIState.getState().forms[chatId]?.[blockKey], [chatId, blockKey]);
+  // Read again each time the renderer is created: after Plain and back, the stored values are newer
+  // than the ones of the first mount.
+  const initialState = useMemo(() => (plain ? undefined : useOpenUIState.getState().forms[chatId]?.[blockKey]), [chatId, blockKey, plain]);
 
   const tooLong = source.length > LIMITS.sourceChars;
   const parsed: ParseResult | null = useMemo(() => {

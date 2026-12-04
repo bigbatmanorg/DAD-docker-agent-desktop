@@ -33,11 +33,11 @@ const text = (after = '') => `Fill this in:\n${F}openui-lang\n${FORM}\n${F}\n${a
 const reply = (chat: string, body: string, done: boolean, messageId = 'msg1'): Assistant =>
   ({ id: `a-${chat}`, sessionId: chat, attribution: 'explicit', agent: 'root', receivedAt: 1, kind: 'assistant', messageId, text: body, reasoning: '', done }) as Assistant;
 
-function Chat({ chat, body, done = true, latest = 'm:msg1', turnActive = false, messageId = 'msg1' }: { chat: string; body: string; done?: boolean; latest?: string | null; turnActive?: boolean; messageId?: string }) {
+function Chat({ chat, body, done = true, latest = 'm:msg1', turnActive = false, messageId = 'msg1', plain = false, item }: { chat: string; body: string; done?: boolean; latest?: string | null; turnActive?: boolean; messageId?: string; plain?: boolean; item?: Assistant }) {
   return (
     <ReplyContext.Provider value={{ chatId: chat, latestReply: latest, turnActive }}>
       <section aria-label={chat}>
-        <ResponseText item={reply(chat, body, done, messageId)} />
+        <ResponseText item={item ?? reply(chat, body, done, messageId)} plain={plain} />
       </section>
     </ReplyContext.Provider>
   );
@@ -178,6 +178,19 @@ describe('OpenUI actions', () => {
     // A closed chat loses its state.
     act(() => useConversations.setState({ open: { chat2: entry() } } as never));
     expect(useOpenUIState.getState().forms.chat1).toBeUndefined();
+  });
+
+  test('(18) form values survive Plain and back to Rich, and a reload with a new item object', () => {
+    const r = streamed();
+    fireEvent.change(name(), { target: { value: 'kept-plain' } });
+    // The same tree with only `plain` changing (the View menu): the block stays mounted, its renderer does not.
+    r.rerender(wrap(<Chat chat="chat1" body={text()} plain />));
+    expect(screen.queryByLabelText('Job name')).toBeNull();
+    r.rerender(wrap(<Chat chat="chat1" body={text()} />));
+    expect(name().value).toBe('kept-plain');
+    // Reload history: a new item object with the same message id, received later.
+    r.rerender(wrap(<Chat chat="chat1" body={text()} item={{ ...reply('chat1', text(), true), id: 'other', receivedAt: 99 }} />));
+    expect(name().value).toBe('kept-plain');
   });
 
   test('@OpenUrl opens through the link helper; nothing is sent', () => {
