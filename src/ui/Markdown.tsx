@@ -15,9 +15,10 @@ import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
 import { memo, type ReactNode } from 'react';
-import ReactMarkdown from 'react-markdown';
-import rehypeSanitize from 'rehype-sanitize';
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
+import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
+import { headingSlug } from '../runtime/canvases.ts';
 
 for (const [n, l] of Object.entries({ bash, sh: bash, shell: bash, go, javascript, js: javascript, json, markdown, md: markdown, python, py: python, typescript, ts: typescript, yaml, yml: yaml, diff, xml, html: xml, powershell, ps1: powershell })) hljs.registerLanguage(n, l);
 
@@ -71,12 +72,40 @@ export function CodeBlock({ code, lang, className }: { code: string; lang?: stri
   );
 }
 
-export const Markdown = memo(function Markdown({ text, onLink }: { text: string; onLink?: (href: string) => void }) {
+/**
+ * `canvas:` links (roadmap 0.8 milestone 20) survive both filters: react-markdown's URL transform
+ * and the sanitizer's protocol list drop every scheme they do not know. Everything else is as before.
+ */
+const schema = { ...defaultSchema, protocols: { ...defaultSchema.protocols, href: [...(defaultSchema.protocols?.href ?? []), 'canvas'] } };
+export const urlTransform = (url: string): string => (/^canvas:/i.test(url) ? url : defaultUrlTransform(url));
+
+function textOf(children: ReactNode): string {
+  if (typeof children === 'string' || typeof children === 'number') return String(children);
+  if (Array.isArray(children)) return children.map(textOf).join('');
+  if (children && typeof children === 'object' && 'props' in children) return textOf((children as { props: { children?: ReactNode } }).props.children);
+  return '';
+}
+
+export interface MarkdownProps {
+  text: string;
+  onLink?: (href: string) => void;
+  /** Renders an image (canvases show their own images); without it images are not loaded. */
+  image?: (src: string, alt: string) => ReactNode;
+  /** Headings get ids from their text (`#heading` links in canvases), with this prefix. */
+  anchorPrefix?: string;
+}
+
+export const Markdown = memo(function Markdown({ text, onLink, image, anchorPrefix }: MarkdownProps) {
+  const heading = (Tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6') =>
+    function H({ children }: { children?: ReactNode }) {
+      return <Tag id={anchorPrefix !== undefined ? anchorPrefix + headingSlug(textOf(children)) : undefined}>{children}</Tag>;
+    };
   return (
     <div className="prose-dad">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeSanitize]}
+        rehypePlugins={[[rehypeSanitize, schema]]}
+        urlTransform={urlTransform}
         skipHtml
         components={{
           a: ({ href, children }) => (
@@ -86,14 +115,16 @@ export const Markdown = memo(function Markdown({ text, onLink }: { text: string;
                 e.preventDefault();
                 if (href) onLink?.(href);
               }}
-              title={href ? `${href} (click to open in your browser)` : undefined}
+              title={href ? (href.startsWith('canvas:') ? `${href} (click to open the canvas)` : `${href} (click to open in your browser)`) : undefined}
             >
               {children}
             </a>
           ),
-          img: ({ src, alt }) => (
-            <span title="Images are not loaded">[image: {alt || (typeof src === 'string' ? src : '')}]</span>
-          ),
+          img: ({ src, alt }) =>
+            image && typeof src === 'string' ? <>{image(src, alt ?? '')}</> : (
+              <span title="Images are not loaded">[image: {alt || (typeof src === 'string' ? src : '')}]</span>
+            ),
+          ...(anchorPrefix !== undefined ? { h1: heading('h1'), h2: heading('h2'), h3: heading('h3'), h4: heading('h4'), h5: heading('h5'), h6: heading('h6') } : {}),
           code: ({ className, children }) => {
             const lang = /language-(\w+)/.exec(className ?? '')?.[1];
             const code = String(children ?? '');

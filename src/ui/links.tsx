@@ -7,6 +7,7 @@ import { openUrl } from '../runtime/agent-ops.ts';
 import { checkLink, TrustedHosts } from '../runtime/links.ts';
 import { useAgents } from '../stores/agents.ts';
 import { useToasts } from '../stores/toasts.ts';
+import { openCanvasHref } from './canvases/open.ts';
 import { confirmAction } from './kit/confirm.tsx';
 
 const trusted = new TrustedHosts();
@@ -19,6 +20,10 @@ function copyInstead(href: string, why: string): void {
 }
 
 export async function openLink(href: string): Promise<void> {
+  if (/^canvas:/i.test(href.trim())) {
+    if (!openCanvasHref(href)) useToasts.getState().push({ level: 'error', title: 'Not a valid canvas link', body: href });
+    return;
+  }
   const c = checkLink(href);
   const bridge = useAgents.getState().app?.bridge;
   if (!c.ok || !bridge) return copyInstead(href, c.ok ? 'The runtime is not running, so the link was copied:' : `${c.reason} Copied:`);

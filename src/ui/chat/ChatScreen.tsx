@@ -1,7 +1,9 @@
 // Chat screen: this folder's chats on the left, the selected conversation on the right.
-import { Bot, MessagesSquare, Settings as Gear } from 'lucide-react';
+import { Bot, LayoutTemplate, MessagesSquare, Settings as Gear } from 'lucide-react';
 import { useAgents } from '../../stores/agents.ts';
 import { AgentsScreen } from '../agents/AgentsScreen.tsx';
+import { CanvasesScreen } from '../canvases/CanvasesScreen.tsx';
+import { showCanvases } from '../canvases/open.ts';
 import { UpdateButton } from './UpdateButton.tsx';
 import { AboutButton } from '../AboutDialog.tsx';
 import { useConversations } from '../../stores/conversations.ts';
@@ -52,6 +54,10 @@ export function ChatScreen(props: ChatScreenProps) {
             <Button size="icon-sm" variant={view === 'agents' ? 'secondary' : 'ghost'} aria-label="Agents" title="Agents" aria-pressed={view === 'agents'} onClick={toggleAgents}>
               <Bot />
             </Button>
+            <Button size="icon-sm" variant={view === 'canvases' ? 'secondary' : 'ghost'} aria-label="Canvases" title="Canvases" aria-pressed={view === 'canvases'}
+              onClick={() => (view === 'canvases' ? setView('chats') : showCanvases())}>
+              <LayoutTemplate />
+            </Button>
             <Button size="icon-sm" variant="ghost" aria-label="Settings" title="Providers" onClick={props.onOpenSetup}>
               <Gear />
             </Button>
@@ -65,6 +71,8 @@ export function ChatScreen(props: ChatScreenProps) {
           <div className="min-h-0 flex-1">
           {view === 'agents' ? (
             <AgentsScreen />
+          ) : view === 'canvases' ? (
+            <CanvasesScreen />
           ) : selected ? (
             <ConversationView key={selected.sessionId} sessionId={selected.sessionId} />
           ) : (

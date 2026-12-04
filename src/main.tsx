@@ -15,6 +15,7 @@ import { useBuilder } from './stores/builder.ts';
 import { assetOf, ensureMcpCommand, ensurePinnedTool, installBrowser, pinnedToolDir, pinnedToolPath, pruneOldMcpDirs } from './provision/tools.ts';
 import { browserHome, computerUseEnv } from './runtime/computer-use.ts';
 import { searchEnv } from './runtime/websearch.ts';
+import { canvasEnv } from './runtime/canvases.ts';
 import { runningPids } from './platform/proc.ts';
 import { getEnv, hostPid } from './platform/env.ts';
 import { startPerfProbe } from './ui/perf.ts';
@@ -335,9 +336,10 @@ async function builderEnv(rt: ProjectRuntime, base: { env: Record<string, string
   const dir = builderDir(rt.projectDir, hostPid());
   stagedDirs.add(dir);
   const last = lastStaged.get(rt.folder);
+  const projectAgents = await loadProjectAgents(rt.projectDir);
   const cfg = builderConfig({
     home: p.home, folder: rt.folder, projectDir: rt.projectDir, agentsDir: last?.agentsDir ?? stagedAgentsDir(rt.projectDir, hostPid()), dir,
-    userHome: await getEnv(isWindows() ? 'USERPROFILE' : 'HOME'), projectAgents: await loadProjectAgents(rt.projectDir),
+    userHome: await getEnv(isWindows() ? 'USERPROFILE' : 'HOME'), projectAgents,
     staged: last?.staged ?? [], runtime: p.runtime, envFile: base.envFile, env: base.env, uv, uvAsset: assetOf('uv'),
   });
   const cfgPath = await writeBuilderConfig(dir, cfg);
@@ -347,6 +349,7 @@ async function builderEnv(rt: ProjectRuntime, base: { env: Record<string, string
     ...mcpEnv({ home: p.home, mcpDirs: dirs, builderConfig: cfgPath, uv, envFile: base.envFile, pathSep: isWindows() ? ';' : ':' }),
     ...computerUseEnv({ home: p.home, pid: hostPid(), projectDir: rt.projectDir, agentBrowser: cu.browser ? pinnedToolPath(p.home, 'agent-browser') : null, chrome }),
     ...searchEnv(useSettings.getState().settings.searchUrl),
+    ...canvasEnv(p.home, rt.folder, projectAgents),
   };
 }
 

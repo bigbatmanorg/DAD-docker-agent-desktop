@@ -442,7 +442,7 @@ function InstructionFiles({ yaml }: { yaml: string }) {
 }
 
 /** The folder the Agents screen works on, chosen among the window's folders (0.4). */
-function FolderPicker() {
+export function FolderPicker({ label = 'Agents of folder' }: { label?: string }) {
   const folders = useSettings((s) => s.settings.workspace.folders);
   const folder = useAgents((s) => s.folder);
   const state = useProject(folder)?.state ?? 'stopped';
@@ -452,7 +452,7 @@ function FolderPicker() {
       <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
         Folder
         <select
-          aria-label="Agents of folder"
+          aria-label={label}
           className="h-7 rounded-md border bg-background px-1 text-[12px] text-foreground"
           value={folder}
           onChange={(e) => {

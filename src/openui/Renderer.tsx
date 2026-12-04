@@ -21,7 +21,13 @@ import { ACTIONS } from './registry.ts';
 export const LIMITS = { sourceChars: 100_000, blocksPerMessage: 20, elements: 2_000, depth: 24 } as const;
 
 /** What the conversation tells its replies: the chat, its latest reply and whether a turn runs. */
-export interface ReplyInfo { chatId: string; latestReply: string | null; turnActive: boolean }
+export interface ReplyInfo {
+  chatId: string;
+  latestReply: string | null;
+  turnActive: boolean;
+  /** Blocks outside a chat (canvas documents, milestone 20) send nothing: why, shown on their buttons. */
+  actionsOff?: string;
+}
 export const ReplyContext = createContext<ReplyInfo>({ chatId: '', latestReply: null, turnActive: false });
 
 const isElement = (v: unknown): v is ElementNode => !!v && typeof v === 'object' && (v as { type?: unknown }).type === 'element';
@@ -186,6 +192,7 @@ export const OpenUIBlock = memo(function OpenUIBlock({ source, closed, done, blo
         if (typeof url === 'string') void openLink(url);
         return;
       }
+      if (reply.actionsOff) return;
       const text = actionMessage(event.humanFriendlyMessage ?? '', event.formState, event.formName, parsed?.root ?? null);
       if (!text) return;
       const conv = useConversations.getState();
@@ -204,10 +211,10 @@ export const OpenUIBlock = memo(function OpenUIBlock({ source, closed, done, blo
       if (!useOpenUIState.getState().markSent(chatId, blockKey)) return;
       void conv.send(chatId, text);
     },
-    [chatId, blockKey, responseKey, reply.latestReply, parsed],
+    [chatId, blockKey, responseKey, reply.latestReply, reply.actionsOff, parsed],
   );
 
-  const actions = useMemo(() => ({ disabledReason: reply.turnActive ? 'The agent is working' : null, sent }), [reply.turnActive, sent]);
+  const actions = useMemo(() => ({ disabledReason: reply.actionsOff ?? (reply.turnActive ? 'The agent is working' : null), sent }), [reply.actionsOff, reply.turnActive, sent]);
   const failed = !streaming && !tooLarge && !plain && (!parsed?.root || problems.some((p) => p.startsWith('parse-exception')));
 
   let body: ReactNode;

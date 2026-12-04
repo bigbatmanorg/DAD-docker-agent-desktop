@@ -20,6 +20,7 @@ import { CodeBlock, Markdown } from '../Markdown.tsx';
 import { ResponseText } from './ResponseText.tsx';
 import { cn, formatTime } from '../utils.ts';
 import { ElicitationCard } from './ElicitationCard.tsx';
+import { CANVAS_TOOLS, CanvasArgs } from '../canvases/CanvasArgs.tsx';
 
 /** Links in model output open in the system browser (src/ui/links.tsx). */
 export function linkClicked(href: string): void {
@@ -221,10 +222,12 @@ function asText(v: unknown): string {
   }
 }
 
-export function ToolArgs({ item }: { item: Pick<ItemOf<'tool'>, 'name' | 'args' | 'argsText' | 'argsValid'> }) {
+/** `pending`: the call waits for approval (a canvas write then diffs against the file as it is now). */
+export function ToolArgs({ item, pending = false }: { item: Pick<ItemOf<'tool'>, 'name' | 'args' | 'argsText' | 'argsValid'>; pending?: boolean }) {
   if (!item.argsValid) return item.argsText ? <Bounded text={item.argsText} /> : <div className="text-xs text-muted-foreground">No arguments yet.</div>;
   const a = (item.args && typeof item.args === 'object' ? item.args : {}) as Record<string, unknown>;
   if (MEMORY_TOOLS.has(item.name)) return <MemoryArgs name={item.name} a={a} />;
+  if (CANVAS_TOOLS.has(item.name)) return <CanvasArgs name={item.name} a={a} live={pending} />;
   if (item.name === 'shell' && typeof a.cmd === 'string') {
     return (
       <div className="flex flex-col gap-1">

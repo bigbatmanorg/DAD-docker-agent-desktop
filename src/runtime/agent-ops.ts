@@ -10,7 +10,7 @@ import { writeDadFiles } from './staging.ts';
  * Runs `dad-bridge <command>` (a constant word) with one JSON line on stdin. Returns the error
  * message or null, and the `output` field of the done event.
  */
-async function helperRun(bridge: string, command: 'open' | 'check-agent' | 'git' | 'title' | 'doctor' | 'toolsets' | 'skills' | 'oauth' | 'chatgpt' | 'search-test', request: object): Promise<{ error: string | null; output: string; done: Record<string, unknown> }> {
+async function helperRun(bridge: string, command: 'open' | 'check-agent' | 'git' | 'title' | 'doctor' | 'toolsets' | 'skills' | 'oauth' | 'chatgpt' | 'search-test' | 'canvas-read', request: object): Promise<{ error: string | null; output: string; done: Record<string, unknown> }> {
   const proc = await spawnHelper(bridge, [command]);
   let error: string | null = null;
   let done = false;
@@ -89,6 +89,16 @@ export async function searchTest(bridge: string, url: string): Promise<number> {
   const r = await helperRun(bridge, 'search-test', { url, query: 'docker agent' });
   if (r.error) throw new Error(r.error);
   return Number(r.done.count ?? 0);
+}
+
+/** One file of a canvas (`dad-bridge canvas-read`: no `..`, no symbolic link), as bytes. */
+export async function canvasRead(bridge: string, root: string, path: string, max: number): Promise<Uint8Array> {
+  const r = await helperRun(bridge, 'canvas-read', { root, path, max });
+  if (r.error) throw new Error(r.error);
+  const bin = atob(String(r.done.base64 ?? ''));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
 }
 
 /** The skills of every agent of a file (`docker-agent debug skills --json`, run in the chat folder `dir`). */

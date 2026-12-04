@@ -22,7 +22,7 @@ export interface AgentControl {
 export interface ProjectAgents { names: string[]; choice: ProjectAgentsChoice | null }
 
 interface AgentsStore {
-  view: 'chats' | 'agents';
+  view: 'chats' | 'agents' | 'canvases';
   selected: string | null;
   /** The folder the Agents screen shows. */
   folder: string | null;
@@ -38,7 +38,7 @@ interface AgentsStore {
    * every running runtime of the window; asks first while a turn runs (set by main.tsx).
    */
   setInstructions: ((on: boolean) => Promise<'done' | 'cancelled'>) | null;
-  setView(view: 'chats' | 'agents'): void;
+  setView(view: 'chats' | 'agents' | 'canvases'): void;
   select(name: string | null): void;
   setFolder(folder: string | null): void;
 }

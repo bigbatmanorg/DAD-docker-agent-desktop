@@ -71,7 +71,7 @@ export function ApprovalPanel({ sessionId, approval }: { sessionId: string; appr
       {approval.definition?.description ? <div className="mb-2 text-xs text-muted-foreground">{approval.definition.description}</div> : null}
       <div className="mb-3 max-h-64 overflow-auto">
         <RowErrorBoundary>
-          <ToolArgs item={{ name: approval.toolName, args: approval.args, argsText: approval.argsText, argsValid: approval.args !== undefined }} />
+          <ToolArgs item={{ name: approval.toolName, args: approval.args, argsText: approval.argsText, argsValid: approval.args !== undefined }} pending />
         </RowErrorBoundary>
       </div>
       {rejecting ? (
