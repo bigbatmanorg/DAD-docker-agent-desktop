@@ -8,7 +8,7 @@
 //	dad-bridge git                         one JSON line {"dir","query"} on stdin: git status or diff --numstat
 //	dad-bridge check-agent                 one JSON line on stdin: validate an agent file with docker-agent
 //	dad-bridge memory                      one JSON line {"db","op","id"}: list or delete memory entries
-//	dad-bridge list-models                 one JSON line {"baseUrl","keyVar","envFile"}: an endpoint's models
+//	dad-bridge list-models                 one JSON line {"baseUrl","keyVar","envFile","api","timeoutMs","request","credentials"}: models, a test request or the cloud login
 //	dad-bridge chatgpt                     one JSON line {"action","configDir"}: ChatGPT sign-in (status, login, logout, models)
 //	dad-bridge copy-self --out <path>      copy this binary to path (the dad-mcp command), mode 0755
 //	dad-bridge browser-install --bin <agent-browser> --home <dir>   install Chrome for Testing under dir
