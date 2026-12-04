@@ -503,8 +503,8 @@ pinned Linux binary, `dad-bridge chatgpt` and a fake auth server plus mock Codex
   `originator: codex_cli_rs`. An agent file can point a `provider: chatgpt` model at another
   `base_url`. **[run]**
 - With the file removed, the next run is refused before it starts (HTTP error on the stream:
-  `failed to get models: chatgpt provider: not signed in with a ChatGPT account; sign in with
-  \`docker agent setup\` …`). **[run]**
+  "failed to get models: chatgpt provider: not signed in with a ChatGPT account; sign in with
+  `docker agent setup` …"). **[run]**
 - Not run: the token refresh against the real auth.openai.com (needs a real account).
 
 - The catalog entry `chatgpt` (`pkg/model/provider/catalog/providers.json`): `base_url`
