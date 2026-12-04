@@ -18,7 +18,7 @@ export interface MockToolCall {
 
 export type MockStep =
   | { kind: 'text'; chunks: string[]; delayMs?: number; reasoning?: string[] }
-  | { kind: 'tools'; calls: MockToolCall[]; preText?: string; /** Pause before the calls are sent. */ delayMs?: number };
+  | { kind: 'tools'; calls: MockToolCall[]; preText?: string; /** Pause before the calls are sent. */ delayMs?: number; reasoning?: string[] };
 
 export interface MockScenario {
   /** Steps keyed by number of tool-result rounds already seen in this turn (0 = first response). */
@@ -32,7 +32,46 @@ function bigOutput(bytes: number): MockScenario {
   return { steps: [{ kind: 'tools', calls: [{ name: 'shell', args: { cmd } }] }, { kind: 'text', chunks: ['Big ', 'done.'] }] };
 }
 
+/**
+ * A long autonomous turn (roadmap 0.5 milestone 13, compact activity view): reasoning, eight
+ * reads, a search, a listing, text, an edit, a write, two shell commands (the second fails), a
+ * parallel batch of three, an unknown tool, a delegation to "helper" (which reads two files) and
+ * a final answer. The files f1.txt … f8.txt are expected in the chat folder.
+ */
+function activityScenario(): MockScenario {
+  const read = (n: number): MockStep => ({ kind: 'tools', delayMs: 120, calls: [{ name: 'read_file', args: { path: `f${n}.txt` } }] });
+  return {
+    steps: [
+      { kind: 'tools', reasoning: ['Let me ', 'look at ', 'the files ', 'first.'], delayMs: 120, calls: [{ name: 'read_file', args: { path: 'f1.txt' } }] },
+      ...[2, 3, 4, 5, 6, 7, 8].map(read),
+      { kind: 'tools', delayMs: 120, calls: [{ name: 'search_files_content', args: { path: '.', query: 'line' } }] },
+      { kind: 'tools', delayMs: 120, calls: [{ name: 'list_directory', args: { path: '.' } }] },
+      { kind: 'tools', preText: 'I read the files; now I change one. ', reasoning: ['The first ', 'file needs ', 'an edit.'], delayMs: 120, calls: [{ name: 'edit_file', args: { path: 'f1.txt', edits: [{ oldText: 'line 1', newText: 'LINE 1' }] } }] },
+      { kind: 'tools', delayMs: 120, calls: [{ name: 'write_file', args: { path: 'summary.txt', content: 'eight files read\n' } }] },
+      { kind: 'tools', delayMs: 120, calls: [{ name: 'shell', args: { cmd: 'echo checked' } }] },
+      { kind: 'tools', delayMs: 120, calls: [{ name: 'shell', args: { cmd: 'exit 3' } }] },
+      { kind: 'tools', preText: 'One command failed; I look again in parallel. ', delayMs: 120, calls: [
+        { name: 'read_file', args: { path: 'f2.txt' } },
+        { name: 'search_files_content', args: { path: '.', query: 'LINE' } },
+        { name: 'list_directory', args: { path: '.' } },
+      ] },
+      { kind: 'tools', delayMs: 120, calls: [{ name: 'no_such_tool', args: { x: 1 } }] },
+      { kind: 'tools', delayMs: 120, calls: [{ name: 'transfer_task', args: { agent: 'helper', task: '[[subread]] read f3 and f4', expected_output: 'what they say' } }] },
+      { kind: 'text', reasoning: ['Everything ', 'is done.'], chunks: ['All ', 'done: ', 'eight files read, ', 'one edited, ', 'a summary written.'], delayMs: 40 },
+    ],
+  };
+}
+
 export const DEFAULT_SCENARIOS: Record<string, MockScenario> = {
+  activity: activityScenario(),
+  // The helper's part of [[activity]]: two reads, then its answer.
+  subread: {
+    steps: [
+      { kind: 'tools', delayMs: 120, calls: [{ name: 'read_file', args: { path: 'f3.txt' } }] },
+      { kind: 'tools', delayMs: 120, calls: [{ name: 'read_file', args: { path: 'f4.txt' } }] },
+      { kind: 'text', chunks: ['f3 and f4 ', 'have one line each.'] },
+    ],
+  },
   // Incremental streaming with multibyte content.
   hello: { steps: [{ kind: 'text', reasoning: ['Thinking ', 'about ', 'it.'], chunks: ['Hello', ', ', 'naïve ', 'wörld ', '🚀', '!'], delayMs: 40 }] },
   // A write_file call that needs approval, then a final answer.
@@ -271,6 +310,7 @@ export async function startMockModelServer(opts: { scenarios?: Record<string, Mo
           }
           res.write(frame({}, 'stop'));
         } else {
+          for (const r of step.reasoning ?? []) res.write(frame({ reasoning_content: r }));
           if (step.preText) res.write(frame({ content: step.preText }));
           if (step.delayMs) await sleep(step.delayMs);
           step.calls.forEach((c, i) => {

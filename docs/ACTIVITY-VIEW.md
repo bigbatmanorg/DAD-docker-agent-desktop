@@ -5,7 +5,7 @@ Feature specification for roadmap milestone 13 (`docs/ROADMAP.md`). Asked for by
 file is the precise spec; the roadmap holds the milestone, its steps and its "Done when" list; the
 design summary is architecture section 8 ("Conversation rendering").
 
-Status: **planned, not started.** Nothing in this file is implemented yet.
+Status: **in progress** (roadmap 0.5 milestone 13).
 
 ## 1. Goal
 
@@ -219,7 +219,7 @@ interface ActivityGroup {
   entries: Activity[];         // all members in order (reasoning, tools, delegations, info notices)
   state: 'live' | 'settled';
   running: number;             // members not yet terminal
-  failed: number;              // error | rejected | blocked members
+  failed: number;              // error | rejected | blocked members, and shell results that report a failure (section 6)
   waiting: number;             // awaiting-approval members
 }
 interface ActivitySubgroup { key: string; category: Category; entries: Activity[] }
@@ -508,13 +508,21 @@ the latest.
 - **Duplicates**: a group must never hold an item that is also a row (test: ids unique across
   rows).
 
-## 6. Open questions (answer in step 1, write the answers here)
+## 6. Open questions, answered in step 1
 
-1. Do live `agent_choice` events carry `message_id` for every assistant message, so the
-   `m:<messageId>` key matches history?
-2. Does the stored history of a team chat contain the sub-agent's messages, and with which
-   `agent_name` and order relative to the `transfer_task` call?
-3. Are stored `created_at` values of user and assistant messages the start or the end of the
-   message (affects only the "Worked for" label)?
-4. Order of live events for a parallel batch: are all `tool_call` events emitted before any
-   `tool_call_response`?
+Answered with the real docker-agent on `[[activity]]` (`test/integration/activity.test.ts`;
+details in `docs/DOCKER-AGENT-FACTS.md` "Activity view"):
+
+1. Yes: every live assistant message of the root session carried `message_id`, the same as in
+   history, so `m:<messageId>` keys survive "Reload history".
+2. Yes: history holds the sub-agent's messages after the `transfer_task` call with `agent_name`
+   "helper" (in DAD's history items under the chat's session id), so they form their own groups by
+   the agent boundary.
+3. `created_at` is the time the message was added, to the second. "Worked for" uses two times of
+   the same kind only (section 4.8), so a turn of under a second reads "<1s" from history.
+4. Yes: all `tool_call` events of a batch come before any response, and not in the model's order.
+
+One finding changed the design (section 4.3, "failed"): a failing `shell` command is a normal
+result (`is_error: false`) whose text starts with `Error executing command:` (or `Command timed
+out after`, `Command cancelled`), possibly after a `[shell-hint]` paragraph. Such a `shell` member
+counts as failed.

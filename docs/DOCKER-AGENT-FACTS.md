@@ -442,6 +442,33 @@ Checked in the source (`cmd/root/debug.go`, `pkg/skills/local.go`, `frontmatter.
   reads it with `read_skill` (`{"name"}`; returns the body), `read_skill_file` or, for
   `context: fork`, `run_skill`. These are ordinary tool calls (category `skills`), read-only.
 
+## Activity view (0.5 milestone 13)
+
+Checked with the real binary on the `[[activity]]` scenario (`test/integration/activity.test.ts`,
+mock model) and in the source:
+
+- Live `agent_choice` events carry `message_id` for every assistant message of the root session,
+  and history stores the same id (4 of 4 in the run): the key `m:<messageId>` is the same live and
+  after "Reload history".
+- The stored history of a team chat contains the sub-agent's messages after the `transfer_task`
+  call, with `agent_name` = the sub-agent ("helper") and no separate session in DAD's history
+  items; live, they arrive under the child session id. Live and history agree on the order.
+- `created_at` is stored to the second (`…:12Z`, no fraction) and is the time the message was
+  added to the session; the live arrival times are milliseconds a few hundred ms later. Durations
+  are therefore only computed from two times of the same kind (both live or both stored).
+- A parallel batch: all `tool_call` events come before any `tool_call_response`, and the calls do
+  not come in the model's order (seen: list_directory, read_file, search_files_content for a batch
+  sent as read_file, search_files_content, list_directory).
+- An unknown tool name: no `tool_call` event, only a `tool_call_response` with an error; DAD's item
+  is a `tool` item with status `error`.
+- `transfer_task` to a sub-agent ran without asking in the default permission mode; `edit_file`,
+  `write_file` and `shell` asked.
+- **A failing shell command is not an error result.** `shell` returns a normal result with
+  `is_error: false` whose text starts with `Error executing command: exit status N` (or `Command
+  timed out after …`, `Command cancelled`), possibly after a `[shell-hint] …` paragraph
+  (`pkg/tools/builtin/shell/shell.go` `formatCommandOutput`). The activity view counts such a
+  result as failed.
+
 ## Windows
 
 - Release assets include `docker-agent-windows-amd64.exe` (raw binary, about 140 MB). There is no
