@@ -5,11 +5,13 @@ import { log, rotateLog } from './log.ts';
 import { onWindowClose, exitApp } from './platform/app.ts';
 import { pickFolder } from './platform/dialogs.ts';
 import { isDirectory, list, remove } from './platform/fs.ts';
-import { basename, canonicalFolder, dadHome, isAbsolute, join, projectKey } from './platform/paths.ts';
+import { basename, canonicalFolder, dadHome, isAbsolute, isWindows, join, projectKey } from './platform/paths.ts';
 import { errText, pruneOldHelpers, resolveBridge } from './provision/bridge.ts';
 import { resolveRuntime } from './provision/runtime.ts';
 import { writeEngineConfig } from './runtime/engine-config.ts';
-import { layerAgentNames, stageAgents, stagedAgentsDir, stagedFoldersToRemove } from './runtime/staging.ts';
+import { layerAgentNames, stageAgents, stagedAgentsDir, stagedFoldersToRemove, type StagedAgent } from './runtime/staging.ts';
+import { builderConfig, builderDir, builderFoldersToRemove, hasToolGroups, mcpEnv, writeBuilderConfig } from './runtime/builder.ts';
+import { ensureMcpCommand, ensurePinnedTool, pinnedToolPath, pruneOldMcpDirs } from './provision/tools.ts';
 import { runningPids } from './platform/proc.ts';
 import { getEnv, hostPid } from './platform/env.ts';
 import { startPerfProbe } from './ui/perf.ts';
@@ -91,7 +93,7 @@ function describe(s: UpdateStatus): string {
 /** Set while the helper and runtime are being provisioned for this window. */
 let provisioning = false;
 /** Set once the helper and runtime are provisioned for this window. */
-let provisioned: { home: string; bridge: string; runtime: string; tag: string } | null = null;
+let provisioned: { home: string; bridge: string; runtime: string; tag: string; mcpDir: string } | null = null;
 /** One runtime per folder of this window (architecture section 2). */
 const runtimes = new Map<string, ProjectRuntime>();
 
@@ -135,7 +137,10 @@ async function provision(focus: string | null): Promise<void> {
     const runtime = await resolveRuntime(home, bridge, (received, total) =>
       ui().set({ step: 'Downloading docker-agent…', progress: { received, total } }),
     );
-    provisioned = { home, bridge, runtime: runtime.path, tag: runtime.tag };
+    // dad-mcp: the command agent files use for DAD's own MCP servers (roadmap 0.8 milestone 16).
+    const mcpDirPath = await ensureMcpCommand(home, bridge);
+    void pruneOldMcpDirs(home, mcpDirPath, log);
+    provisioned = { home, bridge, runtime: runtime.path, tag: runtime.tag, mcpDir: mcpDirPath };
     useAgents.setState({ app: { home, bridge, runtime: runtime.path }, setInstructions });
     useEndpointModels.getState().setRunner(helperListModels(bridge));
     useMemory.getState().setup(memoryDbPath(home), helperMemory(bridge));
@@ -181,7 +186,7 @@ async function runtimeFor(folder: string): Promise<ProjectRuntime> {
   const projectDir = join(p.home, 'projects', await projectKey(folder));
   const again = runtimes.get(folder); // created while the key was computed
   if (again) return again;
-  const rt = new ProjectRuntime(folder, projectDir, {
+  const rt: ProjectRuntime = new ProjectRuntime(folder, projectDir, {
     async stage(r) {
       const folderAgents = join(r.folder, '.dad', 'agents');
       const useFolderAgents = await folderAgentsAllowed(r.folder, r.projectDir, folderAgents);
@@ -192,9 +197,14 @@ async function runtimeFor(folder: string): Promise<ProjectRuntime> {
       const agentsDir = stagedAgentsDir(r.projectDir, hostPid());
       stagedDirs.add(agentsDir);
       const instructions = useSettings.getState().settings.genUi.instructions;
-      return { staged: await stageAgents(agentsDir, join(p.home, 'agents'), useFolderAgents ? folderAgents : null, { instructions }), agentsDir };
+      const staged = await stageAgents(agentsDir, join(p.home, 'agents'), useFolderAgents ? folderAgents : null, { instructions });
+      lastStaged.set(r.folder, { staged, agentsDir });
+      return { staged, agentsDir };
     },
-    engine: () => writeEngineConfig(p.home, useSettings.getState().settings),
+    engine: async (): Promise<{ env: Record<string, string>; envFile: string }> => {
+      const base = await writeEngineConfig(p.home, useSettings.getState().settings);
+      return { ...base, env: { ...base.env, ...(await builderEnv(rt, base)) } };
+    },
     supervisor: (o) => new Supervisor({
       bridge: p.bridge, runtime: p.runtime, home: p.home, projectDir: o.projectDir, folder: o.folder, env: o.env, envFile: o.envFile, agentsDir: o.agentsDir,
       onChange: (sv) => o.onState(sv.state, sv.error),
@@ -262,6 +272,35 @@ async function ensureStarted(folder: string): Promise<void> {
   }
 }
 
+/** The agents of the last staging run of each folder (for the builder's configuration). */
+const lastStaged = new Map<string, { staged: StagedAgent[]; agentsDir: string }>();
+
+/**
+ * The MCP environment of a runtime start (roadmap 0.8 milestones 16 and 17): dad-mcp on PATH, the
+ * builder's configuration file (written here) and the script tools' uv. uv is downloaded when the
+ * first tool group exists; a failed download is logged and the tools report it when called.
+ */
+async function builderEnv(rt: ProjectRuntime, base: { env: Record<string, string>; envFile: string }): Promise<Record<string, string>> {
+  const p = provisioned!;
+  let uv = pinnedToolPath(p.home, 'uv');
+  if (await hasToolGroups(p.home)) {
+    uv = await ensurePinnedTool(p.home, p.bridge, 'uv').catch(async (e) => {
+      await log(`tools: ${errText(e)}`);
+      return uv;
+    });
+  }
+  const dir = builderDir(rt.projectDir, hostPid());
+  stagedDirs.add(dir);
+  const last = lastStaged.get(rt.folder);
+  const cfg = builderConfig({
+    home: p.home, folder: rt.folder, projectDir: rt.projectDir, agentsDir: last?.agentsDir ?? stagedAgentsDir(rt.projectDir, hostPid()), dir,
+    userHome: await getEnv(isWindows() ? 'USERPROFILE' : 'HOME'), projectAgents: await loadProjectAgents(rt.projectDir),
+    staged: last?.staged ?? [], runtime: p.runtime, envFile: base.envFile, env: base.env, uv,
+  });
+  const cfgPath = await writeBuilderConfig(dir, cfg);
+  return mcpEnv({ home: p.home, mcpDirs: [p.mcpDir], builderConfig: cfgPath, uv, envFile: base.envFile, pathSep: isWindows() ? ';' : ':' });
+}
+
 /** projects/<key> folders already cleaned up in this window, and the staged folders it made. */
 const pruned = new Set<string>();
 const stagedDirs = new Set<string>();
@@ -271,10 +310,10 @@ async function pruneStagedFolders(projectDir: string): Promise<void> {
   try {
     if (!(await isDirectory(projectDir))) return; // first start in this folder: nothing to clean
     const names = (await list(projectDir)).map((e) => e.name);
-    if (!names.some((n) => n === 'agents' || n.startsWith('agents.') || n.startsWith('agents-'))) return;
+    if (!names.some((n) => n === 'agents' || n.startsWith('agents.') || n.startsWith('agents-') || n.startsWith('builder-'))) return;
     const running = await runningPids();
     if (!running) return;
-    for (const n of stagedFoldersToRemove(names, hostPid(), running)) {
+    for (const n of [...stagedFoldersToRemove(names, hostPid(), running), ...builderFoldersToRemove(names, hostPid(), running)]) {
       await remove(join(projectDir, n)).catch(() => {});
       await log(`agents: removed the staged folder ${n} of a window that is gone`);
     }

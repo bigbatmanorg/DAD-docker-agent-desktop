@@ -85,7 +85,7 @@ describe.skipIf(!haveRuntime)('OpenUI instructions of the built-in agents', () =
 
   it('fact: the staged built-in agents load (sub-folder _dad/ is not an agent)', async () => {
     const names = (await on.api.listAgents()).map((a) => a.name).sort();
-    expect(names).toEqual(['assistant', 'team']);
+    expect(names).toEqual(['assistant', 'builder', 'team']);
   });
 
   it('fact: role text, reference and policy reach the model in that order (assistant and team lead)', async () => {

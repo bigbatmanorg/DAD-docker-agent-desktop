@@ -34,6 +34,8 @@ export async function startHarness(opts: {
   defaultModel?: string;
   /** More environment for docker-agent. */
   env?: Record<string, string>;
+  /** Runs before the helper starts, with the folders; returns more environment for docker-agent. */
+  prepare?: (p: { root: string; home: string; project: string; agentsDir: string }) => Record<string, string>;
 } = {}): Promise<Harness> {
   const model = opts.model ?? (await startMockModelServer());
   mkdirSync(resolve('.work'), { recursive: true });
@@ -47,6 +49,7 @@ export async function startHarness(opts: {
   writeFileSync(join(configDir, 'config.yaml'), opts.configYaml ??
     `version: v1\nproviders:\n  endpoint:\n    api_type: openai_chatcompletions\n    base_url: ${JSON.stringify(model.url)}\n`);
   if (opts.envText !== undefined) writeFileSync(join(home, '.env'), opts.envText);
+  const prepared = opts.prepare?.({ root, home, project, agentsDir }) ?? {};
 
   const helper = spawn(resolve(process.env.DAD_BRIDGE!), ['serve'], { stdio: ['pipe', 'pipe', 'pipe'] });
   const config = {
@@ -58,7 +61,7 @@ export async function startHarness(opts: {
     dataDir: join(home, 'engine', 'data'),
     cacheDir: join(home, 'engine', 'cache'),
     envFile: opts.envText !== undefined ? join(home, '.env') : '',
-    env: { DOCKER_AGENT_DEFAULT_MODEL: opts.defaultModel ?? 'endpoint/mock-model', ...(opts.env ?? {}) },
+    env: { DOCKER_AGENT_DEFAULT_MODEL: opts.defaultModel ?? 'endpoint/mock-model', ...(opts.env ?? {}), ...prepared },
     allowedOrigin: 'http://127.0.0.1:1',
     logFile: join(home, 'projects', 'proj', 'runtime.log'),
     hostPid: process.pid,

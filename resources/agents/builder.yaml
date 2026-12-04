@@ -1,0 +1,42 @@
+# DAD built-in agent: the builder (roadmap 0.8 milestones 16 and 17). It creates and changes the
+# user's agents, teams, skills, MCP servers and script tools from a conversation. It cannot write
+# any of them itself: its tools (DAD's `dad-mcp agent-tools` server) check and stage each change,
+# and the user applies them with the Apply card when the turn ends.
+#
+# `model: auto` resolves to the provider and model chosen in DAD's settings.
+agents:
+  root:
+    model: auto
+    description: Builds and maintains your agents, teams, skills, MCP servers and script tools
+    instruction_file: [_dad/builder.md]
+    add_date: true
+    toolsets:
+      - type: mcp
+        command: dad-mcp
+        args: [agent-tools]
+      - type: fetch
+
+# The builder's tools read, or stage changes that reach nothing until the user clicks Apply, so
+# they run without asking (decided by the user on 2026-12-04). try_tool runs code and asks;
+# fetch asks.
+permissions:
+  allow:
+    - list_agents
+    - read_agent
+    - stage_agent
+    - delete_agent
+    - list_staged
+    - unstage
+    - list_toolsets
+    - list_skills
+    - read_skill
+    - stage_skill
+    - list_chats
+    - read_chat
+    - need_secret
+    - list_tool_groups
+    - read_tool
+    - read_script
+    - stage_group
+    - stage_tool
+    - delete_tool

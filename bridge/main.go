@@ -10,6 +10,7 @@
 //	dad-bridge memory                      one JSON line {"db","op","id"}: list or delete memory entries
 //	dad-bridge list-models                 one JSON line {"baseUrl","keyVar","envFile"}: an endpoint's models
 //	dad-bridge chatgpt                     one JSON line {"action","configDir"}: ChatGPT sign-in (status, login, logout, models)
+//	dad-bridge copy-self --out <path>      copy this binary to path (the dad-mcp command), mode 0755
 //	dad-bridge agent-tools                 MCP server of the builder agent (stdio; config in DAD_BUILDER_CONFIG)
 //	dad-bridge script-tools --group <name> MCP server of one script tool group (stdio)
 //	dad-bridge version                     print {"version":"..."}
@@ -38,7 +39,7 @@ var version = "dev"
 func main() {
 	out := newEmitter(os.Stdout)
 	if len(os.Args) < 2 {
-		out.emit(map[string]any{"event": "error", "message": "usage: dad-bridge serve|fetch|write-private|open|git|check-agent|list-models|memory|title|doctor|toolsets|skills|oauth|chatgpt|agent-tools|script-tools|version"})
+		out.emit(map[string]any{"event": "error", "message": "usage: dad-bridge serve|fetch|write-private|open|git|check-agent|list-models|memory|title|doctor|toolsets|skills|oauth|chatgpt|copy-self|agent-tools|script-tools|version"})
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -70,6 +71,8 @@ func main() {
 		os.Exit(runOAuth(os.Stdin, out))
 	case "chatgpt":
 		os.Exit(runChatGPT(os.Stdin, out))
+	case "copy-self":
+		os.Exit(runCopySelf(os.Args[2:], out))
 	case "agent-tools":
 		os.Exit(runAgentTools(os.Stdin, os.Stdout))
 	case "script-tools":
@@ -206,4 +209,38 @@ func writePrivate(path string, data []byte) error {
 	}
 	ok = true
 	return nil
+}
+
+// runCopySelf copies this executable to --out (an absolute path) through a temporary file and a
+// rename, with mode 0755. DAD uses it for DAD_HOME/bin/mcp-<sha12>/dad-mcp[.exe], the stable command
+// name agent files use for DAD's MCP servers. An existing file of the same size is kept.
+func runCopySelf(args []string, out *emitter) int {
+	fs := flag.NewFlagSet("copy-self", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	dest := fs.String("out", "", "absolute path")
+	if err := fs.Parse(args); err != nil || !filepath.IsAbs(*dest) {
+		return out.fail("copy-self: --out must be an absolute path")
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return out.fail("copy-self: %v", err)
+	}
+	src, err := os.Open(self)
+	if err != nil {
+		return out.fail("copy-self: %v", err)
+	}
+	defer src.Close()
+	st, _ := src.Stat()
+	if d, err := os.Stat(*dest); err == nil && st != nil && d.Size() == st.Size() {
+		out.emit(map[string]any{"event": "done"})
+		return 0
+	}
+	if err := os.MkdirAll(filepath.Dir(*dest), 0o755); err != nil {
+		return out.fail("copy-self: %v", err)
+	}
+	if err := writeExtracted(src, *dest, 0o755); err != nil {
+		return out.fail("copy-self: %v", err)
+	}
+	out.emit(map[string]any{"event": "done"})
+	return 0
 }

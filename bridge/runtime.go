@@ -123,8 +123,14 @@ func runtimeEnv(base []string, extra map[string]string) []string {
 	for k, v := range set {
 		env = append(env, k+"="+v)
 	}
-	if dir := extra["DAD_MCP_DIR"]; dir != "" && filepath.IsAbs(dir) {
-		env = prependPath(env, dir)
+	// DAD_MCP_DIR: folders (separated like PATH) with dad-mcp and the pinned MCP tools.
+	if dirs := extra["DAD_MCP_DIR"]; dirs != "" {
+		list := filepath.SplitList(dirs)
+		for i := len(list) - 1; i >= 0; i-- {
+			if filepath.IsAbs(list[i]) {
+				env = prependPath(env, list[i])
+			}
+		}
 	}
 	return env
 }

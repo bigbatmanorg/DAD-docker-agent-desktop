@@ -5,7 +5,7 @@ import { isWindows, join } from '../platform/paths.ts';
 import { agentNamesOf } from './agent-files.ts';
 
 /** Built-in agents shipped in resources/agents/. */
-export const BUILT_IN_AGENTS = ['assistant', 'team'] as const;
+export const BUILT_IN_AGENTS = ['assistant', 'builder', 'team'] as const;
 
 export type AgentSource = 'built-in' | 'global' | 'project';
 export interface StagedAgent { name: string; source: AgentSource; path: string }
@@ -90,7 +90,7 @@ export async function swapIntoPlace(ops: SwapOps, staged: string, target: string
  * layer wins: the built-in YAML files name them in `instruction_file`, and a customized copy that
  * keeps those lines gets them too. docker-agent skips sub-folders when it lists agents.
  */
-export const DAD_FILES = ['assistant.md', 'team-lead.md', 'openui-lang.md', 'presentation.md'] as const;
+export const DAD_FILES = ['assistant.md', 'team-lead.md', 'builder.md', 'openui-lang.md', 'presentation.md'] as const;
 
 /** presentation.md when the generated-interface instructions are off (setting genUi.instructions). */
 export const PLAIN_POLICY = 'Answer in plain Markdown.\nDo not write openui-lang blocks.\n';

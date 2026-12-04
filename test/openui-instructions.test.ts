@@ -99,8 +99,8 @@ describe('stageAgents', () => {
   test('(23) a start stages the built-in YAML with instruction_file and the _dad/ files', async () => {
     const f = folders('builtin');
     const staged = await stageAgents(f.stage, f.g, f.p, { ops: nodeOps });
-    expect(staged.map((s) => `${s.name}:${s.source}`)).toEqual(['assistant:built-in', 'team:built-in']);
-    expect(readdirSync(f.stage).sort()).toEqual(['_dad', 'assistant.yaml', 'team.yaml']);
+    expect(staged.map((s) => `${s.name}:${s.source}`)).toEqual(['assistant:built-in', 'builder:built-in', 'team:built-in']);
+    expect(readdirSync(f.stage).sort()).toEqual(['_dad', 'assistant.yaml', 'builder.yaml', 'team.yaml']);
     expect(readFileSync(join(f.stage, 'assistant.yaml'), 'utf8')).toBe(readFileSync(resolve('resources/agents/assistant.yaml'), 'utf8'));
     for (const n of DAD_FILES) expect(readFileSync(join(f.stage, '_dad', n), 'utf8'), n).toBe(dad(n));
   });

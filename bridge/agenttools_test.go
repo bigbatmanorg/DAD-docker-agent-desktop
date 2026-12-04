@@ -557,3 +557,32 @@ func TestExtractMember(t *testing.T) {
 		}
 	}
 }
+
+func TestCopySelf(t *testing.T) {
+	dest := filepath.Join(t.TempDir(), "mcp-x", "dad-mcp")
+	code, ev, _ := lastEvent(func(e *emitter) int { return runCopySelf([]string{"--out", dest}, e) })
+	if code != 0 || ev["event"] != "done" {
+		t.Fatalf("%d %v", code, ev)
+	}
+	self, _ := os.Executable()
+	a, _ := os.Stat(self)
+	b, err := os.Stat(dest)
+	if err != nil || a.Size() != b.Size() || (runtime.GOOS != "windows" && b.Mode().Perm()&0o100 == 0) {
+		t.Fatalf("%v %v", err, b)
+	}
+	if code, _, _ := lastEvent(func(e *emitter) int { return runCopySelf([]string{"--out", "rel"}, e) }); code == 0 {
+		t.Fatal("relative path accepted")
+	}
+}
+
+func TestMCPDirList(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("PATH case handling covered by TestPrependPath")
+	}
+	got := runtimeEnv([]string{"PATH=/bin"}, map[string]string{"DAD_MCP_DIR": "/a" + string(os.PathListSeparator) + "/b" + string(os.PathListSeparator) + "rel"})
+	for _, kv := range got {
+		if strings.HasPrefix(kv, "PATH=") && kv != "PATH=/a:/b:/bin" {
+			t.Fatal(kv)
+		}
+	}
+}
