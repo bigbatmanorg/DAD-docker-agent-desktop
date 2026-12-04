@@ -2035,8 +2035,8 @@ error. Milestone 25 fixes that; milestone 26 adds the team on top.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 25. Self-contained, checked app canvas | 0.8.1 | built and pushed 2026-12-04 |
-| 26. Canvas agent team | 0.8.1 | built and pushed 2026-12-04 |
+| 25. Self-contained, checked app canvas | 0.8.1 | released 2026-12-04 |
+| 26. Canvas agent team | 0.8.1 | released 2026-12-04 |
 
 ### Milestone 25 — Self-contained, checked app canvas
 
