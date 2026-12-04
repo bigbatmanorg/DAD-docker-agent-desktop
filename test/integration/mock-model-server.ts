@@ -95,6 +95,20 @@ const UI_REPLY = `Status of the service:\n\n${FENCE}openui-lang\n${[
   'chart = BarChart(["Mon", "Tue", "Wed", "Thu", "Fri"], [Series("Requests (k)", [98, 104, 110, 101, 120])])',
 ].join('\n')}\n${FENCE}\n\nNothing needs attention.`;
 const MD_REPLY = '## Summary\n\nThe service is **healthy**. Requests rose by 4% and latency fell.\n\n| Endpoint | p95 (ms) |\n|---|---|\n| /users | 120 |\n| /orders | 340 |\n\n- Errors stay at 0.3%.\n- The cache hit rate is 91%.\n\n```ts\nconst ok = errors < 1;\n```\n';
+/** A technical report: findings, a callout, steps, tabs, an accordion and code (GUI check). */
+const UI_REPORT = `Review of the change:\n\n${FENCE}openui-lang\n${[
+  'root = Stack([card, tabs])',
+  'card = Card([head, warn, f1, f2, steps])',
+  'head = CardHeader("Code review", "3 files, 120 lines")',
+  'warn = Callout("warning", "One blocking issue", "Fix the SQL query before merging.")',
+  'f1 = Finding("high", "SQL built from user input", "src/db.ts:42", "Use a **parameterized** query.")',
+  'f2 = Finding("low", "Unused import", "src/ui.tsx:3", null)',
+  'steps = Steps([StepsItem("Fix the query", "Pass values as parameters."), StepsItem("Add a test", "Cover a name with a quote.")])',
+  'tabs = Tabs([TabItem("fix", "Suggested fix", [code]), TabItem("notes", "Notes", [TextContent("The rest looks good.")])])',
+  'code = CodeBlock("ts", "db.query(\\"SELECT * FROM users WHERE name = ?\\", [name]);")',
+].join('\n')}\n${FENCE}\n\nOnly the first finding blocks the merge.`;
+/** Broken blocks: one that does not parse, one with an unknown component and a wrong argument. */
+const UI_BAD = `First a broken one:\n\n${FENCE}openui-lang\n%%% this is not openui-lang ###\n${FENCE}\n\nThen a partly wrong one:\n\n${FENCE}openui-lang\nroot = Stack([t, x, m])\nt = TextContent("This part is fine.")\nx = Sparkline([1, 2, 3])\nm = Metric(42)\n${FENCE}\n\nThe text around them stays.`;
 /** A large block for streaming measurements: a 200-row table and a line chart of 100 points. */
 const UI_BIG = `A large report:\n\n${FENCE}openui-lang\n${[
   'root = Stack([tbl, chart])',
@@ -250,8 +264,13 @@ export const DEFAULT_SCENARIOS: Record<string, MockScenario> = {
   // The 200-reply measurement chat: Markdown replies and replies with a block, no delay.
   mdreply: { steps: [{ kind: 'text', chunks: chunked(MD_REPLY, 200) }] },
   uireply: { steps: [{ kind: 'text', chunks: chunked(UI_REPLY, 200) }] },
+  // The same reply with its block as an ordinary code fence (how it rendered before milestone 14).
+  uicode: { steps: [{ kind: 'text', chunks: chunked(UI_REPLY.replace('```openui-lang', '```openui-example'), 200) }] },
+  uireport: { steps: [{ kind: 'text', chunks: chunked(UI_REPORT, 30), delayMs: 15 }] },
+  uibad: { steps: [{ kind: 'text', chunks: chunked(UI_BAD, 30), delayMs: 15 }] },
   // A large table and chart streamed in small pieces (frame measurements).
   uibig: { steps: [{ kind: 'text', chunks: chunked(UI_BIG, 40), delayMs: 10 }] },
+  uibigcode: { steps: [{ kind: 'text', chunks: chunked(UI_BIG.replace('```openui-lang', '```openui-example'), 40), delayMs: 10 }] },
   // Markup that must not execute: rendered as text or removed by the sanitizer.
   xss: {
     steps: [{ kind: 'text', chunks: ['Before <script>window.__dadXss = 1</script> ', 'and <img src=x onerror="window.__dadXss = 2"> ', '[link](javascript:window.__dadXss=3) after.'] }],
