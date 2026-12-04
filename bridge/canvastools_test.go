@@ -245,6 +245,14 @@ func TestCanvasAppGuide(t *testing.T) {
 		if !strings.HasSuffix(out, "## Tools an app can use now\n\n- web/web_search: search the web through the user's SearXNG\n- text/word_count: Count words\n") {
 			t.Fatalf("tools part:\n%s", out[len(out)-200:])
 		}
+		// GUI finding F5: the model tried layer project while it was off, which cost a card.
+		if !strings.Contains(out, "\n## Layer\n\nUse layer `global`: this folder's canvas is off (the user has not allowed the folder's own agents).\n") {
+			t.Fatalf("layer part missing:\n%s", out[len(out)-400:])
+		}
+		c.Project = t.TempDir()
+		if out, _ := tl.Call(nil); !strings.Contains(out, "\n## Layer\n\nUse layer `project` for an app about this folder's work, else `global`.\n") {
+			t.Fatalf("layer part with the project layer on:\n%s", out[len(out)-400:])
+		}
 		return
 	}
 	t.Fatal("no app_canvas_guide")

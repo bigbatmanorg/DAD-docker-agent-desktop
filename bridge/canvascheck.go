@@ -12,12 +12,14 @@ package main
 //   - write_canvas_file refuses a CANVAS.md whose tools list names a tool DAD does not have.
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -420,6 +422,7 @@ func analyzeOpenUI(src string) olProgram {
 			}
 		}
 	}
+	p.problems = append(p.problems, componentProblems(p.stmts)...)
 	seen := map[string]bool{}
 	for _, s := range p.stmts {
 		var brackets []string
@@ -467,6 +470,69 @@ func analyzeOpenUI(src string) olProgram {
 		}
 	}
 	return p
+}
+
+// openuiComponents is generated from src/openui/registry.ts (npm run gen:openui): every component's
+// positional props, each with its allowed values when it is a choice.
+//
+//go:embed openui-components.json
+var openuiComponentsJSON []byte
+
+var openuiComponents = func() map[string][][2]json.RawMessage {
+	m := map[string][][2]json.RawMessage{}
+	if err := json.Unmarshal(openuiComponentsJSON, &m); err != nil {
+		panic(err)
+	}
+	return m
+}()
+
+// componentProblems names unknown components and literal choices the window would refuse (GUI
+// finding F6: check_canvas said ok while the window showed `Card variant "column"`).
+func componentProblems(stmts []olStmt) []string {
+	var problems []string
+	for _, s := range stmts {
+		for i, t := range s.expr {
+			if t.kind != 'i' || i+1 >= len(s.expr) || s.expr[i+1].text != "(" || t.text == "Query" || t.text == "Mutation" {
+				continue
+			}
+			props, ok := openuiComponents[t.text]
+			if !ok {
+				msg := fmt.Sprintf("line %d: %s is not a component; use one of the guide's components", t.line, t.text)
+				if near := nearComponent(t.text); near != "" {
+					msg += ", such as " + near
+				}
+				problems = append(problems, msg)
+				continue
+			}
+			for j, a := range olArgs(s.expr[i:]) {
+				if j >= len(props) || len(a) != 1 || a[0].kind != 's' {
+					continue
+				}
+				var name string
+				var choices []string
+				_ = json.Unmarshal(props[j][0], &name)
+				_ = json.Unmarshal(props[j][1], &choices)
+				if len(choices) == 0 || slices.Contains(choices, a[0].text) {
+					continue
+				}
+				problems = append(problems, fmt.Sprintf("line %d: %s's %s is %q; it must be one of \"%s\"", a[0].line, t.text, name, a[0].text, strings.Join(choices, `", "`)))
+			}
+		}
+	}
+	return problems
+}
+
+// nearComponent is a component whose name contains the unknown one or is contained in it.
+func nearComponent(name string) string {
+	l := strings.ToLower(name)
+	best := ""
+	for k := range openuiComponents {
+		kl := strings.ToLower(k)
+		if (strings.Contains(l, kl) || strings.Contains(kl, l)) && len(k) > len(best) {
+			best = k
+		}
+	}
+	return best
 }
 
 // ---- check_canvas ----
@@ -651,7 +717,7 @@ func checkAnswer(problems, outputs []string) string {
 		return s
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%d problem(s); fix them and run check_canvas again:\n", len(problems))
+	fmt.Fprintf(&b, "%d problem(s); fix them with write_canvas_file (the whole file) and run check_canvas again:\n", len(problems))
 	for i, p := range problems {
 		fmt.Fprintf(&b, "%d. %s\n", i+1, p)
 	}

@@ -13,7 +13,7 @@ vi.mock('@neutralinojs/lib', () => {
 import { parseBlock } from '../src/client/openui-text.ts';
 import { splitResponse } from '../src/client/openui-split.ts';
 import { estimateTokens, EXAMPLES, openuiAppsPrompt, openuiPrompt } from '../src/openui/prompt.ts';
-import { ACTIONS, COMPONENT_NAMES } from '../src/openui/registry.ts';
+import { ACTIONS, COMPONENT_NAMES, componentTable } from '../src/openui/registry.ts';
 import { DAD_FILES, PLAIN_POLICY, stageAgents, type StageOps } from '../src/runtime/staging.ts';
 import { sourceProblems } from '../src/runtime/app-canvas.ts';
 
@@ -34,6 +34,13 @@ describe('openui-lang.md', () => {
       '## Built-in Functions', '## Query — Live Data Fetching', '## Mutation — Write Operations', '## Action — Button Behavior',
     ]);
     expect(estimateTokens(guide)).toBeLessThanOrEqual(2500);
+  });
+
+  test('milestone 25 (GUI finding F6): check_canvas\'s component table equals a fresh generation from the registry', () => {
+    const table = JSON.parse(readFileSync(resolve('bridge/openui-components.json'), 'utf8')) as Record<string, [string, string[]][]>;
+    expect(table, 'bridge/openui-components.json is stale: run npm run gen:openui').toEqual(componentTable());
+    expect(Object.keys(table)).toEqual(COMPONENT_NAMES);
+    expect(table.Card![1]).toEqual(['variant', ['card', 'sunk', 'clear']]);
   });
 
   test('milestone 25: the guide\'s example program parses with no problems and reads only keys its script prints', () => {

@@ -165,6 +165,12 @@ type canvasTools struct {
 func (c *canvasTools) guide(json.RawMessage) (string, error) {
 	var b strings.Builder
 	b.WriteString(canvasAppGuide)
+	// GUI finding F5 (milestone 25): say which layer works now, so no write card is spent on one that is off.
+	if c.Project == "" {
+		b.WriteString("\n## Layer\n\nUse layer `global`: this folder's canvas is off (the user has not allowed the folder's own agents).\n")
+	} else {
+		b.WriteString("\n## Layer\n\nUse layer `project` for an app about this folder's work, else `global`.\n")
+	}
 	b.WriteString("\n## Tools an app can use now\n\n- web/web_search: search the web through the user's SearXNG\n")
 	entries, _ := os.ReadDir(c.ToolsDir)
 	for _, e := range entries {

@@ -110,10 +110,11 @@ export interface CanvasCallBase {
 
 /**
  * One tool call of an app canvas (roadmap 0.8 milestone 21); the tool's output text. `canvasDir` is
- * the canvas folder, where `canvas/<name>` tools live (milestone 25).
+ * the canvas folder, where `canvas/<name>` tools live (milestone 25); `scriptSha256` is the hash of
+ * that tool's file as the user allowed it, and the helper refuses a different file (finding F7).
  */
-export async function canvasCall(bridge: string, base: CanvasCallBase, tool: string, args: Record<string, unknown>, cwd: string, canvasDir = ''): Promise<string> {
-  const r = await helperRun(bridge, 'canvas-call', { ...base, tool, args, cwd, canvasDir });
+export async function canvasCall(bridge: string, base: CanvasCallBase, tool: string, args: Record<string, unknown>, cwd: string, canvasDir = '', scriptSha256 = ''): Promise<string> {
+  const r = await helperRun(bridge, 'canvas-call', { ...base, tool, args, cwd, canvasDir, scriptSha256 });
   if (r.error) throw new Error(r.error);
   return r.output;
 }

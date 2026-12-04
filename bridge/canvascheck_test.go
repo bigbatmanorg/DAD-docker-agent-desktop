@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -89,12 +91,17 @@ func TestCheckCanvasProblems(t *testing.T) {
 			[]string{"the Query arguments must be plain values"}},
 		{"bad statement", map[string]string{"CANVAS.md": statsMain, "app.openui": statsApp + "Stack([])\n", "tools/stats.py": statsTool},
 			[]string{"line 8: a statement must be `name = expression`"}},
+		// GUI finding F6: the window showed `Card variant "column"` while check_canvas said ok.
+		{"wrong choice", map[string]string{"CANVAS.md": statsMain, "app.openui": strings.Replace(statsApp, `TextContent(r.name)))`, `TextContent(r.name)))`+"\nbox = Card([head], \"column\")", 1), "tools/stats.py": statsTool},
+			[]string{`1. app.openui line 8: Card's variant is "column"; it must be one of "card", "sunk", "clear"`}},
+		{"unknown component", map[string]string{"CANVAS.md": statsMain, "app.openui": strings.Replace(statsApp, "Progress(", "ProgressBar(", 1), "tools/stats.py": statsTool},
+			[]string{"1. app.openui line 6: ProgressBar is not a component; use one of the guide's components, such as Progress"}},
 	}
 	for _, k := range cases {
 		t.Run(k.name, func(t *testing.T) {
 			c, _ := checkFixture(t, k.files)
 			out := checkOut(t, c)
-			if !strings.Contains(out, "problem(s); fix them and run check_canvas again:") {
+			if !strings.Contains(out, "problem(s); fix them with write_canvas_file (the whole file) and run check_canvas again:") {
 				t.Fatalf("no problems reported:\n%s", out)
 			}
 			for _, w := range k.want {
@@ -198,10 +205,21 @@ func TestWriteCanvasRefusesUnknownTools(t *testing.T) {
 func TestCanvasCallOwnTool(t *testing.T) {
 	_, dir := checkFixture(t, map[string]string{"tools/stats.py": statsTool})
 	r := fakeRunner(t, "script")
-	req := canvasCallReq{Tool: "canvas/stats", Args: json.RawMessage(`{}`), Cwd: t.TempDir(), ToolsDir: t.TempDir(), CanvasDir: dir, UV: r.UV, EnvFile: r.EnvFile, UVCache: r.CacheDir, UVPython: r.PythonDir}
+	sum := sha256.Sum256([]byte(statsTool))
+	req := canvasCallReq{Tool: "canvas/stats", Args: json.RawMessage(`{}`), Cwd: t.TempDir(), ToolsDir: t.TempDir(), CanvasDir: dir, UV: r.UV, EnvFile: r.EnvFile, UVCache: r.CacheDir, UVPython: r.PythonDir, ScriptSHA256: hex.EncodeToString(sum[:])}
 	out, err := canvasCall(req, http.DefaultClient)
 	if err != nil || !strings.Contains(out, `"ramUsedPct": 81`) {
 		t.Fatalf("%q %v", out, err)
+	}
+	// GUI finding F7: an open app ran a script changed after the user allowed it. The window sends
+	// the hash of the script it allowed; any other file (or none named) is refused, not run.
+	os.WriteFile(filepath.Join(dir, "tools", "stats.py"), []byte(statsTool+"# changed\n"), 0o644)
+	if _, err := canvasCall(req, http.DefaultClient); err == nil || err.Error() != "canvas/stats changed since the user allowed this app; open the app again to allow the new version" {
+		t.Fatalf("%v", err)
+	}
+	req.ScriptSHA256 = ""
+	if _, err := canvasCall(req, http.DefaultClient); err == nil || !strings.Contains(err.Error(), "changed since the user allowed") {
+		t.Fatalf("%v", err)
 	}
 	req.Tool = "canvas/nope"
 	if _, err := canvasCall(req, http.DefaultClient); err == nil || !strings.Contains(err.Error(), "no file tools/nope.py in this canvas") {
@@ -210,6 +228,29 @@ func TestCanvasCallOwnTool(t *testing.T) {
 	req.Tool, req.CanvasDir = "canvas/stats", ""
 	if _, err := canvasCall(req, http.DefaultClient); err == nil || !strings.Contains(err.Error(), "canvasDir") {
 		t.Fatalf("%v", err)
+	}
+}
+
+// Windows list of milestone 25: CRLF files (script, CANVAS.md, app.openui) in the project layer of
+// a folder with a space are checked and called like LF ones.
+func TestCanvasCRLFInAProjectFolderWithASpace(t *testing.T) {
+	crlf := func(s string) string { return strings.ReplaceAll(s, "\n", "\r\n") }
+	c := canvasFixture(t, true)
+	r := fakeRunner(t, "script")
+	c.Runner, c.Cwd = &r, t.TempDir()
+	dir := filepath.Join(c.Project, "sysmon")
+	for p, text := range map[string]string{"CANVAS.md": statsMain, "app.openui": statsApp, "tools/stats.py": statsTool} {
+		os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o755)
+		os.WriteFile(filepath.Join(dir, p), []byte(crlf(text)), 0o644)
+	}
+	out, err := c.check(json.RawMessage(`{"canvas": "sysmon", "layer": "project"}`))
+	if err != nil || !strings.HasPrefix(out, "ok: the canvas is complete.") || !strings.Contains(out, `"ramTxt":"25 of 31 Gi"`) {
+		t.Fatalf("%q %v", out, err)
+	}
+	sum := sha256.Sum256([]byte(crlf(statsTool)))
+	req := canvasCallReq{Tool: "canvas/stats", Cwd: t.TempDir(), ToolsDir: t.TempDir(), CanvasDir: dir, UV: r.UV, EnvFile: r.EnvFile, UVCache: r.CacheDir, UVPython: r.PythonDir, ScriptSHA256: hex.EncodeToString(sum[:])}
+	if out, err := canvasCall(req, http.DefaultClient); err != nil || !strings.Contains(out, `"ramUsedPct": 81`) {
+		t.Fatalf("%q %v", out, err)
 	}
 }
 

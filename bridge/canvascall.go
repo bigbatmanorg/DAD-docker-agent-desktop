@@ -8,6 +8,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,6 +35,9 @@ type canvasCallReq struct {
 	SearchURL string          `json:"searchUrl"`
 	// CanvasDir is the app's canvas folder, for its own canvas/<name> tools (milestone 25).
 	CanvasDir string `json:"canvasDir"`
+	// ScriptSHA256 is the hash of the canvas tool's file as the user allowed it (GUI finding F7):
+	// a different file is refused, so an open app never runs a script changed after the grant.
+	ScriptSHA256 string `json:"scriptSha256"`
 	// UVAsset lets the call download the pinned uv when no tool group made the window install it.
 	UVAsset *pinnedAsset `json:"uvAsset"`
 }
@@ -81,6 +86,9 @@ func canvasCall(req canvasCallReq, client *http.Client) (string, error) {
 			return "", errors.New("canvasDir must be the canvas's absolute folder")
 		}
 		path, raw, err = readCanvasTool(req.CanvasDir, name)
+		if sum := sha256.Sum256(raw); err == nil && hex.EncodeToString(sum[:]) != req.ScriptSHA256 {
+			err = fmt.Errorf("%s changed since the user allowed this app; open the app again to allow the new version", req.Tool)
+		}
 	} else {
 		path = filepath.Join(req.ToolsDir, group, name+".py")
 		if raw, err = os.ReadFile(path); err != nil {

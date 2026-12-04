@@ -16,9 +16,13 @@ export const globalCanvasDir = (home: string): string => join(home, 'canvas');
  * tools may not write into a canvas folder (`.dad/canvas/` of a project, and of the default
  * DAD_HOME), and shell commands may not touch one, so a model that tries gets an error and uses
  * write_canvas_file (asks with the diff) and check_canvas (runs the script). docker-agent's glob:
- * case-insensitive, `*` and `?` also match path separators and line breaks.
+ * case-insensitive, `*` and `?` also match path separators and line breaks. `app.openui` is a
+ * canvas-only file, refused under any path (finding F8: a model edited "global/<name>/app.openui").
  */
-export const CANVAS_FILE_DENY = ['write_file:path=*.dad?canvas?*', 'edit_file:path=*.dad?canvas?*', 'shell:cmd=*.dad?canvas?*'] as const;
+export const CANVAS_FILE_DENY = [
+  'write_file:path=*.dad?canvas?*', 'edit_file:path=*.dad?canvas?*', 'shell:cmd=*.dad?canvas?*',
+  'write_file:path=*app.openui', 'edit_file:path=*app.openui',
+] as const;
 export const projectCanvasDir = (folder: string): string => join(folder, '.dad', 'canvas');
 
 /**

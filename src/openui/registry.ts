@@ -126,6 +126,17 @@ export const COMPONENTS: Def[] = [
 
 export const COMPONENT_NAMES: string[] = COMPONENTS.map((c) => c.name);
 
+/**
+ * Every component's positional props, each with its allowed values when it is a choice (empty
+ * otherwise). `check_canvas` embeds this as bridge/openui-components.json (roadmap milestone 25,
+ * GUI finding F6) to name an unknown component or a wrong choice the way the window does.
+ */
+export function componentTable(): Record<string, [string, string[]][]> {
+  const choices = (s: { def?: { type?: string; innerType?: unknown }; options?: unknown }): string[] =>
+    s.def?.type === 'optional' || s.def?.type === 'default' ? choices(s.def.innerType as typeof s) : s.def?.type === 'enum' ? (s.options as string[]) : [];
+  return Object.fromEntries(COMPONENTS.map((c) => [c.name, Object.entries((c.props as unknown as { shape: Record<string, never> }).shape).map(([k, v]) => [k, choices(v)] as [string, string[]])]));
+}
+
 /** The action types a block may trigger (section 10). Anything else is shown as an error. */
 export const ACTIONS = ['continue_conversation', 'open_url'] as const;
 

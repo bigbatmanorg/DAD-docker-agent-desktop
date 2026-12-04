@@ -2,6 +2,7 @@
 // Roadmap 0.8 milestone 21 step 3/4: the app of an app canvas — the grant card, data after Allow,
 // a change that asks, a changed program that asks again, problems with "Fix with agent", kept state.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -26,8 +27,8 @@ vi.mock('../src/runtime/agent-ops.ts', async (orig) => ({
     if (v === undefined) throw new Error(`cannot read ${path}`);
     return new TextEncoder().encode(v);
   },
-  canvasCall: async (_b: string, base: { toolsDir: string }, tool: string, args: Record<string, unknown>, cwd: string, canvasDir?: string) => {
-    calls.push(`${tool} ${JSON.stringify(args)} in ${cwd} tools ${base.toolsDir}${tool.startsWith('canvas/') ? ` canvas ${canvasDir}` : ''}`);
+  canvasCall: async (_b: string, base: { toolsDir: string }, tool: string, args: Record<string, unknown>, cwd: string, canvasDir?: string, scriptSha256?: string) => {
+    calls.push(`${tool} ${JSON.stringify(args)} in ${cwd} tools ${base.toolsDir}${tool.startsWith('canvas/') ? ` canvas ${canvasDir} sha ${scriptSha256}` : ''}`);
     if (tool === 'text/word_count' || tool === 'canvas/stats') return JSON.stringify({ files: [{ path: 'a.md', words: 3 }, { path: 'b.md', words: 5 }] });
     return 'saved';
   },
@@ -138,7 +139,8 @@ test('milestone 25: a canvas tool runs from the canvas folder, and an edited scr
   render(<Show c={canvas('[canvas/stats, text/save_note]')} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Allow these tools for this canvas' }));
   await screen.findByText('Files: 2');
-  expect(calls).toEqual([`canvas/stats {"glob":"*.md"} in /f tools /h/tools canvas ${DIR}`]);
+  // GUI finding F7: the call carries the hash of the script the user allowed (the helper refuses another file).
+  expect(calls).toEqual([`canvas/stats {"glob":"*.md"} in /f tools /h/tools canvas ${DIR} sha ${createHash('sha256').update('print(1)\n').digest('hex')}`]);
   cleanup();
   calls.length = 0;
   files.set(`${DIR}/tools/stats.py`, 'print(2)\n');

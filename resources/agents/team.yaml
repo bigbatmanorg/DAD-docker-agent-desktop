@@ -284,3 +284,5 @@ permissions:
     - "write_file:path=*.dad?canvas?*"
     - "edit_file:path=*.dad?canvas?*"
     - "shell:cmd=*.dad?canvas?*"
+    - "write_file:path=*app.openui"
+    - "edit_file:path=*app.openui"

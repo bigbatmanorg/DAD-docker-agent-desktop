@@ -5,7 +5,7 @@
 // output; the button's Mutation asks and then writes a file in the folder; an edited app.openui
 // asks again before anything runs.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -22,6 +22,8 @@ vi.mock('../../src/platform/fs.ts', async (orig) => {
   };
 });
 const helperCalls: string[] = [];
+/** The JSON line of each helper call, to replay one (GUI finding F7). */
+const helperReqs: string[] = [];
 // Helper calls still running: a query's refetch can outlive the test, and on Windows its Python
 // holds files the cleanup would delete.
 const running = new Set<Promise<string>>();
@@ -33,15 +35,17 @@ vi.mock('../../src/runtime/agent-ops.ts', async (orig) => {
     ...(await orig<typeof import('../../src/runtime/agent-ops.ts')>()),
     canvasRead: async (_b: string, root: string, p: string) => new Uint8Array(fs.readFileSync(path.join(root, ...p.split('/')))),
     // The real helper: one JSON line on stdin, events on stdout, as the app's spawnHelper uses it.
-    canvasCall: async (_b: string, base: object, tool: string, args: object, cwd: string, canvasDir = "") => {
+    canvasCall: async (_b: string, base: object, tool: string, args: object, cwd: string, canvasDir = "", scriptSha256 = "") => {
       helperCalls.push(tool);
+      const line = JSON.stringify({ ...base, tool, args, cwd, canvasDir, scriptSha256 });
+      helperReqs.push(line);
       const call = new Promise<string>((ok, fail) => {
         const p = cp.spawn(path.resolve(process.env.DAD_BRIDGE!), ['canvas-call']);
         let out = '';
         p.stdout.on('data', (d) => (out += d));
         p.on('error', fail);
         p.on('close', () => ok(out));
-        p.stdin.end(JSON.stringify({ ...base, tool, args, cwd, canvasDir }) + "\n");
+        p.stdin.end(line + "\n");
       });
       running.add(call);
       const r = await call.finally(() => running.delete(call));
@@ -162,6 +166,9 @@ describe.skipIf(!process.env.DAD_BRIDGE || !uv)('app canvas: the app with the re
     expect(helperCalls).toEqual(['canvas/word_count']);
     cleanup();
     writeFileSync(join(dir, 'tools', 'word_count.py'), WORD_COUNT.replace('Words per', 'Word count per'));
+    // GUI finding F7: the same call after the edit (an app left open) is refused by the helper, not run.
+    const replay = spawnSync(resolve(process.env.DAD_BRIDGE!), ['canvas-call'], { input: `${helperReqs.at(-1)}\n`, encoding: 'utf8' });
+    expect(JSON.parse(replay.stdout.trim().split('\n').pop()!)).toMatchObject({ event: 'error', message: 'canvas/word_count changed since the user allowed this app; open the app again to allow the new version' });
     helperCalls.length = 0;
     view();
     expect(within(await screen.findByRole('region', { name: 'Tool grant' })).getByText('This app changed since you allowed its tools')).toBeTruthy();

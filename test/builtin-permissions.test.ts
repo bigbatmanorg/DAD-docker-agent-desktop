@@ -67,11 +67,17 @@ describe.each(['assistant.yaml', 'team.yaml'])('%s browser and desktop entries',
 // path separators too; pkg/permissions matchGlob), here as the same anchored regular expression.
 test('the canvas deny rules match canvas paths on both systems and leave other paths alone', () => {
   const glob = (g: string) => new RegExp(`^${g.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`, 'is');
-  const rule = (tool: string, arg: string) => glob(CANVAS_FILE_DENY.find((r) => r.startsWith(`${tool}:${arg}=`))!.slice(`${tool}:${arg}=`.length));
+  const re = (tool: string, arg: string) => ({ test: (v: string) => CANVAS_FILE_DENY.filter((r) => r.startsWith(`${tool}:${arg}=`)).some((r) => glob(r.slice(`${tool}:${arg}=`.length)).test(v)) });
   // The second real run tested the script with shell inside the canvas folder ("cd …/.dad/canvas/… && python3 …").
   for (const [tool, arg] of [['write_file', 'path'], ['edit_file', 'path'], ['shell', 'cmd']] as const) {
-    const re = rule(tool, arg);
-    for (const p of ['/home/u/proj/.dad/canvas/sysmon/tools/a.py', '.dad/canvas/x/app.openui', '/home/u/.dad/canvas/x/CANVAS.md', 'C:\\Users\\A B\\.dad\\canvas\\x\\tools\\a.py', '/P/.DAD/Canvas/x/a.py', 'cd /p/.dad/canvas/sysmon && python3 tools/a.py\n']) expect(re.test(p), `${tool} ${p}`).toBe(true);
-    for (const p of ['/home/u/proj/src/canvas/draw.ts', '/home/u/proj/.dad/AGENTS.md', '/home/u/proj/canvas.md', 'npm run build']) expect(re.test(p), `${tool} ${p}`).toBe(false);
+    const r = re(tool, arg);
+    for (const p of ['/home/u/proj/.dad/canvas/sysmon/tools/a.py', '.dad/canvas/x/app.openui', '/home/u/.dad/canvas/x/CANVAS.md', 'C:\\Users\\A B\\.dad\\canvas\\x\\tools\\a.py', '/P/.DAD/Canvas/x/a.py', 'cd /p/.dad/canvas/sysmon && python3 tools/a.py\n']) expect(r.test(p), `${tool} ${p}`).toBe(true);
+    for (const p of ['/home/u/proj/src/canvas/draw.ts', '/home/u/proj/.dad/AGENTS.md', '/home/u/proj/canvas.md', 'npm run build']) expect(r.test(p), `${tool} ${p}`).toBe(false);
+  }
+  // Finding F8 (sixth real run): the model fixed a check_canvas problem with edit_file on
+  // "global/system-monitor/app.openui", a path without .dad/canvas. app.openui is a canvas-only file.
+  for (const tool of ['write_file', 'edit_file']) {
+    for (const p of ['global/system-monitor/app.openui', 'C:\\x\\APP.OPENUI']) expect(re(tool, 'path').test(p), `${tool} ${p}`).toBe(true);
+    expect(re(tool, 'path').test('/home/u/proj/app.openui.md')).toBe(false);
   }
 });

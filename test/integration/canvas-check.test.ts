@@ -57,6 +57,8 @@ describe.skipIf(!haveRuntime || !uv)('app canvas: own script and check_canvas', 
           w('CANVAS.md', MAIN),
           w('app.openui', app('countTxt')),
           check,
+          // Finding F8: the fix tried with edit_file on a path without .dad/canvas.
+          { kind: 'tools', calls: [{ name: 'edit_file', args: { path: 'global/files/app.openui', edits: [{ oldText: 'countTxt', newText: 'countText' }] } }] },
           w('app.openui', app('countText')),
           check,
           { kind: 'text', chunks: ['Open [Files](canvas:global/files).'] },
@@ -114,7 +116,7 @@ describe.skipIf(!haveRuntime || !uv)('app canvas: own script and check_canvas', 
     }
     await t.finished;
     const rows = (t.state.items as unknown as { kind: string; name?: string; isError?: boolean; response?: string | null }[]).filter((i) => i.kind === 'tool');
-    expect(rows.map((r) => r.name)).toEqual(['write_file', 'shell', 'write_canvas_file', 'write_canvas_file', 'write_canvas_file', 'write_canvas_file', 'check_canvas', 'write_canvas_file', 'check_canvas']);
+    expect(rows.map((r) => r.name)).toEqual(['write_file', 'shell', 'write_canvas_file', 'write_canvas_file', 'write_canvas_file', 'write_canvas_file', 'check_canvas', 'edit_file', 'write_canvas_file', 'check_canvas']);
     // Every write asked; check_canvas never did (rule 9 exception of 2026-12-04).
     expect(asked).toEqual(['write_canvas_file CANVAS.md', 'write_canvas_file tools/stats.py', 'write_canvas_file CANVAS.md', 'write_canvas_file app.openui', 'write_canvas_file app.openui']);
     // GUI finding F3: a file-tool write into a canvas is refused by the agent file's deny rule, without a card.
@@ -124,8 +126,11 @@ describe.skipIf(!haveRuntime || !uv)('app canvas: own script and check_canvas', 
     expect(rows[1]!.response).toContain('denied by permissions configuration');
     expect(rows[2]!.response).toContain('not written: shell/shell is not a tool DAD has');
     expect(rows[6]!.response).toContain('app.openui line 3 reads data.countTxt, but canvas/stats printed no key "countTxt" (its keys: count, countText, rows)');
-    expect(rows[8]!.response).toContain('ok: the canvas is complete.');
-    expect(rows[8]!.response).toContain('"countText":"2 files"');
+    expect(rows[6]!.response).toContain('fix them with write_canvas_file (the whole file)');
+    expect(rows[7]!.isError).toBe(true); // finding F8: refused by the app.openui deny rule, without a card
+    expect(rows[7]!.response).toContain('denied by permissions configuration');
+    expect(rows[9]!.response).toContain('ok: the canvas is complete.');
+    expect(rows[9]!.response).toContain('"countText":"2 files"');
 
     const dir = join(globalCanvasDir(h.home), 'files');
     expect(readFileSync(join(dir, 'tools', 'stats.py'), 'utf8')).toBe(SCRIPT);
