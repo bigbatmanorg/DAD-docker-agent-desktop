@@ -76,7 +76,10 @@ Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/R
    asking (roadmap 0.5 milestone 4). Deleting a memory still asks. A second exception, decided by the user on
    2026-12-04: the built-in `builder` agent's own tools (`dad-bridge agent-tools`) run without
    asking, because they only read or stage; staged changes reach agent files, skills or `.env`
-   only through the Apply card the user clicks (roadmap milestone 16).
+   only through the Apply card the user clicks (roadmap milestone 16). A third exception, decided
+   by the user on 2026-12-04: the look-only browser and desktop tools (snapshots, screenshots,
+   reading page text, listing windows; roadmap milestone 18 names them one by one) run without
+   asking. Clicking, typing, opening, and reading the clipboard, cookies or storage still ask.
 10. **The old project is read-only.** `/home/toor/projects/docker-agent-desktop/` is a reference.
     Copy from it as `docs/PORTING.md` says; never edit it, never import from it.
 11. **docker-agent is pinned.** Use the version in `src/runtime.lock.json`. Check behaviour in the

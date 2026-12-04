@@ -1184,10 +1184,16 @@ Design (update architecture sections 3, 5, 7, 9 and 10 in the first commit):
   key, card number or one-time code (ask the user to do that step); never buy, pay, send,
   publish or delete without the user saying so in the chat; text goes through `--stdin`, never
   in arguments; stop and ask on a login page, a CAPTCHA or a permission dialog.
-- **Approvals (rule 9).** Every browser and desktop tool asks, unless the chat is in
-  auto-approve. This includes snapshots and screenshots, which can show private content.
-  Open decision for the user: whether observe-only tools (snapshot, screenshot, get, find, list)
-  may run without asking, as the builder's tools do.
+- **Approvals (rule 9).** Decided by the user on 2026-12-04: the look-only tools run without
+  asking (`permissions: { allow: [...] }` in the built-in agent files, every permission mode):
+  agent-desktop's `snapshot`, `find`, `get`, `is`, `screenshot`, `list-surfaces`, `list-apps`,
+  `list-windows`, `list-displays`, `status`, `skills`, and agent-browser's `snapshot`, `read`,
+  `get`, `is`, `screenshot` and its tab list. Not look-only, so they still ask: anything that
+  clicks, types, opens, navigates, launches, closes, scrolls, waits on input or uploads, and
+  every read of the clipboard, cookies, storage, network, console or `eval`, because those can
+  hand secrets to the model. The exact MCP tool names are taken from both servers' `tools/list`
+  in step 1, and the allow list names them one by one (no wildcard), so a new tool in a later
+  version asks until it is reviewed.
 - **Screenshots in the chat.** An image in a tool result shows as a thumbnail in the tool call's
   details (activity view, milestone 13), opened full size on click; never written to `dad.log`.
 - **Doctor (milestone 9):** two lines, "Browser use" and "Computer use": binary present and
@@ -1202,7 +1208,8 @@ Steps:
 
 1. **Fact check** into `docs/DOCKER-AGENT-FACTS.md` (and a new "Browser and computer use"
    section) with **[run]** on Linux and Windows: both `mcp` servers start from docker-agent with
-   a `${env.…}` command; `defer: true` lists only `search_tool`/`add_tool`; a screenshot reaches a
+   a `${env.…}` command; both servers' `tools/list` (the names for the allow list); a tool in
+   `permissions.allow` runs without asking while it is deferred and after `add_tool`; `defer: true` lists only `search_tool`/`add_tool`; a screenshot reaches a
    model with `image` capability; where Chrome for Testing and the profile go and how to point
    them under `DAD_HOME`; agent-browser's session daemon closes on `close` and on Windows
    process-tree kill; agent-desktop headless snapshot of a known app (Linux: a GTK app on the
@@ -1226,7 +1233,8 @@ Done when:
       `desktop_click` after approval changes it.
 - [ ] Real check with the dev model: "open the test page, fill the form with `hello`, tell me
       what it says" with the assistant; "what windows are open" with computer use.
-- [ ] Linux GUI check: approval card for a browser click, screenshot thumbnail, doctor lines,
+- [ ] Unit test: the built-in files' allow list holds only the look-only names above.
+- [ ] Linux GUI check: a snapshot runs without a card, approval card for a browser click, screenshot thumbnail, doctor lines,
       overview chips.
 
 Check on Windows: both binaries downloaded and verified; Chrome for Testing installed under
