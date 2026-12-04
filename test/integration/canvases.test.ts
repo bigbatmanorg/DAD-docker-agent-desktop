@@ -117,7 +117,9 @@ describe.skipIf(!haveRuntime)('canvases', () => {
       const [sessionId, pending] = [...t.state.approvals.entries()][0]!;
       texts.push((pending.args as { text?: unknown } | undefined)?.text);
       await t.approve('approve', { sessionId });
-      await waitFor(() => t.state.status !== 'waiting-approval' || !t.active, 60_000, 'resumed');
+      // The next parallel call's approval may arrive before the status leaves waiting-approval:
+      // wait for this call's approval to go, not for the status.
+      await waitFor(() => t.state.approvals.get(sessionId)?.toolCallId !== pending.toolCallId || !t.active, 60_000, 'resumed');
     }
     await t.finished;
     const rows = t.state.items.filter((i) => i.kind === 'tool') as unknown as (ToolRow & { args: { path?: string } })[];
