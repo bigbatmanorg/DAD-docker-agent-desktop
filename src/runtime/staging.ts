@@ -90,7 +90,7 @@ export async function swapIntoPlace(ops: SwapOps, staged: string, target: string
  * layer wins: the built-in YAML files name them in `instruction_file`, and a customized copy that
  * keeps those lines gets them too. docker-agent skips sub-folders when it lists agents.
  */
-export const DAD_FILES = ['assistant.md', 'team-lead.md', 'builder.md', 'openui-lang.md', 'presentation.md'] as const;
+export const DAD_FILES = ['assistant.md', 'team-lead.md', 'builder.md', 'coder.md', 'reviewer.md', 'researcher.md', 'computer-use.md', 'openui-lang.md', 'presentation.md'] as const;
 
 /** presentation.md when the generated-interface instructions are off (setting genUi.instructions). */
 export const PLAIN_POLICY = 'Answer in plain Markdown.\nDo not write openui-lang blocks.\n';

@@ -52,15 +52,18 @@ describe('openui-lang.md', () => {
 });
 
 describe('built-in agent files', () => {
-  test('the user-facing roots read their role text, the reference and the policy, in that order; specialists keep inline text', () => {
+  test('the user-facing roots read their role text, the reference and the policy, in that order; specialists read their own files without OpenUI text', () => {
     const a = readFileSync(resolve('resources/agents/assistant.yaml'), 'utf8');
     const t = readFileSync(resolve('resources/agents/team.yaml'), 'utf8');
-    expect(a).toContain('instruction_file: [_dad/assistant.md, _dad/openui-lang.md, _dad/presentation.md]');
+    expect(a).toContain('instruction_file: [_dad/assistant.md, _dad/computer-use.md, _dad/openui-lang.md, _dad/presentation.md]');
     expect(t).toContain('instruction_file: [_dad/team-lead.md, _dad/openui-lang.md, _dad/presentation.md]');
     expect(a).not.toMatch(/^\s+instruction:/m);
-    // coder, reviewer, researcher: inline instruction, no OpenUI text.
-    expect(t.match(/^ {4}instruction: \|/gm)).toHaveLength(3);
-    expect(t.match(/^\s+instruction_file:/gm)).toHaveLength(1);
+    // coder, reviewer, researcher: their own files (milestone 18 moved the text out), no OpenUI text;
+    // docker-agent refuses `instruction` next to `instruction_file`.
+    expect(t).not.toMatch(/^\s+instruction:/m);
+    expect(t).toContain('instruction_file: [_dad/coder.md, _dad/computer-use.md]');
+    expect(t).toContain('instruction_file: [_dad/reviewer.md]');
+    expect(t).toContain('instruction_file: [_dad/researcher.md, _dad/computer-use.md]');
     expect(dad('assistant.md')).toMatch(/^You are a capable, concise assistant/);
     expect(dad('team-lead.md')).toMatch(/^You lead a small team/);
     for (const f of DAD_FILES) expect(existsSync(resolve('resources/agents/_dad', f)), f).toBe(true);

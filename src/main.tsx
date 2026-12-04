@@ -12,7 +12,8 @@ import { writeEngineConfig } from './runtime/engine-config.ts';
 import { layerAgentNames, stageAgents, stagedAgentsDir, stagedFoldersToRemove, type StagedAgent } from './runtime/staging.ts';
 import { builderConfig, builderDir, builderFoldersToRemove, hasToolGroups, mcpEnv, pendingDirOf, writeBuilderConfig } from './runtime/builder.ts';
 import { useBuilder } from './stores/builder.ts';
-import { assetOf, ensureMcpCommand, ensurePinnedTool, pinnedToolPath, pruneOldMcpDirs } from './provision/tools.ts';
+import { assetOf, ensureMcpCommand, ensurePinnedTool, installBrowser, pinnedToolDir, pinnedToolPath, pruneOldMcpDirs } from './provision/tools.ts';
+import { browserHome, computerUseEnv } from './runtime/computer-use.ts';
 import { runningPids } from './platform/proc.ts';
 import { getEnv, hostPid } from './platform/env.ts';
 import { startPerfProbe } from './ui/perf.ts';
@@ -290,9 +291,36 @@ async function ensureStarted(folder: string): Promise<void> {
 const lastStaged = new Map<string, { staged: StagedAgent[]; agentsDir: string }>();
 
 /**
- * The MCP environment of a runtime start (roadmap 0.8 milestones 16 and 17): dad-mcp on PATH, the
- * builder's configuration file (written here) and the script tools' uv. uv is downloaded when the
- * first tool group exists; a failed download is logged and the tools report it when called.
+ * Browser and computer use (milestone 18): both programs are downloaded at the first runtime start
+ * (small, checked), then Chrome for Testing in the background; a failure is logged and the tools
+ * report it when called. One attempt per window.
+ */
+let computerUse: Promise<{ browser: boolean; desktop: boolean }> | null = null;
+let chrome: string | null = null;
+function ensureComputerUse(home: string, bridge: string): Promise<{ browser: boolean; desktop: boolean }> {
+  computerUse ??= (async () => {
+    const got = async (key: 'agent-browser' | 'agent-desktop') =>
+      ensurePinnedTool(home, bridge, key).then(() => true, async (e) => (await log(`tools: ${errText(e)}`), false));
+    const [browser, desktop] = await Promise.all([got('agent-browser'), got('agent-desktop')]);
+    if (browser) {
+      void installBrowser(bridge, pinnedToolPath(home, 'agent-browser'), browserHome(home)).then(
+        async (exe) => {
+          if (!chrome) await log(`tools: Chrome for Testing ready at ${exe}`);
+          chrome = exe;
+        },
+        (e) => log(`tools: Chrome for Testing: ${errText(e)}`),
+      );
+    }
+    return { browser, desktop };
+  })();
+  return computerUse;
+}
+
+/**
+ * The MCP environment of a runtime start (roadmap 0.8 milestones 16–18): dad-mcp and the pinned
+ * browser and desktop programs on PATH, the builder's configuration file (written here) and the
+ * script tools' uv. uv is downloaded when the first tool group exists; a failed download is logged
+ * and the tools report it when called.
  */
 async function builderEnv(rt: ProjectRuntime, base: { env: Record<string, string>; envFile: string }): Promise<Record<string, string>> {
   const p = provisioned!;
@@ -312,7 +340,12 @@ async function builderEnv(rt: ProjectRuntime, base: { env: Record<string, string
     staged: last?.staged ?? [], runtime: p.runtime, envFile: base.envFile, env: base.env, uv, uvAsset: assetOf('uv'),
   });
   const cfgPath = await writeBuilderConfig(dir, cfg);
-  return mcpEnv({ home: p.home, mcpDirs: [p.mcpDir], builderConfig: cfgPath, uv, envFile: base.envFile, pathSep: isWindows() ? ';' : ':' });
+  const cu = await ensureComputerUse(p.home, p.bridge);
+  const dirs = [p.mcpDir, ...(cu.browser ? [pinnedToolDir(p.home, 'agent-browser')] : []), ...(cu.desktop ? [pinnedToolDir(p.home, 'agent-desktop')] : [])];
+  return {
+    ...mcpEnv({ home: p.home, mcpDirs: dirs, builderConfig: cfgPath, uv, envFile: base.envFile, pathSep: isWindows() ? ';' : ':' }),
+    ...computerUseEnv({ home: p.home, pid: hostPid(), projectDir: rt.projectDir, agentBrowser: cu.browser ? pinnedToolPath(p.home, 'agent-browser') : null, chrome }),
+  };
 }
 
 /** projects/<key> folders already cleaned up in this window, and the staged folders it made. */

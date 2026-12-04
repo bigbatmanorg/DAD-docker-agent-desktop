@@ -31,7 +31,7 @@ describe('built-in agent files', () => {
   test('saving and updating run without asking; deleting is not allowed here (it asks)', () => {
     for (const name of ['assistant', 'team']) {
       const text = file(name);
-      expect(text).toMatch(/^permissions:\n {2}allow: \[add_memory, update_memory\]\n$/m);
+      expect(text).toMatch(/^permissions:\n {2}allow:\n {4}- add_memory\n {4}- update_memory\n/m);
       expect(text).not.toMatch(/delete_memory/);
     }
   });

@@ -28,14 +28,17 @@ export const pinnedToolPath = (home: string, key: PinnedTool, platform = platfor
 export const pinnedToolTag = (key: PinnedTool): string => lock[key].tag;
 
 /** Runs `dad-bridge <args>` and resolves when it printed {"event":"done"}; rejects with its error. */
-async function helperDone(bridge: string, args: string[]): Promise<void> {
+async function helperDone(bridge: string, args: string[], onDone?: (ev: Record<string, unknown>) => void): Promise<void> {
   const proc = await spawnHelper(bridge, args);
   let failure: string | null = null;
   let done = false;
   proc.onLine((line) => {
     try {
       const ev = JSON.parse(line) as { event?: string; message?: string };
-      if (ev.event === 'done') done = true;
+      if (ev.event === 'done') {
+        done = true;
+        onDone?.(ev as Record<string, unknown>);
+      }
       else if (ev.event === 'error') failure = ev.message ?? 'unknown error';
     } catch {
       // not JSON: ignore
@@ -106,4 +109,18 @@ export async function pruneOldMcpDirs(home: string, current: string, log: (line:
   } catch {
     // best effort
   }
+}
+
+/**
+ * Chrome for Testing for agent-browser (milestone 18): `dad-bridge browser-install` runs
+ * `agent-browser install` with HOME set to `browserDir`; returns the Chrome program. Paths derive
+ * from DAD_HOME (rule 6).
+ */
+export async function installBrowser(bridge: string, agentBrowser: string, browserDir: string): Promise<string> {
+  let exe = '';
+  await helperDone(bridge, ['browser-install', '--bin', quotePath(agentBrowser), '--home', quotePath(browserDir)], (ev) => {
+    exe = typeof ev.executable === 'string' ? ev.executable : '';
+  });
+  if (!exe) throw new Error('agent-browser installed no Chrome');
+  return exe;
 }
