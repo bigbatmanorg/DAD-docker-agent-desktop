@@ -29,3 +29,12 @@ test('builderPrompt names the agent and its layer', () => {
   expect(builderPrompt({ name: 'x', source: 'project' })).toBe('Change agent `x` (this folder): ');
   expect(builderPrompt(null)).toBe('Create a new agent: ');
 });
+
+test('script-tool groups are chips, not MCP servers', () => {
+  const [root] = teamTree({ agents: [{ Name: 'root', toolsets: [
+    { type: 'mcp', command: 'dad-mcp', args: ['script-tools', '--group', 'web'] },
+    { type: 'mcp', command: 'npx', args: ['x'] },
+    { type: 'mcp', command: 'dad-mcp', args: ['agent-tools'] },
+  ] }] });
+  expect(root).toMatchObject({ groups: ['web'], mcp: 2 });
+});

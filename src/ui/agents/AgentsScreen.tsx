@@ -2,7 +2,7 @@
 // built-in tools, MCP servers, skills — with Change with builder (a builder chat in a drawer) and
 // Edit YAML in a modal window. Creating agents, skills and MCP servers is the builder's job. Every
 // change restarts the runtime, because docker-agent reads agent files once at start.
-import { Bot, CornerDownRight, ExternalLink, FileCode, FolderOpen, Plus, Save, Star, Trash2, Users, Wand2, X } from 'lucide-react';
+import { Bot, CornerDownRight, ExternalLink, FileCode, FolderOpen, Plus, Save, Star, Trash2, Users, Wand2, Wrench, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { AgentFileConfig } from '../../client/api.ts';
 import { log } from '../../log.ts';
@@ -24,9 +24,12 @@ import { AgentModelMenu } from '../chat/ChatMenus.tsx';
 import { McpPanel } from './McpPanel.tsx';
 import { SkillsPanel } from './SkillsPanel.tsx';
 import { MemoryNavItem, MemoryPanel } from './MemoryPanel.tsx';
+import { ToolsPanel } from './ToolsPanel.tsx';
 
 /** The Agents screen's selection that shows the shared memory instead of an agent. */
 const MEMORY_VIEW = '\u0000memory';
+/** The selection that shows the script tools (milestone 17). */
+const TOOLS_VIEW = '\u0000tools';
 import { Button } from '../kit/button.tsx';
 import { confirmAction } from '../kit/confirm.tsx';
 import { Textarea } from '../kit/input.tsx';
@@ -135,6 +138,7 @@ function TeamNodeView({ node, depth }: { node: TeamNode; depth: number }) {
           <span className="font-mono text-[11px] text-muted-foreground">{node.model && node.model !== 'auto' ? node.model : 'default model'}</span>
           {node.tools.map((t) => <Badge key={t} variant="outline" className="text-[10px]">{t}</Badge>)}
           {node.mcp ? <Badge variant="outline" className="text-[10px]">{node.mcp} MCP</Badge> : null}
+          {node.groups.map((g) => <Badge key={`g-${g}`} variant="primary" className="text-[10px]" title="Script-tool group">tools: {g}</Badge>)}
         </div>
         {node.description ? <span className="line-clamp-2 text-[11px] text-muted-foreground">{node.description}</span> : null}
       </div>
@@ -478,7 +482,7 @@ export function AgentsScreen() {
   const [drawer, setDrawer] = useState<string | null>(null);
   const agent = control ? agents.find((a) => a.name === selected) ?? null : null;
   useEffect(() => setDrawer(null), [folder]);
-  const openBuilder = async (target: AgentInfo | null) => {
+  const openBuilder = async (prompt: string) => {
     if (!folder) return;
     const conv = useConversations.getState();
     const id = await conv.createSession(folder, 'builder');
@@ -486,8 +490,8 @@ export function AgentsScreen() {
       useToasts.getState().push({ level: 'error', title: 'Could not start a builder chat', body: useConversations.getState().createError ?? undefined });
       return;
     }
-    conv.setDraft(id, { text: builderPrompt(target), files: [] });
-    await log(`agents: builder chat ${id} for ${target ? target.name : 'a new agent'}`);
+    conv.setDraft(id, { text: prompt, files: [] });
+    await log(`agents: builder chat ${id}`);
     setDrawer(id);
   };
   return (
@@ -496,7 +500,7 @@ export function AgentsScreen() {
         <FolderPicker />
         <div className="flex items-center justify-between px-1">
           <h2 className="text-[13px] font-semibold">Agents</h2>
-          <Button size="sm" variant="outline" disabled={!control || !hasBuilder} title="Describe the agent; the builder writes it." onClick={() => void openBuilder(null)}>
+          <Button size="sm" variant="outline" disabled={!control || !hasBuilder} title="Describe the agent; the builder writes it." onClick={() => void openBuilder(builderPrompt(null))}>
             <Plus /> New agent
           </Button>
         </div>
@@ -519,14 +523,19 @@ export function AgentsScreen() {
           ))}
           <div className="mt-1 border-t pt-1">
             <MemoryNavItem active={selected === MEMORY_VIEW} onClick={() => select(MEMORY_VIEW)} />
+            <button className={cn('flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-[13px] font-medium hover:bg-accent', selected === TOOLS_VIEW && 'bg-accent')} aria-current={selected === TOOLS_VIEW ? 'page' : undefined} onClick={() => select(TOOLS_VIEW)}>
+              <Wrench className="size-4 text-muted-foreground" /> Script tools
+            </button>
           </div>
         </nav>
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
         {selected === MEMORY_VIEW ? (
           <MemoryPanel />
+        ) : selected === TOOLS_VIEW ? (
+          <ToolsPanel onBuilder={(p) => void openBuilder(p)} />
         ) : agent ? (
-          <AgentDetail key={agent.name + agent.path} agent={agent} onBuilder={(a) => void openBuilder(a)} />
+          <AgentDetail key={agent.name + agent.path} agent={agent} onBuilder={(a) => void openBuilder(builderPrompt(a))} />
         ) : (
           <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">Choose an agent on the left, or create one with the builder.</div>
         )}

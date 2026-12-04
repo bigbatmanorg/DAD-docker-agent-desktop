@@ -50,8 +50,8 @@ export const toolsDirOf = (home: string) => join(home, 'tools');
 
 const AGENT = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const SKILL = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const TOOL = /^[a-z][a-z0-9_]{0,47}$/;
-const GROUP = /^[a-z][a-z0-9-]{0,31}$/;
+export const TOOL_NAME = /^[a-z][a-z0-9_]{0,47}$/;
+export const GROUP_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const SECRET = /^[A-Z][A-Z0-9_]{1,63}$/;
 
 /** Where the user's files of one folder live, for computing targets. */
@@ -80,10 +80,10 @@ export function targetOf(c: PendingChange, p: BuilderPlaces): string | { error: 
       if (c.layer === 'user' && p.userHome) return join(p.userHome, '.agents', 'skills', c.name, 'SKILL.md');
       return { error: `skill ${c.name}: unknown location` };
     case 'tool':
-      if (!TOOL.test(c.name) || !GROUP.test(c.group ?? '')) return { error: `tool “${c.group}/${c.name}” is not valid` };
+      if (!TOOL_NAME.test(c.name) || !GROUP_NAME.test(c.group ?? '')) return { error: `tool “${c.group}/${c.name}” is not valid` };
       return join(toolsDirOf(p.home), c.group!, `${c.name}.py`);
     case 'group':
-      if (!GROUP.test(c.name)) return { error: `group name “${c.name}” is not valid` };
+      if (!GROUP_NAME.test(c.name)) return { error: `group name “${c.name}” is not valid` };
       return join(toolsDirOf(p.home), c.name, 'group.json');
   }
   return { error: 'unknown kind of change' };
@@ -178,7 +178,7 @@ export async function applyItems(items: PendingItem[], fs: BuilderFs = platformB
 export async function hasToolGroups(home: string, fs: BuilderFs = platformBuilderFs): Promise<boolean> {
   const dir = toolsDirOf(home);
   if (!(await fs.isDirectory(dir))) return false;
-  return (await fs.list(dir)).some((e) => e.isDirectory && GROUP.test(e.name));
+  return (await fs.list(dir)).some((e) => e.isDirectory && GROUP_NAME.test(e.name));
 }
 
 /** The file DAD_BUILDER_CONFIG names (read by bridge/agenttools.go `builderConfig`). */

@@ -2,6 +2,7 @@
 // team tree from the root through `sub_agents`, each member with its built-in toolsets as chips.
 // MCP servers are listed by McpPanel and skills by SkillsPanel, so they are not chips here.
 import type { AgentFileConfig } from '../client/api.ts';
+import { scriptGroupOf } from './scripttools.ts';
 
 export interface TeamNode {
   name: string;
@@ -9,8 +10,10 @@ export interface TeamNode {
   model: string;
   /** Built-in toolset types in file order, without duplicates (filesystem, shell, memory, …). */
   tools: string[];
-  /** Number of MCP toolsets of this member. */
+  /** Number of MCP toolsets of this member, script-tool groups not counted. */
   mcp: number;
+  /** Script-tool groups this member uses (milestone 17). */
+  groups: string[];
   children: TeamNode[];
 }
 
@@ -33,7 +36,8 @@ export function teamTree(config: AgentFileConfig | null | undefined): TeamNode[]
       description: m.description ?? '',
       model: m.model ?? '',
       tools: [...new Set(types)],
-      mcp: (m.toolsets ?? []).filter((t) => t.type === 'mcp').length,
+      mcp: (m.toolsets ?? []).filter((t) => t.type === 'mcp' && !scriptGroupOf(t)).length,
+      groups: (m.toolsets ?? []).map(scriptGroupOf).filter((g): g is string => !!g),
       children: (m.sub_agents ?? []).map(node).filter((n): n is TeamNode => !!n),
     };
   };
@@ -51,4 +55,10 @@ export function builderPrompt(agent: { name: string; source: 'built-in' | 'globa
   if (!agent) return 'Create a new agent: ';
   const where = agent.source === 'built-in' ? 'built-in' : agent.source === 'global' ? 'global layer' : 'this folder';
   return `Change agent \`${agent.name}\` (${where}): `;
+}
+
+/** The first line of a builder chat about script tools. */
+export function builderToolPrompt(group: string | null, tool?: string): string {
+  if (!group) return 'Create a script tool: ';
+  return tool ? `Change the script tool \`${tool}\` in group \`${group}\`: ` : `Change the script-tool group \`${group}\`: `;
 }
