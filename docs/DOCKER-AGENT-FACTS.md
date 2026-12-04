@@ -374,6 +374,22 @@ Order observed for a plain text reply **[run]**:
 - Model deltas are batched: 1,000 streamed chunks arrived as about 220 events. **[run]**
 - After a cancelled turn, the next model request merges the consecutive user messages. **[run]**
 
+## Doctor (0.5 milestone 9)
+
+Checked in the source (`cmd/root/doctor.go` of the pinned checkout) and with the real binary
+(`test/integration/doctor.test.ts`, `bridge/doctor_test.go`):
+
+- `docker-agent doctor [--json] [--env-from-file <file>] [<agent file>]` reports which providers have
+  a key, whether Docker Model Runner answers (`docker model status`), which model "auto" picks and,
+  with an agent file, which keys and tools that agent needs.
+- Key values are never printed, only "found" with where it came from (for example `env-file`).
+- With issues it exits 1, lists them under "Issues" on stdout and writes `Error: N issue(s) found`
+  on stderr. Without issues it exits 0.
+- `--env-from-file` refuses a relative path containing `..`; DAD passes an absolute path.
+  `--config-dir` decides where the user configuration is read, as for `serve`.
+- docker-agent writes its log (`runtime.log`) only with `--debug` in full; DAD runs it without, so
+  the file holds start messages, warnings and crashes.
+
 ## Windows
 
 - Release assets include `docker-agent-windows-amd64.exe` (raw binary, about 140 MB). There is no

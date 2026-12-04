@@ -220,6 +220,17 @@ are removed. docker-agent has no API route for a new title, so "Regenerate title
 milestone 7) uses this and then sets the title with `PATCH /api/sessions/:id/title`. The same
 engine fields and runner (`bridge/debugrun.go`) are meant for the later one-shot sub-commands.
 
+### 3.4f `dad-bridge doctor`
+
+Reads one JSON line with the engine fields of section 3.4e and an optional absolute `"file"` (the
+folder default agent as staged for its runtime). It runs `<runtime> doctor --config-dir … --data-dir
+… --cache-dir … [--env-from-file <envFile>] [-- <file>]` without a shell and a 60 s limit (doctor
+asks Docker Model Runner, which can hang), and prints
+`{"event":"done","output":"<stdout>","stderr":"<stderr>","code":<exit code>}`. Exit code 1 means
+docker-agent found issues, not a helper error. Outputs are redacted and without colour codes as in
+3.4e. Timeout and bad input: `{"event":"error","message":"…"}`. The "Logs and doctor" dialog (roadmap
+0.5 milestone 9) shows the report.
+
 ### 3.5 `dad-bridge check-agent`
 
 Reads one JSON line `{"runtime","file","configDir","dataDir","cacheDir"}` from stdin and runs
@@ -412,7 +423,9 @@ A newer release shows an "Update available" button; applying it stops the runtim
 window into the new version, unless a turn is running in this window or other DAD windows are open
 (then it says so). Closing the last window applies a pending update without restarting. The About
 dialog shows the versions and log paths, opens the log folder and copies diagnostics (versions,
-system, the last 50 lines of `dad.log` with secrets redacted).
+system, the last 50 lines of `dad.log` with secrets redacted). "Logs and doctor…" (also in each
+folder's menu) shows the last 500 lines of `dad.log` or of a folder's `runtime.log`, redacted, with
+an "Only problems" filter and Copy, and runs `dad-bridge doctor` for a folder (section 3.4f).
 
 ## 7. Settings and providers
 

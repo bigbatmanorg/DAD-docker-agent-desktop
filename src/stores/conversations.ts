@@ -14,7 +14,6 @@ import { log } from '../log.ts';
 import { cleanTags, loadChats, titleUpdates, updateChat, updateChats, type ChatInfo, type Chats } from '../runtime/chats.ts';
 import { engineEnv, engineSetup } from '../runtime/engine-config.ts';
 import { stagedAgentsDir } from '../runtime/staging.ts';
-import { exists } from '../platform/fs.ts';
 import { join } from '../platform/paths.ts';
 import { hostPid } from '../platform/env.ts';
 import type { APIMessage, MessagePart, SafetyPolicy, SessionResponse, SessionsResponse } from '../sdk/index.ts';
@@ -23,7 +22,7 @@ import { useRuntime } from './runtime.ts';
 import { useAgents } from './agents.ts';
 import { useSettings } from './settings.ts';
 import { agentModel, newChatModel } from '../runtime/models.ts';
-import { generateTitle, gitChanges } from '../runtime/agent-ops.ts';
+import { engineRun, generateTitle, gitChanges } from '../runtime/agent-ops.ts';
 import { changedFiles, type ChangedFile } from '../runtime/git-changes.ts';
 
 export interface ConversationEntry {
@@ -294,13 +293,8 @@ export const useConversations = create<ConversationsStore>((set, get) => {
         const text = users.slice(-3).map((u) => u.text).join('\n').trim();
         if (!text) throw new Error('The chat has no message yet.');
         const settings = useSettings.getState().settings;
-        const envPath = join(app.home, '.env');
         const title = await generateTitle(app.bridge, {
-          runtime: app.runtime,
-          configDir: join(app.home, 'engine', 'config'), dataDir: join(app.home, 'engine', 'data'), cacheDir: join(app.home, 'engine', 'cache'),
-          envFile: (await exists(envPath)) ? envPath : '',
-          env: engineEnv(app.home, engineSetup(settings)),
-          dir: folder,
+          ...(await engineRun(app.home, app.runtime, engineEnv(app.home, engineSetup(settings)), folder)),
           file: join(stagedAgentsDir(dir, hostPid()), `${agent}.yaml`),
           model: get().folders[folder]?.chats[id]?.model ?? '',
           text,

@@ -250,7 +250,12 @@ first). If you do not click it, closing the last DAD window installs the update 
 
 The **About** button (ⓘ) shows the versions of DAD, the helper and docker-agent, where DAD keeps
 its files and logs, opens the log folder, and copies a diagnostics text (versions, system, the last
-50 lines of `dad.log` with keys and tokens removed) for a bug report.
+50 lines of `dad.log` with keys and tokens removed) for a bug report. **Logs and doctor…** (also
+in a folder's menu) shows the last 500 lines of `dad.log` or of a folder's runtime log with keys
+removed, an "Only problems" filter and Copy, and runs `docker-agent doctor` for a folder: which
+providers have a key (values are never shown), whether Docker Model Runner answers, and what the
+folder's default agent needs. docker-agent runs without `--debug`, so its runtime log holds only
+start messages, warnings and crashes.
 
 Set `DAD_NO_UPDATE=1` to disable updates, or `DAD_UPDATE_URL=<manifest url>` to point at another
 manifest.

@@ -24,3 +24,21 @@ export async function runtimeLogTail(projectDir: string, n = 20): Promise<string
     return '';
   }
 }
+
+/**
+ * A line that reports a problem: slog `level=WARN|ERROR`, a JSON `"level":"warn|error"`, or the words
+ * error, failed, warning, panic, fatal, refused (DAD's own log has no levels).
+ */
+export function isProblemLine(line: string): boolean {
+  return /\blevel=(WARN|ERROR)\b|"level"\s*:\s*"(warn|warning|error|fatal)"|\b(error|errors|fail|failed|failure|warn|warning|panic|fatal|refused|denied)\b/i.test(line);
+}
+
+/**
+ * The lines a log view shows: the last `n` lines of the file (before filtering), without colour
+ * codes, secrets redacted, only problems when asked.
+ */
+export function logLines(text: string, opts: { n?: number; problemsOnly?: boolean; redact: (s: string) => string }): string[] {
+  if (!text.trim()) return [];
+  const lines = stripAnsi(lastLines(text, opts.n ?? 500)).split('\n').map(opts.redact);
+  return opts.problemsOnly ? lines.filter(isProblemLine) : lines;
+}

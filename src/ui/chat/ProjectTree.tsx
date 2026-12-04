@@ -2,7 +2,7 @@
 // across all folders, and per folder a header (name, runtime state, collapse, new chat, menu) with
 // its chats under it. A folder's chats come from its runtime when it runs and from chats.json
 // otherwise, so a collapsed or stopped folder still lists them.
-import { AlertTriangle, Bot, Check, ChevronDown, ChevronRight, Cpu, Ellipsis, FolderOpen, FolderPlus, ListChecks, Loader2, MessageSquare, Pencil, Plus, RefreshCw, Search, ShieldAlert, SquareArrowOutUpRight, Star, Tag, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Bot, Check, ChevronDown, ChevronRight, Cpu, Ellipsis, FileText, FolderOpen, FolderPlus, ListChecks, Loader2, MessageSquare, Pencil, Plus, RefreshCw, Search, ShieldAlert, SquareArrowOutUpRight, Star, Tag, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { matchesQuery, MESSAGE_SEARCH_CAP, sessionText } from '../../client/search.ts';
 import type { DockerAgentApi } from '../../client/api.ts';
@@ -22,6 +22,7 @@ import { confirmAction } from '../kit/confirm.tsx';
 import { Input } from '../kit/input.tsx';
 import { cn, formatDate } from '../utils.ts';
 import { AgentRow, orderedAgents } from './AgentPicker.tsx';
+import { openDiagnostics } from '../DiagnosticsDialog.tsx';
 import { ModelList, modelTriggerText } from './ChatMenus.tsx';
 
 /** One chat in the tree: from the runtime's session list or from chats.json. */
@@ -347,6 +348,7 @@ function FolderMenu({ folder }: { folder: string }) {
           {item(<Bot className="size-3.5" />, 'Agents', () => a.showAgents(folder))}
           {item(<RefreshCw className="size-3.5" />, 'Reload agents', () => a.reloadAgents(folder))}
           {item(<FolderOpen className="size-3.5" />, 'Reveal folder', () => a.reveal(folder))}
+          {item(<FileText className="size-3.5" />, 'Logs and doctor', async () => openDiagnostics(folder))}
           {item(<SquareArrowOutUpRight className="size-3.5" />, 'Open in new window', () => a.openInNewWindow(folder))}
           {item(<Trash2 className="size-3.5" />, 'Remove from sidebar', () => a.remove(folder))}
         </div>

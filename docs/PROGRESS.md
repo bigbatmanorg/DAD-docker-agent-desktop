@@ -1650,3 +1650,40 @@ it now opens over the chat, and the chat column clips its overflow.
   known UIA timing error); with the retrying setter it passed.
 
 **Not verified:** window layout on Windows beyond the screenshot.
+
+## 0.5 milestone 9 — Logs and doctor (2026-12-04, ships in 0.7.0)
+
+**Done.** A "Logs and doctor" dialog, opened from About ("Logs and doctor…", `dad.log` first) and
+from each folder's menu (that folder's runtime log). **Logs**: the last 500 lines of `dad.log` or of
+a folder's `runtime.log`, redacted with the diagnostics redaction, an "Only problems" filter (slog
+and JSON levels WARN/ERROR, error words, panics; colour codes removed), Copy, the file path, and a
+note that docker-agent runs without `--debug`. **Doctor**: a new `dad-bridge doctor` (architecture
+3.4f) runs `docker-agent doctor` with the runtime's folders and `DAD_HOME/.env`, plus the folder
+default agent as staged, with a 60 s limit; exit 1 ("issues") is a result, not an error. Facts
+checked first (facts "Doctor").
+
+**Changes beyond the milestone.** `engineRun()` now builds the engine fields for both `title` and
+`doctor`; `appLogPath` moved to the dialog module (About imports it). The dialog first overflowed
+on long doctor lines (fixed with `min-w-0`), and About first opened the focused folder's runtime
+log instead of `dad.log` (fixed: About opens `dad.log`; component test added).
+
+**Evidence**
+- Go (`bridge/doctor_test.go`): arguments with and without a file, issues (exit 1) as a result,
+  failure output redacted, no key value in output, time limit, bad input. `go test` passed; `go vet`
+  for Windows clean.
+- Unit/component (`test/logs-doctor.test.tsx`, 7): a key in a log line is redacted, problems
+  filter, last n lines, Logs tab (runtime log, --debug note, filter), Logs from About (dad.log,
+  redacted, path), Doctor tab (folder, staged agent file, status, report) and its issue and helper
+  failure states. Whole suite 337 passed, typecheck clean.
+- Integration (`test/integration/doctor.test.ts`, real docker-agent): a key from the env file is
+  found and its value never printed; a missing key gives exit 1 with the issue. Whole integration
+  suite 67 passed.
+- Linux GUI (Xvfb, AT-SPI): About → Logs and doctor showed dad.log lines; a folder's runtime log
+  with the note; Doctor ran and showed the report and "No issues found."
+- Windows (lab machine, built copy in `C:\dadwork\w55\app dir`, a path with a space): About showed
+  the path `C:\dadwork\w55\app dir\dad.log` and its lines (screenshot); the runtime log showed
+  docker-agent's start lines (screenshot); Doctor finished with no issues, "openai found … env-file"
+  in the report, the key value absent (UIA). The UIA text reads of the log contents returned false
+  because the text is inside one long node; screenshots confirm them.
+
+**Not verified:** window layout on Windows beyond the screenshots.

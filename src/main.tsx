@@ -38,6 +38,7 @@ import { loadFolderDefault, loadProjectAgents, saveProjectAgents } from './runti
 import { projectAgentsStep } from './runtime/agent-files.ts';
 import { dropFolderAgents, setFolderAgents, useAgents, type AgentControl } from './stores/agents.ts';
 import { Toaster } from './ui/Toaster.tsx';
+import { DiagnosticsDialog } from './ui/DiagnosticsDialog.tsx';
 import { useToasts } from './stores/toasts.ts';
 import { applyPlanned, checkAndUpdate, checkDue, CHECK_EVERY_MS, countOtherWindows, ensureWindowsLauncher, planNow, planUpdate, runningOffer, type UpdateStatus } from './updater.ts';
 import { useUpdate } from './stores/update.ts';
@@ -666,6 +667,7 @@ async function main(): Promise<void> {
         )}
         <Toaster />
         <ConfirmHost />
+        <DiagnosticsDialog />
       </>
     );
   }

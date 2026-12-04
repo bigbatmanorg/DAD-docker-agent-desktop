@@ -1,6 +1,7 @@
 // About and logs (roadmap 0.3 milestone 5): versions, where DAD keeps its files and logs, "Open log
 // folder" and "Copy diagnostics" (versions, system, last 50 log lines with secrets redacted).
-import { ClipboardCopy, FolderOpen, Info } from 'lucide-react';
+import { ClipboardCopy, FileText, FolderOpen, Info } from 'lucide-react';
+import { appLogPath, openDiagnostics } from './DiagnosticsDialog.tsx';
 import { useState } from 'react';
 import { log } from '../log.ts';
 import { copyText } from '../platform/clipboard.ts';
@@ -17,13 +18,6 @@ import { useToasts } from '../stores/toasts.ts';
 import { Button } from './kit/button.tsx';
 import { Dialog, DialogContent, DialogTitle } from './kit/dialog.tsx';
 
-/** dad.log in the install folder; NL_PATH is relative ('.') under `neu run`. */
-const appLogPath = () => {
-  const dir = /^([a-zA-Z]:[\\/]|\/)/.test(window.NL_PATH) ? window.NL_PATH : window.NL_PATH === '.' ? window.NL_CWD : join(window.NL_CWD, window.NL_PATH);
-  // "/./" appears when DAD was started by a relative path; dad-bridge open wants a clean path.
-  const clean = dir.replace(/[\\/]\.(?=[\\/]|$)/g, '').replace(/\//g, window.NL_OS === 'Windows' ? '\\' : '/').replace(/[\\/]+$/, '');
-  return join(clean, 'dad.log');
-};
 
 export async function collect(): Promise<AboutInfo> {
   const c = useAgents.getState().app;
@@ -104,6 +98,9 @@ export function AboutButton() {
                 <FolderOpen /> Open runtime log folder
               </Button>
             ) : null}
+            <Button size="sm" variant="outline" onClick={() => { setOpen(false); openDiagnostics(useConversations.getState().selected?.folder ?? null, 'logs', true); }}>
+              <FileText /> Logs and doctor…
+            </Button>
             <Button size="sm" disabled={!info} onClick={() => void copy()}>
               <ClipboardCopy /> Copy diagnostics
             </Button>

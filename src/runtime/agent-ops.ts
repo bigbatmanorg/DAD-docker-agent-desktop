@@ -9,17 +9,19 @@ import { parseProjectAgents, parseProjectDefault, type ProjectAgentsChoice } fro
  * Runs `dad-bridge <command>` (a constant word) with one JSON line on stdin. Returns the error
  * message or null, and the `output` field of the done event.
  */
-async function helperRun(bridge: string, command: 'open' | 'check-agent' | 'git' | 'title', request: object): Promise<{ error: string | null; output: string }> {
+async function helperRun(bridge: string, command: 'open' | 'check-agent' | 'git' | 'title' | 'doctor', request: object): Promise<{ error: string | null; output: string; done: Record<string, unknown> }> {
   const proc = await spawnHelper(bridge, [command]);
   let error: string | null = null;
   let done = false;
   let output = '';
+  let doneEvent: Record<string, unknown> = {};
   proc.onLine((line) => {
     try {
       const ev = JSON.parse(line) as { event?: string; message?: string; output?: string };
       if (ev.event === 'done') {
         done = true;
         output = ev.output ?? '';
+        doneEvent = ev as Record<string, unknown>;
       } else if (ev.event === 'error') error = ev.message ?? 'unknown error';
     } catch {
       // not JSON: ignore
@@ -28,8 +30,8 @@ async function helperRun(bridge: string, command: 'open' | 'check-agent' | 'git'
   await proc.writeLine(JSON.stringify(request));
   await proc.closeStdin();
   const code = await proc.exited;
-  if (done && code === 0) return { error: null, output };
-  return { error: error ?? (proc.stderrText().trim() || `dad-bridge ${command} exited with ${code}`), output: '' };
+  if (done && code === 0) return { error: null, output, done: doneEvent };
+  return { error: error ?? (proc.stderrText().trim() || `dad-bridge ${command} exited with ${code}`), output: '', done: {} };
 }
 
 async function helperCall(bridge: string, command: 'open' | 'check-agent', request: object): Promise<string | null> {
@@ -50,11 +52,32 @@ export interface EngineRun {
   dir: string;
 }
 
+/** The engine fields for one docker-agent run in folder `dir`, as the folder's runtime runs it. */
+export async function engineRun(home: string, runtime: string, env: Record<string, string>, dir: string): Promise<EngineRun> {
+  const envPath = join(home, '.env');
+  return {
+    runtime,
+    configDir: join(home, 'engine', 'config'),
+    dataDir: join(home, 'engine', 'data'),
+    cacheDir: join(home, 'engine', 'cache'),
+    envFile: (await exists(envPath)) ? envPath : '',
+    env,
+    dir,
+  };
+}
+
 /** A title made by `docker-agent debug title` through `dad-bridge title` (0.5 milestone 7). */
 export async function generateTitle(bridge: string, req: EngineRun & { file: string; model: string; text: string }): Promise<string> {
   const r = await helperRun(bridge, 'title', req);
   if (r.error) throw new Error(r.error);
   return r.output;
+}
+
+/** `docker-agent doctor` through `dad-bridge doctor` (0.5 milestone 9); code != 0: issues found. */
+export async function runDoctor(bridge: string, req: EngineRun & { file: string }): Promise<{ output: string; stderr: string; code: number }> {
+  const r = await helperRun(bridge, 'doctor', req);
+  if (r.error) throw new Error(r.error);
+  return { output: r.output, stderr: String(r.done.stderr ?? ''), code: Number(r.done.code ?? 0) };
 }
 
 /** Opens an http(s) address in the system browser (the helper checks the address again). */
