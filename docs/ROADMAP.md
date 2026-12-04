@@ -868,7 +868,13 @@ Done when:
       one reply from `chatgpt/gpt-5.6`, `dad.log` holds no token.
 
 Open problems:
-- The real check above is not done yet: it needs the user's ChatGPT account.
+- **Found by the user's real check (2026-12-04): the catalog default `gpt-5.6` is refused** for a
+  ChatGPT account ("not supported when using Codex with a ChatGPT account"). Fix, not released
+  yet: `dad-bridge chatgpt models` lists the account's models as Codex CLI does. The model menu
+  shows them, a new provider form takes the first, and the sign-in block warns about a saved
+  default the plan does not offer (architecture 3.4h). The list has not yet been read from the
+  real backend.
+- The real check above is not finished: one reply still needs the user's ChatGPT account.
 - The token refresh against the real auth.openai.com is unverified for the same reason
   (docker-agent refreshes against a fixed address, so a fake server cannot stand in).
 - The planned Apache-2.0 note "in the release's third-party notices": DAD's release has no

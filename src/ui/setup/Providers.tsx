@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { getEnv } from '../../platform/env.ts';
 import { join } from '../../platform/paths.ts';
 import { useEndpointModels } from '../../runtime/endpoint-models.ts';
+import { useChatGPTModels } from '../../runtime/chatgpt-models.ts';
 import { validateKey } from '../../runtime/provider-input.ts';
 import {
   catalogKeyVar, providerLabel, removeProvider, saveProviderDraft, SIGN_IN_PROVIDERS,
@@ -103,6 +104,12 @@ function ProviderForm({ settings, savedKeys, edit, onSave, onCancel }: {
   const keyVar = kind === 'catalog' ? catalogKeyVar(name) : kind === 'custom' ? (edit?.kind === 'custom' ? edit.keyVar : null) ?? 'new' : null;
   const keySaved = keyVar !== null && keyVar !== 'new' && savedKeys.has(keyVar);
   const needsModel = !settings.defaultModel && kind !== 'environment';
+  // ChatGPT: the account's own models replace the catalog default, which a plan may refuse.
+  const chatgptIds = useChatGPTModels((s) => s.ids);
+  const signInModels = kind === 'catalog' && SIGN_IN_PROVIDERS.has(name) ? chatgptIds : null;
+  useEffect(() => {
+    if (needsModel && signInModels?.length && !signInModels.includes(model)) setModel(signInModels[0]!);
+  }, [needsModel, signInModels]);
 
   useEffect(() => {
     let live = true;
@@ -224,7 +231,7 @@ function ProviderForm({ settings, savedKeys, edit, onSave, onCancel }: {
         <div className="grid grid-cols-[8rem_1fr] items-center gap-x-3 gap-y-2">
           <Label htmlFor="defaultModel">Default model</Label>
           <Input id="defaultModel" list="dad-test-models" placeholder={kind === 'custom' ? 'qwen3' : ''} value={model} onChange={(e) => setModel(e.target.value)} />
-          {test?.ids ? <datalist id="dad-test-models">{test.ids.map((m) => <option key={m} value={m} />)}</datalist> : null}
+          {test?.ids ?? signInModels ? <datalist id="dad-test-models">{(test?.ids ?? signInModels ?? []).map((m) => <option key={m} value={m} />)}</datalist> : null}
         </div>
       )}
 

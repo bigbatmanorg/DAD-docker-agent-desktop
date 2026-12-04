@@ -4,7 +4,10 @@
 import { useEffect, useState } from 'react';
 import { join } from '../../platform/paths.ts';
 import { chatgptLogin, chatgptLogout, chatgptStatus, type ChatGPTStatus } from '../../runtime/agent-ops.ts';
+import { useChatGPTModels } from '../../runtime/chatgpt-models.ts';
+import { refProvider } from '../../runtime/providers.ts';
 import { useAgents } from '../../stores/agents.ts';
+import { useSettings } from '../../stores/settings.ts';
 import { Button } from '../kit/button.tsx';
 import { Label } from '../kit/input.tsx';
 
@@ -34,6 +37,7 @@ export function useChatGPTStatus(): [ChatGPTStatus | null, () => void] {
 export async function signOutChatGPT(): Promise<void> {
   const app = useAgents.getState().app;
   if (app) await chatgptLogout(app.bridge, join(app.home, 'engine', 'config'));
+  useChatGPTModels.getState().reset();
 }
 
 export function ChatGPTSignIn() {
@@ -41,6 +45,15 @@ export function ChatGPTSignIn() {
   const [status, reload] = useChatGPTStatus();
   const [run, setRun] = useState<{ url: string | null; cancel(): void } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const models = useChatGPTModels();
+  const defaultModel = useSettings((s) => s.settings.defaultModel);
+  const signedIn = status?.signedIn === true;
+  useEffect(() => {
+    if (signedIn && app) void models.load(app);
+  }, [signedIn, app]);
+  // The saved default is a ChatGPT model the account does not offer (0.7.1: the catalog default).
+  const refused = signedIn && models.ids && defaultModel && refProvider(defaultModel) === 'chatgpt'
+    && !models.ids.includes(defaultModel.slice('chatgpt/'.length)) ? defaultModel.slice('chatgpt/'.length) : null;
 
   async function signIn() {
     if (!app) return;
@@ -49,6 +62,7 @@ export function ChatGPTSignIn() {
     setRun({ url: null, cancel: r.cancel });
     try {
       await r.done;
+      void models.load(app, true);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -62,6 +76,7 @@ export function ChatGPTSignIn() {
     setError(null);
     try {
       await chatgptLogout(app.bridge, join(app.home, 'engine', 'config'));
+      models.reset();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -89,6 +104,15 @@ export function ChatGPTSignIn() {
           </p>
         ) : null}
         {error ? <p className="text-xs text-destructive" role="alert">{error}</p> : null}
+        {signedIn && models.ids?.length ? (
+          <p className="text-xs text-muted-foreground">Models of your plan: {models.ids.join(', ')}</p>
+        ) : null}
+        {signedIn && models.error ? <p className="text-xs text-destructive">Couldn't list the models of your plan: {models.error}</p> : null}
+        {refused ? (
+          <p className="text-xs text-destructive" role="alert">
+            Your plan does not offer the default model {refused}. Choose another one under Default model.
+          </p>
+        ) : null}
         <p className="text-xs text-muted-foreground">
           Uses your ChatGPT Plus, Pro or Business plan instead of an API key. docker-agent signs in the
           way Codex CLI does; OpenAI may change or stop that.

@@ -2133,3 +2133,33 @@ user's go-ahead ("Push and release").
   (`dad.log`).
 - Open: the real-account check (sign-in, one reply, refresh) and an Apache-2.0 notices file in
   the release (DAD ships none; the ported code credits upstream in its source header).
+
+**After 0.7.1: the ChatGPT model list** (2026-12-04, at the user's request "Yes, build it"; not
+released):
+- Cause: the user's real sign-in worked, but the first message failed with "HTTP 400: The
+  'gpt-5.6' model is not supported when using Codex with a ChatGPT account". The default came from
+  docker-agent's catalog. The automated checks used a fake backend, which accepts any model.
+- Change: `dad-bridge chatgpt models` reads the account's models from the Codex backend
+  (`GET …/codex/models?client_version=0.174.0`, as in openai/codex `endpoint/models.rs`) and
+  prints the names, never the token. An expired token gives `expired`, with no request and no
+  refresh. The model menu and the default-model menu show the list instead of the catalog default.
+  A new ChatGPT provider takes the first listed model, and the sign-in block names the plan's
+  models and warns when the saved default is not among them.
+- Evidence:
+  - `go vet`; `go test ./...` (new: request and headers, Codex's order and visibility, all models
+    when none is listed, expired, 401/403 without the body, loopback-only override).
+  - `npm run typecheck`; `npm test`: 532 passed. Two new UI tests: a saved default the plan does
+    not offer is pointed out, and the menu lists the plan's models; a failed list says why. The
+    first-run test now saves `chatgpt/gpt-5.6-terra`.
+  - Linux integration suite: 22 files, 88 tests passed (new: the model list against the mock
+    Codex backend).
+  - Windows lab machine: `chatgpt.test.ts` and `providers.test.ts` passed (7/7) with the new
+    Windows bridge.
+  - Linux GUI (Xvfb, scratch home with `chatgpt/gpt-5.6` saved as the default):
+    - After signing in against the fake server, the block shows "Models of your plan:
+      gpt-5.6-terra, gpt-5.6-luna" and the warning about `gpt-5.6`.
+    - The default-model menu lists both models under ChatGPT. Picking `gpt-5.6-terra` saved it.
+    - No token or code is in the logs.
+- Not verified: the list from the real backend (which `client_version` it wants, what it returns
+  for the user's plan) and one reply with the user's account. Both need the user. Windows GUI
+  not run for this change; layout not verified on Windows.

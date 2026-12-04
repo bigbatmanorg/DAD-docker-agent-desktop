@@ -5,9 +5,10 @@ import { Check, ChevronDown, Cpu, RefreshCw, Shield, ShieldOff } from 'lucide-re
 import { useEffect, useRef, useState } from 'react';
 import { defaultModelName, defaultModelRef, modelLabel, modelRefFromInput, POLICIES, sessionPolicy } from '../../runtime/models.ts';
 import type { ModelChoice, SafetyPolicy } from '../../sdk/index.ts';
+import { useChatGPTModels } from '../../runtime/chatgpt-models.ts';
 import { endpointKey, endpointRequests, useEndpointModels } from '../../runtime/endpoint-models.ts';
 import { STARTER_PROVIDERS } from '../../runtime/providers.generated.ts';
-import { providerLabel, providerRemoved, refProvider, type ProviderSettings } from '../../runtime/providers.ts';
+import { providerLabel, providerRemoved, refProvider, SIGN_IN_PROVIDERS, type ProviderSettings } from '../../runtime/providers.ts';
 import { useAgents } from '../../stores/agents.ts';
 import { useConversations, type ConversationEntry } from '../../stores/conversations.ts';
 import { useFolderApi } from '../../stores/runtime.ts';
@@ -57,8 +58,12 @@ export function ModelList({ chosen, onPick, chatModels, chatNote, noDefault }: {
   chatNote?: string | null;
 }) {
   const settings = useSettings((s) => s.settings);
-  const home = useAgents((s) => s.app?.home);
+  const app = useAgents((s) => s.app);
+  const home = app?.home;
   const endpoints = endpointRequests(settings, home);
+  // A ChatGPT sign-in lists the account's own models (the catalog default may be refused).
+  const hasChatGPT = settings.providers.some((p) => p.kind === 'catalog' && SIGN_IN_PROVIDERS.has(p.id));
+  const chatgpt = useChatGPTModels();
   const keys = endpoints.map((e) => endpointKey(e.req)).join('\n\n');
   const lists = useEndpointModels((s) => s.lists);
   const load = useEndpointModels((s) => s.load);
@@ -67,6 +72,9 @@ export function ModelList({ chosen, onPick, chatModels, chatNote, noDefault }: {
     for (const e of endpoints) void load(e.req);
     // Runs again only when the set of endpoints changes.
   }, [keys]);
+  useEffect(() => {
+    if (hasChatGPT && app) void chatgpt.load(app);
+  }, [hasChatGPT, app]);
   const defName = defaultModelName(settings);
   const q = query.trim().toLowerCase();
   const match = (ref: string) => !q || ref.toLowerCase().includes(q);
@@ -79,9 +87,16 @@ export function ModelList({ chosen, onPick, chatModels, chatNote, noDefault }: {
     const own = req ? lists[endpointKey(req)] : undefined;
     // A catalog provider has no list before a chat ran; its catalog default model is offered.
     const starter = p.kind === 'catalog' ? STARTER_PROVIDERS.find((x) => x.name === p.id)?.defaultModel : undefined;
-    const listed = p.kind === 'custom' ? (own?.ids ?? []).map((id) => `${p.id}/${id}`) : starter ? [`${p.id}/${starter}`] : [];
+    const signIn = p.kind === 'catalog' && SIGN_IN_PROVIDERS.has(p.id);
+    const listed = p.kind === 'custom' ? (own?.ids ?? []).map((id) => `${p.id}/${id}`)
+      : signIn && chatgpt.ids ? chatgpt.ids.map((id) => `${p.id}/${id}`)
+      : starter ? [`${p.id}/${starter}`] : [];
     const fromChat = chatRefs.filter((r) => refProvider(r) === p.id && !listed.includes(r));
-    groups.push({ id: p.id, label: providerLabel(p), refs: [...listed, ...fromChat], loading: own?.loading ?? false, error: own?.error ?? null });
+    groups.push({
+      id: p.id, label: providerLabel(p), refs: [...listed, ...fromChat],
+      loading: own?.loading ?? (signIn && chatgpt.loading),
+      error: own?.error ?? (signIn ? chatgpt.error : null),
+    });
   }
   const grouped = new Set(groups.flatMap((g) => g.refs));
   const others = chatRefs.filter((r) => !grouped.has(r));
@@ -98,8 +113,11 @@ export function ModelList({ chosen, onPick, chatModels, chatNote, noDefault }: {
       <div className="flex items-center gap-1">
         <Input aria-label="Search or type a model" placeholder="Search or type a model…" className="h-7" value={query} autoFocus onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && typed) onPick(typed); }} />
-        {endpoints.length ? (
-          <button className="flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-accent" aria-label="Refresh models" title="List the endpoints' models again" onClick={() => { for (const e of endpoints) void load(e.req, true); }}>
+        {endpoints.length || hasChatGPT ? (
+          <button className="flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-accent" aria-label="Refresh models" title="List the models again" onClick={() => {
+            for (const e of endpoints) void load(e.req, true);
+            if (hasChatGPT && app) void chatgpt.load(app, true);
+          }}>
             <RefreshCw className={cn('size-3.5', groups.some((g) => g.loading) && 'animate-spin')} />
           </button>
         ) : null}

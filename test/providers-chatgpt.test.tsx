@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Roadmap milestone 15: ChatGPT signs in instead of taking a key; providers without a catalog
 // default model ask for one.
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 vi.mock('@neutralinojs/lib', () => {
   const fail = new Proxy({}, { get: () => async () => { throw new Error('no native host in tests'); } });
@@ -14,8 +14,10 @@ const ops = vi.hoisted(() => ({
   chatgptStatus: vi.fn(),
   chatgptLogout: vi.fn(),
   chatgptLogin: vi.fn(),
+  chatgptModels: vi.fn(),
 }));
 vi.mock('../src/runtime/agent-ops.ts', async (orig) => ({ ...(await orig<typeof import('../src/runtime/agent-ops.ts')>()), ...ops }));
+import { useChatGPTModels } from '../src/runtime/chatgpt-models.ts';
 import type { KeyChanges, ProviderSettings } from '../src/runtime/providers.ts';
 import { useAgents } from '../src/stores/agents.ts';
 import { DEFAULT_SETTINGS, useSettings } from '../src/stores/settings.ts';
@@ -40,6 +42,14 @@ beforeEach(() => {
     return signedIn.value ? { signedIn: true, email: 'me@example.com', plan: 'plus' } : { signedIn: false };
   });
   ops.chatgptLogout.mockImplementation(async () => { signedIn.value = false; });
+  // The account offers the 5.6 variants but not the catalog default `gpt-5.6`.
+  ops.chatgptModels.mockReset();
+  ops.chatgptModels.mockImplementation(async (_b: string, dir: string) => {
+    expect(dir.replace(/\\/g, '/')).toBe('/home/engine/config');
+    if (!signedIn.value) throw new Error('chatgpt: not signed in with a ChatGPT account');
+    return [{ id: 'gpt-5.6-terra', name: 'GPT-5.6 Terra' }, { id: 'gpt-5.6-luna' }];
+  });
+  useChatGPTModels.getState().reset();
   ops.chatgptLogin.mockImplementation((_b: string, _d: string, onUrl: (u: string) => void) => {
     const done = new Promise((resolve, reject) => {
       finishLogin = (ok) => {
@@ -65,7 +75,7 @@ describe('ChatGPT provider', () => {
     expect(screen.getByLabelText('Provider chatgpt').textContent).not.toContain('key');
   });
 
-  test('first run: choosing chatgpt shows Sign in instead of a key field; sign in, then save', async () => {
+  test('first run: choosing chatgpt shows Sign in instead of a key field; sign in, the plan\'s first model, save', async () => {
     render(<Providers settings={{ providers: [], defaultModel: null }} savedKeys={new Set()} onSave={onSave} />);
     fireEvent.click(screen.getByRole('combobox', { name: 'Provider' }));
     fireEvent.click(await screen.findByRole('option', { name: 'chatgpt' }));
@@ -75,9 +85,12 @@ describe('ChatGPT provider', () => {
     expect(await screen.findByText(/auth\.openai\.com\/oauth\/authorize/)).toBeTruthy();
     finishLogin!(true);
     await waitFor(() => expect(screen.getByLabelText('ChatGPT sign-in').textContent).toContain('signed in as me@example.com'));
+    // The catalog default is replaced by the first model the account offers.
+    await waitFor(() => expect((screen.getByLabelText('Default model') as HTMLInputElement).value).toBe('gpt-5.6-terra'));
+    expect(screen.getByLabelText('ChatGPT sign-in').textContent).toContain('Models of your plan: gpt-5.6-terra, gpt-5.6-luna');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSave).toHaveBeenCalledWith(
-      { providers: [{ id: 'chatgpt', kind: 'catalog', keyVar: null }], defaultModel: 'chatgpt/gpt-5.6' },
+      { providers: [{ id: 'chatgpt', kind: 'catalog', keyVar: null }], defaultModel: 'chatgpt/gpt-5.6-terra' },
       { set: [], remove: ['CHATGPT_OAUTH_TOKEN'] },
     ));
   });
@@ -124,5 +137,32 @@ describe('ChatGPT provider', () => {
       { providers: [{ id: 'xai', kind: 'catalog', keyVar: 'XAI_API_KEY' }], defaultModel: 'xai/grok-5' },
       { set: [{ name: 'XAI_API_KEY', value: 'xai-test' }], remove: [] },
     ));
+  });
+
+  test('a saved default the plan does not offer is pointed out; the default-model menu lists the plan\'s models', async () => {
+    signedIn.value = true;
+    const s: ProviderSettings = { providers: [{ id: 'chatgpt', kind: 'catalog', keyVar: null }], defaultModel: 'chatgpt/gpt-5.6' };
+    useSettings.setState({ settings: { ...DEFAULT_SETTINGS, ...s } });
+    render(<Providers settings={s} savedKeys={new Set()} onSave={onSave} />);
+    fireEvent.click(screen.getByLabelText('Edit chatgpt'));
+    expect((await screen.findByRole('alert')).textContent).toContain('does not offer the default model gpt-5.6');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Default model' }));
+    const menu = screen.getByRole('group', { name: 'Choose the default model' });
+    await waitFor(() => expect(menu.textContent).toContain('chatgpt/gpt-5.6-terra'));
+    expect(menu.textContent).toContain('chatgpt/gpt-5.6-luna');
+    // The refused catalog default is no longer offered under ChatGPT (it stays under "Other" as the current choice).
+    expect(within(menu).getByRole('group', { name: 'chatgpt' }).textContent).not.toMatch(/chatgpt\/gpt-5\.6(?!-)/);
+    fireEvent.click(screen.getByText('chatgpt/gpt-5.6-luna'));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ ...s, defaultModel: 'chatgpt/gpt-5.6-luna' }, { set: [], remove: [] }));
+    expect(ops.chatgptModels).toHaveBeenCalledTimes(1);
+  });
+
+  test('a failed model list keeps the catalog default and says why', async () => {
+    signedIn.value = true;
+    ops.chatgptModels.mockRejectedValue(new Error('ChatGPT refused the model list (HTTP 403)'));
+    render(<Providers settings={withChatGPT} savedKeys={new Set()} onSave={onSave} />);
+    fireEvent.click(screen.getByLabelText('Edit chatgpt'));
+    await waitFor(() => expect(screen.getByLabelText('ChatGPT sign-in').textContent).toContain("Couldn't list the models of your plan: ChatGPT refused the model list (HTTP 403)"));
   });
 });
