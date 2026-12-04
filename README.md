@@ -361,6 +361,8 @@ http://localhost:3000 and tell me what the login page says" or "which windows ar
   permission dialogs; do those steps yourself.
 - Computer use reads apps through the accessibility tree (UI Automation on Windows, AT-SPI on
   Linux). On Linux, accessibility must be on; **Logs and doctor → Doctor** says whether it is.
+  On Windows, agent-desktop needs the Microsoft Visual C++ Redistributable (x64); without it the
+  doctor's "Computer use" line says so and links the installer.
 - The **Browser** and **Computer** chips on the Agents screen show which agents use them. Your own
   agents get them through the builder.
 

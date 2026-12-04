@@ -71,3 +71,18 @@ func TestDoctorWithoutComputerAddsNothing(t *testing.T) {
 		t.Fatalf("output: %v", ev["output"])
 	}
 }
+
+// On Windows without the Visual C++ Redistributable agent-desktop exits with STATUS_DLL_NOT_FOUND
+// before it prints anything (found on the lab machine, 0.8.0 Windows check); the doctor names it.
+func TestDoctorNamesAMissingVCRuntime(t *testing.T) {
+	for _, code := range []int{-1073741515, 3221225781} {
+		if got := startFailureHint(code); !strings.Contains(got, "Visual C++ Redistributable") || !strings.Contains(got, "vc_redist.x64.exe") {
+			t.Fatalf("code %d: %q", code, got)
+		}
+	}
+	for _, code := range []int{0, 1, 2, -1} {
+		if got := startFailureHint(code); got != "" {
+			t.Fatalf("code %d gave a hint: %q", code, got)
+		}
+	}
+}

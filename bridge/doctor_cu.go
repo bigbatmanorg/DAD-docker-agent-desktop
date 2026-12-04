@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -69,6 +70,20 @@ func computerUseReport(c computerUseRequest) string {
 	return b.String()
 }
 
+// statusDLLNotFound is Windows' STATUS_DLL_NOT_FOUND: a program exits with it before it runs when
+// a DLL it imports is missing. agent-desktop imports VCRUNTIME140.dll, which a Windows without the
+// Visual C++ Redistributable lacks (found on the lab machine in the 0.8.0 Windows check).
+const statusDLLNotFound = 0xC0000135
+
+// startFailureHint says what to install when an exit code means a missing DLL ("" otherwise);
+// exit codes arrive as int, negative or not depending on how the status was converted.
+func startFailureHint(code int) string {
+	if uint32(code) != statusDLLNotFound {
+		return ""
+	}
+	return "agent-desktop cannot start: a DLL it needs is missing, usually the Microsoft Visual C++ Redistributable (x64); install it from https://aka.ms/vs/17/release/vc_redist.x64.exe, then restart DAD"
+}
+
 func desktopStatusLine(c computerUseRequest) string {
 	ctx, cancel := context.WithTimeout(context.Background(), desktopStatusLimit)
 	defer cancel()
@@ -95,6 +110,12 @@ func desktopStatusLine(c computerUseRequest) string {
 	}
 	if ctx.Err() != nil {
 		return "agent-desktop status did not answer within " + desktopStatusLimit.String() + session
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		if hint := startFailureHint(exitErr.ExitCode()); hint != "" {
+			return hint
+		}
 	}
 	var st struct {
 		OK   bool `json:"ok"`

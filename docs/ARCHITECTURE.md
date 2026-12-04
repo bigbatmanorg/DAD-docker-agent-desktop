@@ -366,7 +366,10 @@ one (`LOOK_ONLY_TOOLS`), and `permissions.deny` refuses the arguments that would
 (`agent_browser_read` with `url`, a screenshot `path`/`screenshotDir`/`output_path`; written
 `arg=[^<]*` because models send unused arguments as null, which docker-agent matches as `<nil>`). Images in a
 tool result (`result.images`) show as thumbnails in the tool call's details. The doctor (3.4f)
-adds a "Browser use" and a "Computer use" line.
+adds a "Browser use" and a "Computer use" line. On Windows agent-desktop imports
+`VCRUNTIME140.dll`; without the Visual C++ Redistributable it exits with `0xC0000135`
+(STATUS_DLL_NOT_FOUND) and the "Computer use" line names the missing redistributable and its
+installer (`startFailureHint`, `bridge/doctor_cu.go`). DAD does not install it.
 
 ### 3.4k `dad-mcp web-search` and `dad-bridge search-test` (0.8 milestone 19)
 
