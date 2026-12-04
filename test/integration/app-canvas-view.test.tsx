@@ -22,6 +22,9 @@ vi.mock('../../src/platform/fs.ts', async (orig) => {
   };
 });
 const helperCalls: string[] = [];
+// Helper calls still running: a query's refetch can outlive the test, and on Windows its Python
+// holds files the cleanup would delete.
+const running = new Set<Promise<string>>();
 vi.mock('../../src/runtime/agent-ops.ts', async (orig) => {
   const fs = await import('node:fs');
   const path = await import('node:path');
@@ -32,7 +35,7 @@ vi.mock('../../src/runtime/agent-ops.ts', async (orig) => {
     // The real helper: one JSON line on stdin, events on stdout, as the app's spawnHelper uses it.
     canvasCall: async (_b: string, base: object, tool: string, args: object, cwd: string) => {
       helperCalls.push(tool);
-      const r = await new Promise<string>((ok, fail) => {
+      const call = new Promise<string>((ok, fail) => {
         const p = cp.spawn(path.resolve(process.env.DAD_BRIDGE!), ['canvas-call']);
         let out = '';
         p.stdout.on('data', (d) => (out += d));
@@ -40,6 +43,8 @@ vi.mock('../../src/runtime/agent-ops.ts', async (orig) => {
         p.on('close', () => ok(out));
         p.stdin.end(JSON.stringify({ ...base, tool, args, cwd }) + '\n');
       });
+      running.add(call);
+      const r = await call.finally(() => running.delete(call));
       const ev = JSON.parse(r.trim().split('\n').pop()!) as { event: string; output?: string; message?: string };
       if (ev.event !== 'done') throw new Error(ev.message);
       return ev.output!;
@@ -88,8 +93,9 @@ describe.skipIf(!process.env.DAD_BRIDGE || !uv)('app canvas: the app with the re
     const front = parseCanvasFront(MAIN);
     canvas = { layer: 'global', name: 'words', dir, title: front.title, description: front.description, kind: front.kind, fields: front.fields, modified: 1, files: ['CANVAS.md', 'app.openui'] };
   });
-  afterAll(() => {
+  afterAll(async () => {
     cleanup();
+    await Promise.allSettled([...running]);
     if (root) rmSync(root, { recursive: true, force: true });
   });
 
