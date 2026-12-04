@@ -445,5 +445,6 @@ loop:
 	}
 	_ = srv.Close()
 	stopTree(rt)
+	closeBrowserSession(cfg.Env)
 	return code
 }

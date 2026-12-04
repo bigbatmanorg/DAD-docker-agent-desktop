@@ -11,6 +11,7 @@
 //	dad-bridge list-models                 one JSON line {"baseUrl","keyVar","envFile"}: an endpoint's models
 //	dad-bridge chatgpt                     one JSON line {"action","configDir"}: ChatGPT sign-in (status, login, logout, models)
 //	dad-bridge copy-self --out <path>      copy this binary to path (the dad-mcp command), mode 0755
+//	dad-bridge browser-install --bin <agent-browser> --home <dir>   install Chrome for Testing under dir
 //	dad-bridge agent-tools                 MCP server of the builder agent (stdio; config in DAD_BUILDER_CONFIG)
 //	dad-bridge script-tools --group <name> MCP server of one script tool group (stdio)
 //	dad-bridge version                     print {"version":"..."}
@@ -39,7 +40,7 @@ var version = "dev"
 func main() {
 	out := newEmitter(os.Stdout)
 	if len(os.Args) < 2 {
-		out.emit(map[string]any{"event": "error", "message": "usage: dad-bridge serve|fetch|write-private|open|git|check-agent|list-models|memory|title|doctor|toolsets|skills|oauth|chatgpt|copy-self|agent-tools|script-tools|version"})
+		out.emit(map[string]any{"event": "error", "message": "usage: dad-bridge serve|fetch|write-private|open|git|check-agent|list-models|memory|title|doctor|toolsets|skills|oauth|chatgpt|copy-self|browser-install|agent-tools|script-tools|version"})
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -73,6 +74,8 @@ func main() {
 		os.Exit(runChatGPT(os.Stdin, out))
 	case "copy-self":
 		os.Exit(runCopySelf(os.Args[2:], out))
+	case "browser-install":
+		os.Exit(runBrowserInstall(os.Args[2:], out))
 	case "agent-tools":
 		os.Exit(runAgentTools(os.Stdin, os.Stdout))
 	case "script-tools":
