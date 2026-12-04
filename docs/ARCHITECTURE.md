@@ -297,8 +297,9 @@ line `{"action","configDir"}` with the absolute `DAD_HOME/engine/config`:
 
 No token, code or token-endpoint answer is printed. docker-agent reads the file on every request
 through its `chatgpt-login` source and refreshes it itself, so signing in or out needs no restart.
-`DAD_TEST_CHATGPT_AUTH_URL`, `DAD_TEST_CHATGPT_CALLBACK` and `DAD_TEST_CHATGPT_NO_BROWSER` point it
-at a fake server for the tests; only loopback addresses are accepted.
+`DAD_TEST_CHATGPT_AUTH_URL` and `DAD_TEST_CHATGPT_CALLBACK` point it at a fake server for the
+tests (only loopback addresses are accepted); with them, `DAD_TEST_CHATGPT_BROWSER=fetch` replaces
+the browser by a plain GET of the sign-in address, so no test opens a real browser.
 
 ### 3.5 `dad-bridge check-agent`
 

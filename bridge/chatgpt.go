@@ -78,8 +78,20 @@ func chatgptTestOverrides() error {
 		}
 		chatgptCallbackAddr = v
 	}
-	if os.Getenv("DAD_TEST_CHATGPT_NO_BROWSER") == "1" {
-		chatgptOpenBrowser = func(string) error { return nil }
+	// The "browser" of the tests follows the sign-in address itself: the fake server answers with
+	// a redirect to the callback. Only together with a fake (loopback) auth server.
+	if os.Getenv("DAD_TEST_CHATGPT_BROWSER") == "fetch" {
+		if os.Getenv("DAD_TEST_CHATGPT_AUTH_URL") == "" {
+			return errors.New("DAD_TEST_CHATGPT_BROWSER needs DAD_TEST_CHATGPT_AUTH_URL")
+		}
+		chatgptOpenBrowser = func(u string) error {
+			go func() {
+				if resp, err := http.Get(u); err == nil {
+					resp.Body.Close()
+				}
+			}()
+			return nil
+		}
 	}
 	return nil
 }

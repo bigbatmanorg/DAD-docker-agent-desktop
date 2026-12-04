@@ -260,7 +260,9 @@ func TestChatGPTTimeout(t *testing.T) {
 	srv := (&fakeAuth{}).start(t)
 	oldLimit, oldOpen, oldAddr, oldBase := chatgptLoginLimit, chatgptOpenBrowser, chatgptCallbackAddr, chatgptAuthBase
 	chatgptLoginLimit, chatgptOpenBrowser, chatgptCallbackAddr, chatgptAuthBase = 200*time.Millisecond, func(string) error { return nil }, freeAddr(t), srv.URL
-	t.Cleanup(func() { chatgptLoginLimit, chatgptOpenBrowser, chatgptCallbackAddr, chatgptAuthBase = oldLimit, oldOpen, oldAddr, oldBase })
+	t.Cleanup(func() {
+		chatgptLoginLimit, chatgptOpenBrowser, chatgptCallbackAddr, chatgptAuthBase = oldLimit, oldOpen, oldAddr, oldBase
+	})
 	code, _, raw := runChatGPTLine(t, reqLine("login", t.TempDir()))
 	if code != 1 || !strings.Contains(raw, "not completed") {
 		t.Fatalf("got %d %s", code, raw)
@@ -296,5 +298,11 @@ func TestChatGPTTestOverridesOnlyLoopback(t *testing.T) {
 	t.Setenv("DAD_TEST_CHATGPT_CALLBACK", "127.0.0.1:1")
 	if err := chatgptTestOverrides(); err != nil || chatgptAuthBase != "http://127.0.0.1:9" {
 		t.Fatalf("%v %s", err, chatgptAuthBase)
+	}
+	t.Setenv("DAD_TEST_CHATGPT_AUTH_URL", "")
+	t.Setenv("DAD_TEST_CHATGPT_CALLBACK", "")
+	t.Setenv("DAD_TEST_CHATGPT_BROWSER", "fetch")
+	if err := chatgptTestOverrides(); err == nil {
+		t.Fatal("fetch browser accepted without a fake auth server")
 	}
 }

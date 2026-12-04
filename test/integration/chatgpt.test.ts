@@ -63,6 +63,12 @@ describe.skipIf(!haveRuntime)('ChatGPT sign-in and a turn on the chatgpt provide
       let body = '';
       req.on('data', (d) => (body += String(d)));
       req.on('end', () => {
+        // The test "browser" (DAD_TEST_CHATGPT_BROWSER=fetch) opens the sign-in address; the user
+        // "approves" at once and is sent back to the callback.
+        if (req.url?.startsWith('/oauth/authorize?')) {
+          const q = new URL(req.url, auth.url).searchParams;
+          return void res.writeHead(302, { location: `${q.get('redirect_uri')}?code=it-code&state=${q.get('state')}` }).end();
+        }
         if (req.url !== '/oauth/token') return void res.writeHead(404).end();
         const form = new URLSearchParams(body);
         if (form.get('code') !== 'it-code' || !form.get('code_verifier')) return void res.writeHead(400).end('{"error":"invalid_grant"}');
@@ -93,7 +99,7 @@ describe.skipIf(!haveRuntime)('ChatGPT sign-in and a turn on the chatgpt provide
     env = {
       DAD_TEST_CHATGPT_AUTH_URL: auth.url,
       DAD_TEST_CHATGPT_CALLBACK: `127.0.0.1:${await freePort()}`,
-      DAD_TEST_CHATGPT_NO_BROWSER: '1',
+      DAD_TEST_CHATGPT_BROWSER: 'fetch',
     };
   }, 60_000);
   afterAll(async () => {
@@ -113,12 +119,11 @@ describe.skipIf(!haveRuntime)('ChatGPT sign-in and a turn on the chatgpt provide
   };
 
   it('signs in through the browser callback and writes an owner-only file; no secret in the output', async () => {
+    let shown = '';
     const r = await bridge({ action: 'login', configDir: configDir() }, env, (ev) => {
-      if (ev.event !== 'url') return;
-      const u = new URL(String(ev.url));
-      expect(u.origin + u.pathname).toBe(`${auth.url}/oauth/authorize`);
-      void fetch(`${u.searchParams.get('redirect_uri')}?code=it-code&state=${u.searchParams.get('state')}`);
+      if (ev.event === 'url') shown = String(ev.url);
     });
+    expect(shown.startsWith(`${auth.url}/oauth/authorize?`)).toBe(true);
     expect(r.code, r.raw).toBe(0);
     expect(r.events.at(-1)).toEqual({ event: 'done', email: 'it@example.com', plan: 'plus' });
     expect(r.raw).not.toContain('it-refresh');
