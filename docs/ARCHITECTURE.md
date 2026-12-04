@@ -661,8 +661,8 @@ same entry for the user's own agents.
 `builder` have a `hooks: turn_start` entry `type: command`, `command: dad-mcp instructions`,
 `timeout: 10` instead of `add_prompt_files` (section 4 gives the stack); the agents "New agent"
 writes get the same entry. `assistant` and the `team` lead have `dad-mcp instruction-tools`
-(`stage_instruction` alone), where it asks like any tool (no approval exception has been decided
-for it, `CLAUDE.md` rule 9); the builder has it in `agent-tools`, whose tools run without asking. Two lines in `_dad/assistant.md` and `_dad/team-lead.md` give the
+(`stage_instruction` alone), named in their `permissions.allow` so it runs without asking
+(decided by the user on 2026-12-04, `CLAUDE.md` rule 9); the builder has it in `agent-tools`, whose tools run without asking. Two lines in `_dad/assistant.md` and `_dad/team-lead.md` give the
 order of the files and say where to save what: a fact goes to memory, a standing rule to
 `stage_instruction` for the narrowest layer. The user's own agent files are not changed; one
 that still names `add_prompt_files` keeps docker-agent's own loading.
@@ -1158,9 +1158,9 @@ Screens:
 - `web_search` runs without asking (decided by the user on 2026-12-04): it only reads, and the
   query goes only to the SearXNG address the user saved. Its results are untrusted text for the
   model and plain text in the timeline. `fetch` still asks.
-- `stage_instruction` asks before it stages for `assistant` and the `team` lead (no exception has
-  been decided, `CLAUDE.md` rule 9); in the builder it is one of its own tools and runs without
-  asking. Either way it only stages a rule in `pending/`; only Apply on the card writes an
+- `stage_instruction` runs without asking (decided by the user on 2026-12-04): for `assistant`
+  and the `team` lead it is named in `permissions.allow`; in the builder it is one of its own
+  tools. Either way it only stages a rule in `pending/`; only Apply on the card writes an
   instruction file, and a shared file is only appended to, in a marked section. Instruction files are the user's own text, passed to the model as instructions;
   DAD reads only the files listed in section 4 and only those switched on.
 - Canvas documents are model output: rendered as sanitized Markdown and DAD's OpenUI components

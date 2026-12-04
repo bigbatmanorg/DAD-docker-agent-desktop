@@ -1,5 +1,6 @@
-// Roadmap 0.8 milestone 18 and rule 9: the built-in agent files let only memory saving and the
-// look-only browser and desktop tools run without asking, named one by one (no wildcard), and refuse
+// Roadmap 0.8 milestone 18 and rule 9: the built-in agent files let only memory saving, web search,
+// staging a rule (decided by the user on 2026-12-04) and the look-only browser and desktop tools
+// run without asking, named one by one (no wildcard), and refuse
 // the arguments that would make those tools fetch or write.
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
@@ -18,9 +19,9 @@ function rules(file: string): { allow: string[]; deny: string[] } {
 const NEVER = /click|fill|type|press|open|launch|close|clipboard|eval|cookie|storage|wait|scroll|select|set_value|batch|sandbox|tab_new|tab_switch/;
 
 describe.each(['assistant.yaml', 'team.yaml'])('%s', (file) => {
-  test('allows memory saving and exactly the look-only tools', () => {
+  test('allows memory saving, web search, staging a rule and exactly the look-only tools', () => {
     const { allow } = rules(file);
-    expect(allow).toEqual(['add_memory', 'update_memory', 'web_search', ...LOOK_ONLY_TOOLS]);
+    expect(allow).toEqual(['add_memory', 'update_memory', 'web_search', 'stage_instruction', ...LOOK_ONLY_TOOLS]);
     for (const name of allow) {
       expect(name).not.toMatch(/[*?[]/);
       expect(name).not.toMatch(NEVER);

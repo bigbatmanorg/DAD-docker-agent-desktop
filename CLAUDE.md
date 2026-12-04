@@ -96,7 +96,9 @@ Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/R
    reading page text, listing windows; roadmap milestone 18 names them one by one) run without
    asking. Clicking, typing, opening, and reading the clipboard, cookies or storage still ask. A fourth,
    decided the same day: `web_search` through the user's SearXNG runs without asking (roadmap
-   milestone 19); `fetch` still asks. This rule is about DAD's own users approving its agents'
+   milestone 19); `fetch` still asks. A fifth, decided the same day: `stage_instruction` runs
+   without asking for `assistant` and the `team` lead as it does in the builder (roadmap milestone
+   24); it only stages, and the instruction file changes only when the user clicks Apply. This rule is about DAD's own users approving its agents'
    tool calls, not about how Claude works on this repository (see "Working style"). Any new
    exception is decided by the user and recorded here with its date; approval cards show what
    will change (path, diff).
@@ -168,7 +170,10 @@ release altogether"), and later the same day added milestones 20 and 21 to that 
 also 20 and 21 to release") then milestone 22 ("add also milestone 22 to release") and milestone 23 ("add also milestone 23
 to release") and milestone 24 ("Add to 0.8.0"), under
 the same rules: local checks per milestone, a commit and a push to
-`master` after each, then one release with the CI suites and the self-update check.
+`master` after each, then one release with the CI suites and the self-update check. On
+2026-12-04 the user decided to release 0.8.0 with the real checks of milestones 23 (a key
+provider with the user's key) and 24 (the user's own global instruction file with a real model)
+still open, to be done with the user afterwards ("Release now").
 
 Releases reach every installed copy automatically, so the bar is the checks, not a question:
 

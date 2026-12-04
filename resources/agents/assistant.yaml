@@ -105,8 +105,8 @@ agents:
       - type: mcp
         command: dad-mcp
         args: [canvas-tools]
-      # Standing rules (roadmap 0.8 milestone 24): stage_instruction only stages; the user applies
-      # the rule with the Apply card.
+      # Standing rules (roadmap 0.8 milestone 24): stage_instruction only stages, so it runs without
+      # asking (rule 9, decided by the user on 2026-12-04); the user applies the rule with the Apply card.
       - type: mcp
         command: dad-mcp
         args: [instruction-tools]
@@ -143,6 +143,7 @@ permissions:
     - add_memory
     - update_memory
     - web_search
+    - stage_instruction
     - agent_browser_snapshot
     - agent_browser_read
     - agent_browser_get_text

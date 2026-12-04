@@ -337,7 +337,7 @@ imports `@AGENTS.md` are left out, so nothing is read twice. **Settings → Inst
 every file with its state, switches each one on or off, opens it, and creates or edits DAD's own
 two files. Edits to a loaded file reach the next turn.
 
-When you tell an agent a lasting rule ("from now on, always…"), it asks to stage it for the
+When you tell an agent a lasting rule ("from now on, always…"), it stages it, without asking, for the
 narrowest place that fits; a card then shows the file and the change, lets you pick another place, and nothing is
 written until you click Apply. A shared file only gets a section marked `<!-- added by DAD -->`
 at its end. If the rule is already in a loaded file, the agent tells you instead. Facts about you

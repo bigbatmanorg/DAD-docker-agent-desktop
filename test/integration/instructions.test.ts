@@ -30,7 +30,8 @@ const instrFs: InstructionFs = {
   readText: async (p) => readFileSync(p, 'utf8'),
 };
 
-// The hook and the stage_instruction server exactly as the built-in agents name them.
+// The hook, the stage_instruction server and its allow entry exactly as the built-in agents name
+// them (test/builtin-permissions.test.ts pins the entry in the built-in files).
 const AGENT = [
   'agents:',
   '  root:',
@@ -46,6 +47,9 @@ const AGENT = [
   '      - type: mcp',
   '        command: dad-mcp',
   '        args: [instruction-tools]',
+  'permissions:',
+  '  allow:',
+  '    - stage_instruction',
   '',
 ].join('\n');
 
@@ -180,11 +184,11 @@ describe.skipIf(!haveRuntime)('instruction files', () => {
     return { home: p.home, folder: p.project, userHome, staged: [], instructionTargets: Object.fromEntries(LAYERS.map((l) => [l.id, targetFor(l.id, stack, places())])) };
   };
 
-  it('stage_instruction asks, then stages; Apply appends to <folder>/.dad/AGENTS.md and the next turn carries it', async () => {
+  it('stage_instruction stages without asking; Apply appends to <folder>/.dad/AGENTS.md and the next turn carries it', async () => {
     const s = (await h.api.createSession({ working_dir: h.project })).id!;
     const r = await turn(s, '[[stagerule]] always write tests first');
-    // No approval exception for the built-in agents yet (CLAUDE.md rule 9): it asks like any tool.
-    expect(r.asked).toBe(true);
+    // It only stages, so it runs without asking (CLAUDE.md rule 9, decided by the user on 2026-12-04).
+    expect(r.asked).toBe(false);
     expect(r.responses.find((x) => x.name === 'stage_instruction')?.response ?? '').toContain('Staged for DAD in this project');
     const target = join(p.project, '.dad', 'AGENTS.md');
     expect(readFileSync(target, 'utf8')).not.toContain('RULE-NEW-6');

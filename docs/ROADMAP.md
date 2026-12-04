@@ -1983,6 +1983,13 @@ files deduplicate with LF copies; layout not verified on Windows.
 
 Windows evidence (2026-12-04, lab machine; scripts in `.work/w80/`): built candidate with a user home and a project folder with spaces: `%USERPROFILE%\.claude\CLAUDE.md` (CRLF) was loaded by the turn-start hook, the project's LF `AGENTS.md` with the same rule was left out as a copy, and the model request carried the rule once (mock log `hits=1`); `instructions.test.ts` 4/4 on Windows.
 
+Decision (2026-12-04, the user): `stage_instruction` runs without asking for `assistant` and the
+`team` lead too, as in the builder (a new exception to `CLAUDE.md` rule 9); it only stages, and the
+file changes only on Apply. Pinned by `test/builtin-permissions.test.ts` (the allow lists) and
+`test/integration/instructions.test.ts` (it stages without a card). The same day the user decided
+to release 0.8.0 with the real checks of milestones 23 and 24 still open; they are done with the
+user after the release.
+
 Out of scope: expanding `@file` imports, Cursor and other editor rule folders, nested files below
 the folder (`add_prompt_files_depth`), project-scoped memory (decided against on 2026-12-03).
 
