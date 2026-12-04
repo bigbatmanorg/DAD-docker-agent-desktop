@@ -1277,8 +1277,9 @@ Design (update architecture sections 3, 5 and 7 in the first commit):
 - **Agents.** `assistant`, and in `team` the `researcher` and the `coder`, get the toolset next
   to `fetch` (search, then fetch the page). Their instruction text says so in one line. The
   builder (milestone 16) knows the entry for the user's own agents.
-- **Approvals (rule 9).** Open decision for the user: whether `web_search` runs without asking
-  (it only reads, and the query goes to the user's own server) or asks like `fetch`.
+- **Approvals (rule 9).** Decided by the user on 2026-12-04: `web_search` runs without asking
+  (`permissions: { allow: [web_search] }` in the built-in agent files, every permission mode),
+  because it only reads and the query goes to the user's own server. `fetch` still asks.
 - **Out of scope:** other search providers or APIs with keys, SearXNG behind a login, running a
   SearXNG instance for the user.
 
@@ -1301,7 +1302,8 @@ Done when:
       Settings" error.
 - [ ] Real check with the dev model and the user's SearXNG: "search for the docker-agent
       release notes and give me the link" returns a real link.
-- [ ] Linux GUI check: Settings → Web search, Test shows a count, a chat shows the search call.
+- [ ] Linux GUI check: Settings → Web search, Test shows a count, a chat shows the search call
+      without an approval card.
 
 Check on Windows: Test against the user's SearXNG from the lab machine; one search in a chat;
 layout not verified on Windows.
