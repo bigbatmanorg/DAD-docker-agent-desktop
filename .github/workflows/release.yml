@@ -1,10 +1,11 @@
 name: release
 
+# Until v0.7.0 (decided by the user on 2026-12-04) CI runs only for release tags and on demand,
+# not on every push to master or pull request.
 on:
   push:
-    branches: [master]
     tags: ['v*']
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: write

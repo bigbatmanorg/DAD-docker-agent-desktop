@@ -1514,3 +1514,49 @@ list".
 
 **Not verified:** window layout on Windows. A `shared: true` todo toolset shows the same list under
 each agent that used it (DAD cannot see `shared` in the events).
+
+### Milestone 6 — Agent slash commands (0.5.2 label), done 2026-12-04 (ships in 0.7.0)
+
+**Done:** `src/client/commands.ts` (port of the old `commands.ts`): commands of an agent from
+`GET /api/agents/:id`, resolution as upstream `ResolveCommand` without its JavaScript engine —
+DAD evaluates `${args}`, `${args[N]}`, `${args.join("…")}`, `${args.length}` itself (JavaScript
+semantics, upstream tokenizer), appends the arguments otherwise, sends `agent:` commands as typed
+for the server, opens `url:` commands through the link opener (http/https only), and refuses
+other `${…}` and `!tool(…)` with the reason. Palette in `Composer.tsx` (`/` lists, arrows, Enter
+runs, Tab adds arguments, Esc closes). README paragraph; facts "Slash commands".
+
+**Wrong assumption, found by the Linux GUI check (rule 3):** the first version took the chat's
+current agent from the timeline (the agent of the latest root-session item), because an agent
+command switches the session's agent for later turns. After restarting the app the palette still
+showed the helper's commands, but the chat ran on the root agent again. Cause, reproduced with a
+runtime restart on the same session database: docker-agent keeps the switched agent in memory
+only; the stored session has no field for it. Change: DAD remembers a switch per chat together
+with the runtime instance it was sent to (the api object, replaced on every restart); the
+history-based guess is gone. Facts, README and the integration test say so.
+
+**Evidence**
+- Unit/component (`test/commands.test.tsx`, 16): agent lookup, plain/appended, every supported
+  `${args…}` form (quoted arguments, missing index → `undefined`, upstream's no-space rule),
+  agent switch, url (escaped session id, non-http refused), unsupported JS and `!tool`, not a
+  command, tokenizer, palette prefix; palette lists, arrows + Enter, Tab + arguments, Esc, refusal
+  message, url opens and sends nothing, switch → helper's commands, new runtime → root's again.
+  Whole suite 303 passed.
+- Integration (`test/integration/commands.test.ts`, real docker-agent): the facts above; DAD's
+  resolution reaches the mock; `/review the diff` reaches the helper (system prompt) as
+  `[[hello]] Review this: the diff`; the switch lasts for the next turn and is gone after a
+  runtime restart.
+- Linux GUI (Xvfb, AT-SPI, mock, global `cmd` agent): `/` showed the palette; `/re` + Tab +
+  "the diff" + Enter was answered by `helper`; after a restart the palette listed `/review`, after
+  `/ask-helper` it listed `/only-helper`; `/js` showed the refusal and sent nothing.
+- Windows (lab machine, built copy, UI Automation, project agent file in "folder C", "Use them"):
+  palette listed `/fix` and `/review`; `/fix 7 "a b.go"` reached the mock as `Fix issue 7 in a
+  b.go.`; `/review the diff` reached the helper; the palette then listed `/only-helper`. The first
+  run hit a UI Automation error setting the box right after a turn (driver timing); with a pause
+  and retry it passed.
+- CI (last run before CI was limited to release tags): green on Linux and Windows for 46a81ed,
+  after the memory test fix below.
+- Fixed in passing: Windows CI lost one of ten parallel cross-runtime `add_memory` calls to
+  docker-agent's time-based ids (milestone 4's open problem, now seen across runtimes too); the
+  integration test checks that each add either stored or returned the visible UNIQUE error.
+
+**Not verified:** window layout on Windows.

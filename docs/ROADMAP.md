@@ -309,7 +309,8 @@ Open problems:
 - docker-agent v1.168.1 gives a new memory the id `time.Now().UnixNano()` and runs one model
   batch's tool calls in parallel. On Windows (100 ns clock) several `add_memory` calls in one batch
   collide: some fail with "UNIQUE constraint failed" as a visible tool error (the model may save
-  again). Across runtimes nothing is lost. A fix needs a unique id in docker-agent; check again
+  again). Rarely two runtimes adding at the same instant collide too (once in Windows CI,
+  2026-12-04), with the same visible error. A fix needs a unique id in docker-agent; check again
   when the pin moves (`docs/DOCKER-AGENT-FACTS.md`, "Memory").
 
 Release with `npm run release -- minor` (0.5.0), then the final report in `docs/PROGRESS.md`.
@@ -336,10 +337,15 @@ relies on, written into `docs/DOCKER-AGENT-FACTS.md`. Port from the old files na
 `docs/PORTING.md` says, and add the Windows branch the old Linux-only code lacks. Every
 milestone ends with the checks listed at the top of this file.
 
+**Release decision of 2026-12-04 (user):** after 0.5.1 there is one release only, 0.7.0. Each
+milestone below ends with a commit and a push to `master` and its local checks (Linux suites, the
+Linux GUI check, the Windows list with a built copy); its version number is a label. CI runs only
+for release tags; the CI suites on both systems and the self-update check run for 0.7.0.
+
 | Milestone | Version | Status |
 |---|---|---|
 | 5. Todo list of a chat | 0.5.1 | released |
-| 6. Agent slash commands | 0.5.2 | planned |
+| 6. Agent slash commands | 0.5.2 | done (ships in 0.7.0) |
 | 7. Chat actions | 0.5.3 | planned |
 | 8. Usage and activity panel | 0.5.4 | planned |
 | 9. Logs and doctor | 0.5.5 | planned |
