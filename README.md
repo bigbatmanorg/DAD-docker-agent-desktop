@@ -335,6 +335,21 @@ http://localhost:3000 and tell me what the login page says" or "which windows ar
 - Searching runs without asking; the query goes only to your SearXNG. Reading a page with `fetch`
   still asks. Your own agents get search through the builder.
 
+### Canvases
+
+Ask `assistant` or `team` for a lasting document, for example “write an onboarding guide for
+this project as a canvas”, and it writes a **canvas**: a main page with further documents linked
+from it, which you read on the **Canvases** screen (the canvas button at the top of the sidebar).
+
+- Canvases live in `~/.dad/canvases/<name>/` (every folder) or in `<folder>/.dad/canvases/<name>/`
+  (this folder; only while you allow the folder's own agents on the Agents screen). Each holds
+  `CANVAS.md` and any other files: plain Markdown you can edit or keep in Git.
+- Click through the documents; links that would leave the canvas folder are refused. Images
+  inside the canvas show inline. A `canvas:` link in a reply opens the canvas.
+- The agent reads canvases without asking; every write and delete asks, with a diff.
+- **Change with agent** opens a chat about the canvas; **Open in editor**, **Reveal folder** and
+  **Delete** are next to it. The view reloads when the files change.
+
 ### Memory
 
 The built-in agents (`assistant` and every member of `team`) share one memory that lasts between
@@ -358,6 +373,7 @@ shows in the chat as **Remembered: …**. Deleting a memory from a chat asks fir
   settings.json                 providers, default model, default agent, folders, SearXNG address
   .env                          API keys
   agents/                       your global agents
+  canvases/                     your global canvases
   bin/dad-bridge-<hash>         helper builds, one per DAD version (old ones removed after 7 days)
   bin/mcp-<hash>/dad-mcp        a copy of the helper that serves DAD's own MCP tools
   tools/<group>/                your script tools

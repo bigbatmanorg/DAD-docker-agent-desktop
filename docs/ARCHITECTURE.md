@@ -366,6 +366,29 @@ password, query or fragment (checked in the helper and in `src/runtime/websearch
 `dad-bridge search-test` serves the Test button in Settings: one JSON line `{"url","query"}` on
 stdin, then `{"event":"done","count":N}` or an error event with the same messages.
 
+### 3.4l `dad-mcp canvas-tools` and `dad-bridge canvas-read` (0.8 milestone 20)
+
+A canvas is a folder `<layer folder>/<name>/` (`<name>` matches `[a-z0-9][a-z0-9-]*`, at most 64
+characters) with a main page `CANVAS.md` and any other files in subfolders. The global layer is
+`DAD_HOME/canvases/`, the project layer `<folder>/.dad/canvases/`. `CANVAS.md` may start with
+`---` frontmatter of `key: value` lines: `title`, `description`, `kind` (`document`, or `app` for
+milestone 21); other keys are kept as written.
+
+`dad-mcp canvas-tools` (`bridge/canvastools.go`) is a stdio MCP server. It reads
+`DAD_CANVAS_DIRS`, a JSON object `{"global": …, "project": …}` that every runtime start sets
+(`src/runtime/canvases.ts`); `project` is empty while the folder's own agents are not allowed
+(the same trust, project.json `projectAgents`), and a write to that layer is then refused with a
+message saying so. Tools: `list_canvases` and `read_canvas_file(canvas, path, layer?)`
+(read-only: they run without asking), `write_canvas_file(canvas, layer, path, text)` (creates the
+canvas; at most 1 MB; written through a temporary file and a rename) and
+`delete_canvas_file(canvas, path, layer?)`; the last two ask. Every path is relative to the
+canvas; `..` that leaves it, an absolute path, a drive letter and any symbolic link below the
+layer folder are refused. Without `layer`, a canvas is looked up in the project layer, then the
+global one; a name in both needs the layer.
+
+`dad-bridge canvas-read` reads one canvas file for the Canvases screen with the same checks: one
+JSON line `{"root","path","max"}`, then `{"event":"done","base64":…,"size":N}`.
+
 ### 3.4h `dad-bridge chatgpt` (milestone 15)
 
 Signs in for docker-agent's `chatgpt` provider (a ChatGPT plan instead of an API key). One JSON
@@ -560,6 +583,31 @@ it; section 3.4k), and one instruction line: search with `web_search`, then read
 to the user's own server; `fetch` still asks. The builder's guide (`_dad/builder.md`) gives the
 same entry for the user's own agents.
 
+**Canvases (0.8 milestone 20).** `assistant` and the `team` lead have `- type: mcp` with
+`command: dad-mcp` and `args: [canvas-tools]` (section 3.4l), and one instruction line: a lasting
+document, report, plan or guide the user asks for goes into a canvas, linked in the reply as
+`[title](canvas:<layer>/<name>)`; a long answer stays in chat unless the user asks. The builder's
+guide gives the entry for the user's own agents.
+
+The **Canvases** screen (a fourth main view, the sidebar's canvas button) lists the canvases of
+the global layer and of the folder it works on (its folder picker, as on the Agents screen) with
+title, description, layer and last change. A canvas opens on its main page, rendered with the
+reply renderer (sanitized Markdown, heading ids for `#anchor` links, and `openui-lang` blocks
+through DAD's components with their data actions off), beside a tree of its files, with back,
+forward and a breadcrumb. A relative link to a `.md` file of the same canvas opens that document;
+a link to another file of the canvas shows it (text with highlighting, an image as a `data:` URL,
+10 MB cap); a link that leaves the canvas, an absolute path or another scheme is refused with a
+note; `http(s)` links open as in chat, and `canvas:` links open another canvas. Relative images
+inside the canvas show inline. Every file is read through `dad-bridge canvas-read`. Actions:
+**Change with agent** (a chat in the folder with the folder's default agent and one line of
+context in the message box), **Open in editor**, **Reveal folder** (both through
+`dad-bridge open` with the canvas folder as root) and **Delete** (confirmed). While a canvas is
+open its files' modification times are polled every 2 s and the view reloads on a change. A
+`canvas:<layer>/<name>[/<path>]` link in a reply opens the screen there; react-markdown's URL
+transform and the sanitizer's protocol list are both extended by `canvas` only. The approval
+card of `write_canvas_file` shows layer, canvas and path and a line diff against the file as it
+is now.
+
 - Only `.yaml` and `.yml` are staged.
 - docker-agent reads the folder once at startup, so "Reload agents" = restart the helper.
 - An agent file must be self-contained: paths written inside it resolve against the staged
@@ -623,6 +671,8 @@ Both are provisioned by the app into `DAD_HOME`, not by the installers.
   --extract` into `DAD_HOME/runtime/<name>-<tag>/`. 0.8: uv 0.13.12 (`astral-sh/uv` release
   archives for linux x64 and windows x64), fetched when a runtime starts and a tool group exists,
   or when Apply publishes a tool.
+- Every runtime start also sets `DAD_SEARCH_URL` (milestone 19, section 3.4k) and
+  `DAD_CANVAS_DIRS` (milestone 20, section 3.4l) for DAD's own MCP servers.
 
 Startup order (each step finishes before the next):
 
@@ -932,6 +982,10 @@ Screens:
 - `web_search` runs without asking (decided by the user on 2026-12-04): it only reads, and the
   query goes only to the SearXNG address the user saved. Its results are untrusted text for the
   model and plain text in the timeline. `fetch` still asks.
+- Canvas documents are model output: rendered as sanitized Markdown and DAD's OpenUI components
+  without data actions; links never leave the canvas folder except to web pages (which open as in
+  chat) and other canvases. Reading canvases runs without asking; writing and deleting ask, with a
+  diff. The project layer is written only while the folder's own agents are allowed.
 - Both tokens exist only in memory. docker-agent's token is visible in the process list to other
   processes of the same user; this is accepted (they can already read `DAD_HOME/.env`).
 
@@ -947,7 +1001,8 @@ switching, session cost history, PDF and binary attachments, macOS, ARM. For sev
 docker-agent shared by several folders, stopping idle runtimes, drag-and-drop ordering of folders,
 message search in folders whose runtime is stopped. Browser and computer use (0.8): macOS,
 physical (`--headed`) input, attaching to the user's Chrome, cloud browsers, agent-browser's auth
-vault and recording, agent-desktop's `sandbox exec`, installing system libraries.
+vault and recording, agent-desktop's `sandbox exec`, installing system libraries. Canvases (0.8):
+Mermaid or other diagrams, editing a canvas inside DAD, sharing or exporting canvases.
 
 v0.4 added (roadmap `docs/ROADMAP-0.4.md`): the fixes of `docs/REVIEW-0.3.md`, one `ProjectRuntime`
 per folder, and several folders in one window (section 2).

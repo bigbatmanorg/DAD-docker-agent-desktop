@@ -67,6 +67,13 @@ Available toolsets (use only what the job needs):
     args: [web-search]
   ```
   `web_search` only reads, so the user may let it run without asking: `permissions: { allow: [web_search] }`, as in the built-in agents. `fetch` still asks.
+- Canvases: DAD's server lets an agent write lasting documents (a main page `CANVAS.md` and linked documents) that the user reads on the Canvases screen. To give an agent canvases, stage this entry and the instruction to link a canvas as `[title](canvas:<layer>/<name>)`:
+  ```yaml
+  - type: mcp
+    command: dad-mcp
+    args: [canvas-tools]
+  ```
+  Reading canvases runs without asking; writing and deleting ask the user every time.
 - After staging an agent with a new MCP server, call `list_toolsets` with `staged: true` to see that it starts and which tools it has; report the tool names. A server that needs a key the user has not saved yet cannot start before Apply: say that its tools are checked after Apply.
 
 ## Script tools

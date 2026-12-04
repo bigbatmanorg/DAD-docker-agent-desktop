@@ -662,6 +662,23 @@ Checked against SearXNG from its official repository (commit `44427d4`, 2026-12-
 - With the limiter off, SearXNG logs "X-Forwarded-For nor X-Real-IP header is set!" for direct
   requests and still answers. DAD does not set these headers. **[run]**
 
+## Canvas links and Markdown (0.8 milestone 20)
+
+Checked on 2026-12-04 with the pinned react-markdown 10.1.0 and rehype-sanitize 6.0.0
+(`test/canvases-screen.test.tsx`, `test/canvases.test.ts`):
+
+- A link `[x](canvas:global/a)` loses its `href` twice: react-markdown's `defaultUrlTransform`
+  keeps only http, https, irc, ircs, mailto, xmpp and relative URLs, and rehype-sanitize's
+  default schema has the same `protocols.href` list. DAD passes a `urlTransform` that keeps
+  `canvas:` and adds `canvas` to the sanitizer's list; every other scheme is filtered as before.
+- react-markdown gives headings no `id`; DAD's canvas view sets ids from the heading text
+  (`canvas-<slug>`) in its own heading components, after sanitizing.
+- CRLF Markdown (Windows editors) renders the same; frontmatter is found with `\r\n` line ends
+  and a byte order mark.
+- docker-agent runs `dad-mcp canvas-tools` like DAD's other servers (bare name on `PATH`,
+  milestone 16); tools with `readOnlyHint` (`list_canvases`, `read_canvas_file`) run without an
+  approval in the default mode, and `write_canvas_file` asks (`test/integration/canvases.test.ts`).
+
 ## Windows
 
 - Release assets include `docker-agent-windows-amd64.exe` (raw binary, about 140 MB). There is no
