@@ -889,6 +889,127 @@ Windows.
 Release (after the user's go-ahead): `npm run release -- patch` (0.7.1), then the report in
 `docs/PROGRESS.md`.
 
+## v0.7.2 → v0.8.0 (agent builder and agent overview)
+
+Asked for by the user on 2026-12-04:
+
+> An agent that builds and maintains agents: I tell it to analyze something, or another
+> conversation, and it creates a skill, an agent or an agent team, or onboards a new MCP server
+> and attaches it to an agent. The Agents screen stays, but as a short, neat, polished overview
+> of each agent (skills, tools, team hierarchy) with the YAML still viewable and editable by
+> hand; the manual building forms go away, and one click opens a short conversation that
+> changes the agent.
+
+Planned with the user on 2026-12-04. Not started, not approved for release: the work starts and
+the release is cut only after the user's go-ahead.
+
+| Milestone | Version | Status |
+|---|---|---|
+| 16. Agent builder and agent overview | 0.8.0 | planned |
+
+### Milestone 16 — Agent builder and agent overview (0.8.0)
+
+Goal: a built-in `builder` agent creates and changes agents, teams, skills and MCP servers from a
+conversation; the Agents screen becomes a read-mostly overview with one-click "Change with
+builder" and a hand-edit YAML window.
+
+Design (update architecture sections 3, 5, 8 and 10 in the first commit):
+
+- **The `builder` agent.** A third built-in file, `resources/agents/builder.yaml`, one agent (no
+  team). Its instruction file `_dad/builder.md` starts from upstream's creator instructions
+  (`pkg/creator/instructions.txt`, Apache-2.0, credited in the file header) and adds DAD's rules:
+  the three layers (section 5), `model: auto` (never a model in the file unless the user asks for
+  one), shared memory through `${env.DAD_MEMORY_DB}`, secrets only as `${env.NAME}`, local skill
+  folders docker-agent searches. It has no `shell` and no `filesystem` toolset: everything goes
+  through the tools below. It is listed in the agent picker like the others.
+- **`dad-bridge agent-tools`**: a stdio MCP server (hand-written JSON-RPC, standard library only,
+  no new dependency) that `builder.yaml` names as `type: mcp` with `command: ${env.DAD_BRIDGE}`;
+  every runtime start sets `DAD_BRIDGE` and `DAD_BUILDER_DIR=projects/<key>/builder-<host pid>/`
+  (section 7). Tools:
+  - `list_agents`, `read_agent(name)`: every staged agent with its layer and resolved config
+    (env and header values never shown, as in milestone 11).
+  - `stage_agent(name, layer, yaml)`: runs the `check-agent` path; errors go back to the model so
+    it fixes the file itself; a passing file is written to `DAD_BUILDER_DIR/pending/`, never to
+    a layer. `layer` is `global` or `project`; `project` is refused while the folder's
+    `projectAgents` is not `allow`, and creating there needs the same confirmation as today.
+  - `delete_agent(name)`: staged as a deletion.
+  - `list_skills`, `read_skill`, `stage_skill(folder, name, text)`: only folders docker-agent
+    searches (milestone 12 rules).
+  - `list_toolsets(name)`: `debug toolsets --json` on a staged file, so a new MCP server is seen
+    to start and list its tools before Apply.
+  - `list_chats`, `read_chat(id)`: chats of this folder (title, agent, messages as text, tool
+    calls by name), for "turn that conversation into a skill".
+  - `need_secret(name, purpose)`: records that Apply must ask for a value; the model never sees
+    one.
+  A staged change touches no agent file, so the builder's own turn is never cut by a restart.
+- **The Apply card.** When a builder turn ends with staged changes, the chat shows one card: per
+  file a diff (milestone 10 viewer) and its layer, a password field per needed secret (saved
+  with `write-private`), and **Apply** / **Discard**. Apply writes the files atomically, then
+  reloads agents the way the YAML editor does today (restart, the usual "a turn is running"
+  question; if the restarted runtime rejects a file, the previous files are written back).
+  Discard empties `pending/`. Nothing in a layer changes without Apply.
+- **Approvals (rule 9).** Every builder tool asks like any other tool unless the chat is in
+  auto-approve. Whether its read and stage tools may run without asking (they change nothing
+  until Apply) is the user's decision; until the user decides, they ask.
+- **Agents screen as an overview.** The list shows each agent as a short card: name, layer
+  label, description, model (or "default"), default-agent marker. The detail shows, read-only
+  and compact:
+  - **Team:** the tree from the root through `sub_agents` (and handoffs), each node with its
+    description; clicking a node selects it. A list with indentation, not a graph.
+  - **Tools:** built-in toolsets as chips (filesystem, shell, memory, …); MCP servers with their
+    tool count and sign-in state (sign in/out stays, milestone 11).
+  - **Skills:** name and description; clicking opens `SKILL.md` read-only (milestone 12).
+  - **Memory** (built-in agents): the existing panel.
+  Actions: **Change with builder** (primary), **Edit YAML**, Delete, Set as default, Open in
+  editor, Reveal folder. The list has **New agent with builder**.
+- **Change with builder** opens a small builder chat in a side drawer of the Agents screen, in
+  the selected folder's runtime, started with one line of context ("Change agent `X`
+  (global layer)") and the text box focused. The drawer ends with the same Apply card; the chat
+  is a normal builder chat and stays in the chat list.
+- **Edit YAML** opens the existing editor in a modal window (check, write, restart, write back on
+  failure). For a built-in agent it first asks where the copy goes (global or this folder),
+  replacing the separate Customize buttons.
+- **Removed:** the New agent form and templates, the Customize buttons, the Add MCP server form,
+  New skill and Edit SKILL.md. Their checks and write paths stay in the bridge and stores, used by
+  the builder tools and Apply.
+
+Steps:
+
+1. **Fact check** into `docs/DOCKER-AGENT-FACTS.md` with **[run]**: a `type: mcp` toolset with
+   `command: ${env.DAD_BRIDGE}` in a staged file starts with that path on Linux and Windows;
+   `GET /api/agents/:id` gives `sub_agents` and handoffs for the tree; `debug toolsets --json`
+   on a file outside the staged folder.
+2. `bridge/agenttools.go` with Go tests: MCP `initialize`/`tools/list`/`tools/call` over a pipe,
+   each tool, `stage_agent` refusing a bad file and a `project` layer that is denied, paths
+   outside allowed folders refused, no secret value in any output.
+3. `builder.yaml` and `_dad/builder.md`; runtime start sets `DAD_BRIDGE` and `DAD_BUILDER_DIR`;
+   staging and cleanup of `builder-<host pid>/` like `agents-<host pid>/`.
+4. The Apply card with a component test (diff shown, secret field, Apply writes and restarts,
+   Discard empties, failed restart writes back).
+5. The Agents overview: cards, team tree, tool chips, skills; Edit YAML modal; the removed forms
+   gone; component tests.
+6. Change with builder: drawer chat with the context line; component test.
+
+Done when:
+
+- [ ] Go tests for `dad-bridge agent-tools`; unit and component tests above; `npm run typecheck`,
+      `npm test`.
+- [ ] Integration test (mock model scripted to call the tools): "add this MCP server to agent X"
+      stages a file, Apply writes it, the restarted runtime lists the server's tools; a secret
+      reaches `.env` and not `dad.log`.
+- [ ] Integration test: "make a skill from chat Y" reads the chat and stages a `SKILL.md` that a
+      new chat then lists.
+- [ ] Real check with the dev model (`.work/dev-llm.env`): the builder creates a two-agent team
+      that passes `check-agent` and answers one message.
+- [ ] Linux GUI check: overview of `team` shows the tree, tools and skills; Change with builder,
+      Apply, the card list updates; Edit YAML on a built-in asks for the layer.
+
+Check on Windows: Apply with a folder path containing spaces; `DAD_BRIDGE` command starts with a
+`.exe` path; a staged MCP server listed; layout not verified on Windows.
+
+Release (after the user's go-ahead): `npm run release -- minor` (0.8.0), then the report in
+`docs/PROGRESS.md`.
+
 ## After 0.6
 
 Candidates, to be planned after real use:
@@ -909,4 +1030,5 @@ Candidates, to be planned after real use:
 - macOS.
 
 Not planned (decided by the user on 2026-12-03): Mermaid diagrams in replies, visual agent
-editing (schema forms and agent graph).
+editing (schema forms and agent graph). Milestone 16 shows a team as a read-only indented tree,
+not a graph, and changes agents through the builder or the YAML, not through forms.
