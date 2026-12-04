@@ -10,7 +10,7 @@ vi.mock('@neutralinojs/lib', () => {
   return { filesystem: fail, os: fail, app: fail, events: fail, init: () => {}, window: fail, computer: fail, clipboard: fail };
 });
 
-import { parseBlock } from '../src/client/openui-text.ts';
+import { builtinCalls, parseBlock } from '../src/client/openui-text.ts';
 import { splitResponse } from '../src/client/openui-split.ts';
 import { estimateTokens, EXAMPLES, openuiAppsPrompt, openuiPrompt } from '../src/openui/prompt.ts';
 import { ACTIONS, COMPONENT_NAMES, componentTable } from '../src/openui/registry.ts';
@@ -41,6 +41,14 @@ describe('openui-lang.md', () => {
     expect(table, 'bridge/openui-components.json is stale: run npm run gen:openui').toEqual(componentTable());
     expect(Object.keys(table)).toEqual(COMPONENT_NAMES);
     expect(table.Card![1]).toEqual(['variant', ['card', 'sunk', 'clear']]);
+  });
+
+  test('milestone 26 (GUI finding G2): check_canvas\'s list of @functions equals the ones the parser evaluates', () => {
+    const calls = JSON.parse(readFileSync(resolve('bridge/openui-calls.json'), 'utf8')) as string[];
+    expect(calls, 'bridge/openui-calls.json is stale: run npm run gen:openui').toEqual(builtinCalls());
+    expect(calls).toEqual(expect.arrayContaining(['Round', 'Each', 'Run', 'Count', 'Sum', 'Set', 'ToAssistant']));
+    expect(calls).not.toContain('String');
+    expect(calls).not.toContain('Query');
   });
 
   test('milestone 25: the guide\'s example program parses with no problems and reads only keys its script prints', () => {

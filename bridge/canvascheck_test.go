@@ -96,6 +96,9 @@ func TestCheckCanvasProblems(t *testing.T) {
 			[]string{`1. app.openui line 8: Card's variant is "column"; it must be one of "card", "sunk", "clear"`}},
 		{"unknown component", map[string]string{"CANVAS.md": statsMain, "app.openui": strings.Replace(statsApp, "Progress(", "ProgressBar(", 1), "tools/stats.py": statsTool},
 			[]string{"1. app.openui line 6: ProgressBar is not a component; use one of the guide's components, such as Progress"}},
+		// Milestone 26 GUI finding G2: the write card warned about @String, check_canvas said ok.
+		{"unknown function", map[string]string{"CANVAS.md": statsMain, "app.openui": strings.Replace(statsApp, "TextContent(r.name)", `TextContent("Core " + @String(r.name))`, 1), "tools/stats.py": statsTool},
+			[]string{"1. app.openui line 7: @String is not a built-in function, so it shows nothing; use one of @Abs, @Action, @Avg"}},
 	}
 	for _, k := range cases {
 		t.Run(k.name, func(t *testing.T) {

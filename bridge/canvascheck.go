@@ -486,12 +486,30 @@ var openuiComponents = func() map[string][][2]json.RawMessage {
 	return m
 }()
 
+// openuiCalls is generated the same way: the @functions and steps the window evaluates.
+//
+//go:embed openui-calls.json
+var openuiCallsJSON []byte
+
+var openuiCalls = func() []string {
+	var l []string
+	if err := json.Unmarshal(openuiCallsJSON, &l); err != nil {
+		panic(err)
+	}
+	return l
+}()
+
 // componentProblems names unknown components and literal choices the window would refuse (GUI
-// finding F6: check_canvas said ok while the window showed `Card variant "column"`).
+// finding F6: check_canvas said ok while the window showed `Card variant "column"`), and unknown
+// @functions, which the window evaluates to null (milestone 26 GUI finding G2).
 func componentProblems(stmts []olStmt) []string {
 	var problems []string
 	for _, s := range stmts {
 		for i, t := range s.expr {
+			if t.kind == '@' && i+1 < len(s.expr) && s.expr[i+1].text == "(" && !slices.Contains(openuiCalls, t.text[1:]) {
+				problems = append(problems, fmt.Sprintf("line %d: %s is not a built-in function, so it shows nothing; use one of @%s", t.line, t.text, strings.Join(openuiCalls, ", @")))
+				continue
+			}
 			if t.kind != 'i' || i+1 >= len(s.expr) || s.expr[i+1].text != "(" || t.text == "Query" || t.text == "Mutation" {
 				continue
 			}

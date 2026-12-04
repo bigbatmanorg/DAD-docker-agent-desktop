@@ -14,6 +14,17 @@ export function parseBlock(source: string): ParseResult {
   return parser.parse(source);
 }
 
+/** The `@Name(...)` calls the window evaluates (built-in functions and steps), found by asking the
+ * parser about every capitalised word of the library's prompt: lang-core does not export its list.
+ * check_canvas reports any other `@Name` (milestone 26 finding G2). */
+export function builtinCalls(): string[] {
+  const words = new Set([...specLibrary.prompt({ toolCalls: true }).matchAll(/\b([A-Z][A-Za-z]+)\b/g)].map((m) => m[1]!));
+  return [...words]
+    .filter((n) => n !== 'Query' && n !== 'Mutation')
+    .filter((n) => !parseBlock(`root = Stack([TextContent(@${n}(1))])`).meta.errors.some((e) => e.code === 'unknown-function'))
+    .sort();
+}
+
 const isElement = (v: unknown): v is ElementNode => !!v && typeof v === 'object' && (v as { type?: unknown }).type === 'element';
 
 type ZodLike = { _zod?: { def?: { type?: string; innerType?: ZodLike } } };
