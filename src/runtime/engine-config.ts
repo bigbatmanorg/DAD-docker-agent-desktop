@@ -1,7 +1,7 @@
 // What the runtime start derives from the providers in settings (architecture section 7).
 import { exists, writeText } from '../platform/fs.ts';
 import { join } from '../platform/paths.ts';
-import type { ProviderSettings } from './providers.ts';
+import { templateBaseUrl, underlyingProvider, type ProviderSettings } from './providers.ts';
 
 export { ENDPOINT_KEY_VAR } from './providers.ts';
 
@@ -14,20 +14,43 @@ export interface EngineSetup {
 /** JSON strings are valid YAML double-quoted scalars. */
 const yamlString = (s: string) => JSON.stringify(s);
 
-/** config.yaml with one `providers:` block per custom endpoint, and the default model. */
+/** provider_opts keys of the plain values (docker-agent's names, DOCKER-AGENT-FACTS "Provider blocks"). */
+const OPTS: Record<string, string> = { apiVersion: 'api_version', region: 'region', profile: 'profile', project: 'project', location: 'location' };
+
+/**
+ * config.yaml with one `providers:` block per custom endpoint and per catalog provider or route
+ * with plain values (milestone 23: Azure's address, Cloudflare's account, Bedrock's region, Vertex's
+ * project, Ollama's address), and the default model. A block named like a catalog provider takes
+ * its place (`provider:` keeps the catalog entry's behaviour).
+ */
 export function engineSetup(s: ProviderSettings): EngineSetup {
   const lines = ['version: v1'];
-  const custom = s.providers.filter((p) => p.kind === 'custom');
-  if (custom.length) lines.push('providers:');
-  for (const p of custom) {
-    lines.push(
+  const blocks: string[][] = [];
+  for (const p of s.providers) {
+    if (p.kind === 'custom') {
+      blocks.push([
+        `  ${p.id}:`,
+        '    api_type: openai_chatcompletions',
+        `    base_url: ${yamlString(p.baseUrl.replace(/\/+$/, ''))}`,
+        // A token_key whose variable is not set stops the model from starting: only with a key.
+        ...(p.keyVar ? [`    token_key: ${p.keyVar}`] : []),
+      ]);
+      continue;
+    }
+    if (p.kind !== 'catalog') continue;
+    const o = p.options ?? {};
+    const base = o.baseUrl ?? templateBaseUrl(p.id, o);
+    const opts = Object.entries(OPTS).flatMap(([k, name]) => (o[k as keyof typeof o] ? [`      ${name}: ${yamlString(o[k as keyof typeof o]!)}`] : []));
+    if (!base && !opts.length && underlyingProvider(p.id) === p.id) continue;
+    blocks.push([
       `  ${p.id}:`,
-      '    api_type: openai_chatcompletions',
-      `    base_url: ${yamlString(p.baseUrl.replace(/\/+$/, ''))}`,
-    );
-    // A token_key whose variable is not set stops the model from starting: only with a key.
-    if (p.keyVar) lines.push(`    token_key: ${p.keyVar}`);
+      `    provider: ${underlyingProvider(p.id)}`,
+      ...(base ? [`    base_url: ${yamlString(base.replace(/\/+$/, ''))}`] : []),
+      ...(p.keyVar ? [`    token_key: ${p.keyVar}`] : []),
+      ...(opts.length ? ['    provider_opts:', ...opts] : []),
+    ]);
   }
+  if (blocks.length) lines.push('providers:', ...blocks.flat());
   return { configYaml: lines.join('\n') + '\n', defaultModel: s.defaultModel };
 }
 

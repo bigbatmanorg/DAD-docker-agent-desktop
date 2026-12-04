@@ -1,10 +1,14 @@
 // Several providers at once (roadmap 0.5 milestone 2, architecture section 7): the entries of
 // settings.json `providers`, their ids and key variables, and the migration of the 0.4 `provider`.
-import { STARTER_PROVIDERS } from './providers.generated.ts';
+import { EXTRA_ROUTES, providerInfo, ROUTE_IDS, type FieldName } from './provider-info.ts';
+import { CATALOG_PROVIDERS } from './providers.generated.ts';
+
+/** Plain values of a catalog provider or route (milestone 23): never secrets. */
+export type ProviderOptions = Partial<Record<FieldName, string>>;
 
 export type ProviderEntry =
   | { id: string; kind: 'custom'; label: string; baseUrl: string; keyVar: string | null }
-  | { id: string; kind: 'catalog'; keyVar: string | null }
+  | { id: string; kind: 'catalog'; keyVar: string | null; options?: ProviderOptions }
   | { id: 'environment'; kind: 'environment' };
 
 /** The 0.4 `provider` field, read only to migrate it. */
@@ -23,19 +27,61 @@ export interface ProviderSettings {
 export const ENDPOINT_KEY_VAR = 'DAD_ENDPOINT_KEY';
 
 /**
- * Every provider name of docker-agent's catalog at the pinned version
- * (pkg/model/provider/catalog/providers.json of v1.168.1), also those without a starter entry.
- * A custom endpoint must not take one of these names.
+ * Every provider name of docker-agent's catalog at the pinned version (generated from
+ * pkg/model/provider/catalog/providers.json), plus DAD's routes such as `vertex`. A custom
+ * endpoint must not take one of these names.
  */
-export const CATALOG_IDS: ReadonlySet<string> = new Set([
-  'amazon-bedrock', 'anthropic', 'api-route', 'atlascloud', 'azure', 'baseten', 'cerebras', 'chatgpt',
-  'cloudflare-ai-gateway', 'cloudflare-workers-ai', 'cloudgpu', 'daoxe', 'deepseek', 'dmr',
-  'fireworks-ai', 'github-copilot', 'google', 'groq', 'hopbase', 'huggingface', 'lunaroute',
-  'minimax', 'mistral', 'moonshotai', 'morse', 'nebius', 'nvidia', 'obscurify', 'ollama', 'openai',
-  'opencode', 'opencode-go', 'openrouter', 'opper', 'orcarouter', 'ovhcloud', 'popnow', 'requesty',
-  'runcrate', 'straitly', 'togetherai', 'vercel', 'xai',
-  ...STARTER_PROVIDERS.map((p) => p.name),
-]);
+export const CATALOG_IDS: ReadonlySet<string> = new Set([...CATALOG_PROVIDERS.map((p) => p.name), ...ROUTE_IDS]);
+
+/** The catalog provider a route or catalog id runs on (`vertex` runs on `google`). */
+export const underlyingProvider = (id: string) => EXTRA_ROUTES.find((r) => r.id === id)?.provider ?? id;
+
+const FIELD_RULES: Record<FieldName, { re: RegExp; problem: string }> = {
+  baseUrl: { re: /^https?:\/\/\S+$/, problem: 'The address must start with http:// or https:// and must not contain credentials.' },
+  apiVersion: { re: /^[\w.-]{1,40}$/, problem: 'The API version is letters, digits, "." and "-" only.' },
+  accountId: { re: /^[A-Za-z0-9]{1,64}$/, problem: 'The account id is letters and digits only.' },
+  gatewayId: { re: /^[A-Za-z0-9_-]{1,64}$/, problem: 'The gateway id is letters, digits, "-" and "_" only.' },
+  region: { re: /^[a-z]{2}(-[a-z]+)+-\d{1,2}$/, problem: 'Enter an AWS region such as us-east-1.' },
+  profile: { re: /^[\w.+@-]{1,64}$/, problem: 'The profile name is letters, digits and . + @ - _ only.' },
+  project: { re: /^[a-z][a-z0-9-]{4,61}[a-z0-9]$/, problem: 'Enter a Google Cloud project id (lower case letters, digits and "-").' },
+  location: { re: /^[a-z0-9-]{1,40}$/, problem: 'Enter a location such as us-central1 or global.' },
+};
+/** Fields a provider cannot do without; the others are optional. */
+const REQUIRED: Record<string, FieldName[]> = {
+  azure: ['baseUrl'], 'cloudflare-workers-ai': ['accountId'], 'cloudflare-ai-gateway': ['accountId', 'gatewayId'],
+  'amazon-bedrock': ['region'], vertex: ['project', 'location'],
+};
+
+/** The checked options of a provider: only its own fields, trimmed, empty ones left out. */
+export function cleanOptions(id: string, raw: ProviderOptions | undefined): { options: ProviderOptions } | { error: string } {
+  const fields = providerInfo(id)?.fields ?? [];
+  const options: ProviderOptions = {};
+  for (const f of fields) {
+    const v = raw?.[f]?.trim() ?? '';
+    if (!v) {
+      if (REQUIRED[id]?.includes(f)) return { error: `Enter the ${FIELD_LABELS[f].toLowerCase()}.` };
+      continue;
+    }
+    if (!FIELD_RULES[f].re.test(v) || (f === 'baseUrl' && !validBaseUrl(v))) return { error: FIELD_RULES[f].problem };
+    options[f] = v;
+  }
+  return { options };
+}
+
+export const FIELD_LABELS: Record<FieldName, string> = {
+  baseUrl: 'Address', apiVersion: 'API version', accountId: 'Account id', gatewayId: 'Gateway id',
+  region: 'Region', profile: 'AWS profile', project: 'Project id', location: 'Location',
+};
+
+/**
+ * The address docker-agent calls for a Cloudflare provider: the catalog's template with the
+ * account (and gateway) id filled in, so config.yaml holds it and no `${VAR}` needs the environment.
+ */
+export function templateBaseUrl(id: string, o: ProviderOptions): string | null {
+  const t = CATALOG_PROVIDERS.find((p) => p.name === id)?.baseUrl;
+  if (!t?.includes('${')) return null;
+  return t.replace('${CLOUDFLARE_ACCOUNT_ID}', o.accountId ?? '').replace('${CLOUDFLARE_GATEWAY_ID}', o.gatewayId ?? '');
+}
 
 const ID = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 const VAR = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -75,10 +121,14 @@ const STALE_SIGN_IN_KEYS = ['CHATGPT_OAUTH_TOKEN'];
  * come only from the signed-in account (`dad-bridge chatgpt models`), because the catalog's
  * default can be one the account may not use (0.7.1: `gpt-5.6`).
  */
-export const catalogDefaultModel = (name: string): string | null => (SIGN_IN_PROVIDERS.has(name) ? null : STARTER_PROVIDERS.find((p) => p.name === name)?.defaultModel ?? null);
+export const catalogDefaultModel = (name: string): string | null =>
+  (SIGN_IN_PROVIDERS.has(name) ? null : CATALOG_PROVIDERS.find((p) => p.name === underlyingProvider(name))?.defaultModel ?? null);
 
-/** The catalog key variable of a provider name (first envVars entry), or null (also for sign-in providers). */
-export const catalogKeyVar = (name: string) => (SIGN_IN_PROVIDERS.has(name) ? null : STARTER_PROVIDERS.find((p) => p.name === name)?.envVars[0] ?? null);
+/**
+ * The catalog key variable of a provider name (first envVars entry), or null: also for sign-in
+ * providers and routes that use the computer's cloud login (`vertex`).
+ */
+export const catalogKeyVar = (name: string) => (SIGN_IN_PROVIDERS.has(name) || ROUTE_IDS.has(name) ? null : CATALOG_PROVIDERS.find((p) => p.name === name)?.envVars[0] ?? null);
 
 function validBaseUrl(u: unknown): u is string {
   if (typeof u !== 'string') return false;
@@ -102,7 +152,12 @@ export function parseProviders(v: unknown): ProviderEntry[] {
     let entry: ProviderEntry | null = null;
     if (o.kind === 'environment') entry = { id: 'environment', kind: 'environment' };
     // A sign-in provider never has a key (0.7.0 saved CHATGPT_OAUTH_TOKEN for chatgpt).
-    else if (o.kind === 'catalog' && typeof o.id === 'string' && CATALOG_IDS.has(o.id)) entry = { id: o.id, kind: 'catalog', keyVar: SIGN_IN_PROVIDERS.has(o.id) ? null : keyVar };
+    else if (o.kind === 'catalog' && typeof o.id === 'string' && CATALOG_IDS.has(o.id)) {
+      // Options that no longer pass the checks are dropped, not the provider.
+      const opts = o.options && typeof o.options === 'object' ? cleanOptions(o.id, o.options as ProviderOptions) : null;
+      const options = opts && 'options' in opts && Object.keys(opts.options).length ? opts.options : null;
+      entry = { id: o.id, kind: 'catalog', keyVar: SIGN_IN_PROVIDERS.has(o.id) || ROUTE_IDS.has(o.id) ? null : keyVar, ...(options ? { options } : {}) };
+    }
     else if (o.kind === 'custom' && typeof o.id === 'string' && !customIdProblem(o.id, []) && validBaseUrl(o.baseUrl)) {
       entry = { id: o.id, kind: 'custom', label: typeof o.label === 'string' && o.label.trim() ? o.label.trim() : o.id, baseUrl: o.baseUrl, keyVar };
     }
@@ -174,7 +229,8 @@ export function providerRemoved(ref: string, s: ProviderSettings): boolean {
 export interface KeyChanges { set: { name: string; value: string }[]; remove: string[] }
 
 export type ProviderDraft =
-  | { kind: 'catalog'; name: string }
+  /** `cloudLogin`: Amazon Bedrock with the computer's AWS credentials instead of a key. */
+  | { kind: 'catalog'; name: string; options?: ProviderOptions; cloudLogin?: boolean }
   | { kind: 'custom'; label: string; baseUrl: string }
   | { kind: 'environment' };
 
@@ -197,7 +253,11 @@ export function saveProviderDraft(s: ProviderSettings, editId: string | null, d:
     const id = old?.kind === 'catalog' ? old.id : d.name;
     if (!CATALOG_IDS.has(id)) return { error: 'Choose a provider.' };
     if (others.some((p) => p.id === id)) return { error: `${id} is in the list already.` };
-    entry = { id, kind: 'catalog', keyVar: SIGN_IN_PROVIDERS.has(id) ? null : catalogKeyVar(id) ?? (old?.kind === 'catalog' ? old.keyVar : null) };
+    const opts = cleanOptions(id, d.options);
+    if ('error' in opts) return opts;
+    const options = opts.options;
+    const keyVar = SIGN_IN_PROVIDERS.has(id) || (id === 'amazon-bedrock' && d.cloudLogin) ? null : catalogKeyVar(id) ?? (old?.kind === 'catalog' ? old.keyVar : null);
+    entry = { id, kind: 'catalog', keyVar, ...(Object.keys(options).length ? { options } : {}) };
   } else {
     const label = d.label.trim();
     if (!label) return { error: 'Enter a name for the endpoint.' };
