@@ -1009,7 +1009,7 @@ Done when:
 Check on Windows: Apply with a folder path containing spaces; `DAD_BRIDGE` command starts with a
 `.exe` path; a staged MCP server listed; layout not verified on Windows.
 
-Milestone 16 ends with a commit and a push; 0.8.0 is released after milestone 21.
+Milestone 16 ends with a commit and a push; 0.8.0 is released after milestone 22.
 
 ### Milestone 17 — Script tools: DAD's own MCP toolbox (0.8.0)
 
@@ -1097,7 +1097,7 @@ Check on Windows: uv downloaded and verified; a tool with one dependency runs fr
 with spaces; timeout kills the process; a listed `env` secret reaches the script and not
 `dad.log`; layout not verified on Windows.
 
-Milestone 17 ends with a commit and a push; 0.8.0 is released after milestone 21.
+Milestone 17 ends with a commit and a push; 0.8.0 is released after milestone 22.
 
 ## Also in v0.8.0 (browser use, computer use, web search)
 
@@ -1243,7 +1243,7 @@ Check on Windows: both binaries downloaded and verified; Chrome for Testing inst
 and a `type --stdin` into it; no browser or agent-desktop process left after DAD quits; layout not
 verified on Windows.
 
-Milestone 18 ends with a commit and a push; 0.8.0 is released after milestone 21.
+Milestone 18 ends with a commit and a push; 0.8.0 is released after milestone 22.
 
 ### Milestone 19 — Web search through the user's SearXNG (0.8.0)
 
@@ -1308,7 +1308,7 @@ Done when:
 Check on Windows: Test against the user's SearXNG from the lab machine; one search in a chat;
 layout not verified on Windows.
 
-Milestone 19 ends with a commit and a push; 0.8.0 is released after milestone 21.
+Milestone 19 ends with a commit and a push; 0.8.0 is released after milestone 22.
 
 ## Also in v0.8.0 (canvases)
 
@@ -1399,7 +1399,7 @@ Done when:
 Check on Windows: a project canvas in a folder path with spaces; CRLF documents; navigation and
 an image; layout not verified on Windows.
 
-Milestone 20 ends with a commit and a push; 0.8.0 is released after milestone 21.
+Milestone 20 ends with a commit and a push; 0.8.0 is released after milestone 22.
 
 ### Milestone 21 — App canvases: OpenUI with tool data (0.8.0)
 
@@ -1476,10 +1476,9 @@ Done when:
 Check on Windows: a script tool feeding an app canvas from a folder path with spaces; a
 mutation that writes a file; grants survive a restart; layout not verified on Windows.
 
-Release milestones 16–21 together: `npm run release -- minor` (0.8.0), then the report in
-`docs/PROGRESS.md`.
+Milestone 21 ends with a commit and a push; 0.8.0 is released after milestone 22.
 
-## v0.8.0 → v0.9.0 (interface polish and accent colour)
+## Also in v0.8.0 (interface polish and accent colour)
 
 Asked for by the user on 2026-12-04:
 
@@ -1489,14 +1488,15 @@ Asked for by the user on 2026-12-04:
 > as shades of that one colour. Not a complicated theming system, the same theme in different
 > colours.
 
-Planned on 2026-12-04, after 0.8.0 (milestones 16–21), so the polish covers every screen that
-exists by then. Not started, not approved for release.
+Planned on 2026-12-04, after milestones 16–21, so the polish covers every screen that exists by
+then. The same day the user moved it into the 0.8.0 release ("add also milestone 22 to
+release"); it is built last, after milestone 21.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 22. Interface polish and accent colour | 0.9.0 | planned |
+| 22. Interface polish and accent colour | 0.8.0 | planned |
 
-### Milestone 22 — Interface polish and accent colour (0.9.0)
+### Milestone 22 — Interface polish and accent colour (0.8.0)
 
 Goal: every screen looks deliberate and consistent (spacing, type, grouping, alignment, states),
 and the user picks one accent colour in Settings that tints the whole interface, in light and
@@ -1581,7 +1581,7 @@ Done when:
 Check on Windows: the accent setting saved and applied after a restart, and the contrast test
 run there; layout and colours not verified on Windows.
 
-Release after the user's go-ahead: `npm run release -- minor` (0.9.0), then the report in
+Release milestones 16–22 together: `npm run release -- minor` (0.8.0), then the report in
 `docs/PROGRESS.md`.
 
 ## After 0.6
