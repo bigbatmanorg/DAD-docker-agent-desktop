@@ -14,6 +14,8 @@
 //	dad-bridge browser-install --bin <agent-browser> --home <dir>   install Chrome for Testing under dir
 //	dad-bridge agent-tools                 MCP server of the builder agent (stdio; config in DAD_BUILDER_CONFIG)
 //	dad-bridge script-tools --group <name> MCP server of one script tool group (stdio)
+//	dad-bridge web-search                  MCP server: web_search through DAD_SEARCH_URL (stdio)
+//	dad-bridge search-test                 one SearXNG query for the Settings Test button
 //	dad-bridge version                     print {"version":"..."}
 //
 // docker-agent starts the two MCP servers through a copy of this binary named dad-mcp on its PATH.
@@ -40,7 +42,7 @@ var version = "dev"
 func main() {
 	out := newEmitter(os.Stdout)
 	if len(os.Args) < 2 {
-		out.emit(map[string]any{"event": "error", "message": "usage: dad-bridge serve|fetch|write-private|open|git|check-agent|list-models|memory|title|doctor|toolsets|skills|oauth|chatgpt|copy-self|browser-install|agent-tools|script-tools|version"})
+		out.emit(map[string]any{"event": "error", "message": "usage: dad-bridge serve|fetch|write-private|open|git|check-agent|list-models|memory|title|doctor|toolsets|skills|oauth|chatgpt|copy-self|browser-install|agent-tools|script-tools|web-search|search-test|version"})
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -80,6 +82,10 @@ func main() {
 		os.Exit(runAgentTools(os.Stdin, os.Stdout))
 	case "script-tools":
 		os.Exit(runScriptTools(os.Args[2:], os.Stdin, os.Stdout))
+	case "web-search":
+		os.Exit(runWebSearch(os.Stdin, os.Stdout))
+	case "search-test":
+		os.Exit(runSearchTest(os.Stdin, out))
 	case "version":
 		out.emit(map[string]any{"version": version})
 	default:

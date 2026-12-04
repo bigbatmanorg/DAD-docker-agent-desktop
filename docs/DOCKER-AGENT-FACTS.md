@@ -643,6 +643,25 @@ Checked on Linux (Debian 13) with the pinned programs (`.work/fact18`, the integ
 - Inline skills (`skills: [local, {name, description, instructions}]`) are listed by
   `debug skills --json` without `path`, for each member that names them. **[run]**
 
+## SearXNG (0.8 milestone 19)
+
+Checked against SearXNG from its official repository (commit `44427d4`, 2026-12-03), run on
+`127.0.0.1` from `.work/searxng-src` with `use_default_settings: true`:
+
+- `GET <url>/search?q=…&format=json` answers 200 with a JSON object: `query`, `results`,
+  `answers`, `corrections`, `infoboxes`, `suggestions`, `unresponsive_engines`. Each result has
+  `title`, `url`, `content` (the snippet), `engine`, `engines` (all engines that found it),
+  `publishedDate` (often null), `category` and more. An answer is an object `{answer, url,
+  engine}`. A query returned about 25 results on page 1. **[run]** The trimmed answer is
+  `bridge/testdata/searxng.json`; its infobox (`{infobox, id, content, urls[{title, url}],
+  engine}`) follows SearXNG's documented shape, because the default engines returned none.
+- With `search.formats` lacking `json` (the default is `[html]`), the same request answers
+  **403 Forbidden** with an HTML page. **[run]**
+- `categories`, `time_range` (day, week, month, year), `language` and `pageno` are query
+  parameters. **[run]**
+- With the limiter off, SearXNG logs "X-Forwarded-For nor X-Real-IP header is set!" for direct
+  requests and still answers. DAD does not set these headers. **[run]**
+
 ## Windows
 
 - Release assets include `docker-agent-windows-amd64.exe` (raw binary, about 140 MB). There is no
