@@ -177,8 +177,9 @@ Each fact is marked:
   `add_memory` calls in one batch, one to three stored and the rest failed with
   `failed to add memory: constraint failed: UNIQUE constraint failed: memories.id (1555)`, returned
   to the model as a tool error (lab machine, three of three runs; Windows CI the same). On Linux all
-  five stored. Nothing is lost silently: a failed call is an error result the model and the
-  timeline see. `parallel_tool_calls` is a request option of a named model, not available for
+  five stored. Two runtimes adding at the same instant can collide the same way: once in Windows
+  CI (2026-12-04) one of ten cross-runtime adds failed. Nothing is lost silently: a failed call is
+  an error result the model and the timeline see. `parallel_tool_calls` is a request option of a named model, not available for
   `model: auto`, and does not stop the dispatcher from running a batch in parallel. **[run]**
 - `dad-bridge memory` (DAD's own reader, same lock) listed and deleted entries while two
   runtimes ran on the file; afterwards `search_memories` no longer found the deleted entry.

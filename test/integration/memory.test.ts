@@ -89,13 +89,23 @@ describe.skipIf(!haveRuntime)('shared memory of the built-in agents', () => {
     expect(r.responses.find((x) => x.name === 'search_memories')?.response ?? '').toContain('favourite editor is Helix');
     // Two runtimes adding at the same time lose nothing: five rounds of one add_memory in each
     // runtime, A and B in parallel.
+    // On Windows two runtimes adding in the same 100 ns step can also collide (seen once in CI,
+    // 2026-12-04): what DAD relies on is that a failed add is a visible error, never a silent loss.
     const count = async () => ((await helperMemory({ db, op: 'list' })).ev.entries as unknown[]).length;
+    const stored = (r: Awaited<ReturnType<typeof turn>>) => r.responses.filter((x) => x.name === 'add_memory' && /Memory added successfully/.test(x.response ?? '')).length;
     const before = await count();
+    let ok = 0;
     for (let i = 0; i < 5; i++) {
       const [x, y] = await Promise.all([turn(a2, '[[memory]] again'), turn(b, '[[memory]] again')]);
       expect([x.t.state.status, y.t.state.status]).toEqual(['finished', 'finished']);
+      for (const r of [x, y]) {
+        const add = r.responses.find((z) => z.name === 'add_memory');
+        expect(add?.response ?? '').toMatch(/Memory added successfully|UNIQUE constraint failed/);
+        ok += stored(r);
+      }
     }
-    expect(await count()).toBe(before + 10);
+    expect(await count()).toBe(before + ok);
+    if (process.platform !== 'win32') expect(ok).toBe(10);
     // Several add_memory calls in one model batch run in parallel inside one runtime, and
     // docker-agent v1.168.1 makes the id from time.Now().UnixNano(): on Windows (100 ns clock) some
     // of them fail with "UNIQUE constraint failed" (DOCKER-AGENT-FACTS "Memory"). What DAD relies
@@ -105,10 +115,10 @@ describe.skipIf(!haveRuntime)('shared memory of the built-in agents', () => {
     const many = await turn(b, '[[memmany]]');
     const adds = many.responses.filter((x) => x.name === 'add_memory');
     expect(adds).toHaveLength(5);
-    const ok = adds.filter((x) => /Memory added successfully/.test(x.response ?? '')).length;
+    const okBatch = adds.filter((x) => /Memory added successfully/.test(x.response ?? '')).length;
     expect(adds.filter((x) => !/Memory added successfully/.test(x.response ?? '')).every((x) => /UNIQUE constraint failed/.test(x.response ?? ''))).toBe(true);
-    expect(await count()).toBe(mid + ok);
-    if (process.platform !== 'win32') expect(ok).toBe(5);
+    expect(await count()).toBe(mid + okBatch);
+    if (process.platform !== 'win32') expect(okBatch).toBe(5);
     const after = (await helperMemory({ db, op: 'list' })).ev.entries as { id: string; memory: string }[];
     // dad-bridge memory delete while both runtimes run; the agents no longer find it.
     for (const e of after.filter((e) => e.memory === 'favourite editor is Helix')) {
