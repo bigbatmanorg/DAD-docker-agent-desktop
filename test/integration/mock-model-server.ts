@@ -14,6 +14,24 @@ import type { AddressInfo } from 'node:net';
 export interface MockToolCall {
   name: string;
   args: Record<string, unknown>;
+  /**
+   * Fill `args[arg]` from the last tool result: the first group of `pattern` (a regular
+   * expression) matched against that message's text. agent-desktop's refs carry the snapshot id
+   * (`@<id>:e3`), so a scripted call must take them from the snapshot it just got.
+   */
+  fromLastResult?: { arg: string; pattern: string; /** "$1" is the match; default "$1". */ format?: string };
+}
+
+/** The text of the last tool message (content may be a string or a list of parts). */
+export function lastToolText(messages: { role: string; content?: unknown }[]): string {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role !== 'tool') continue;
+    if (typeof m.content === 'string') return m.content;
+    if (Array.isArray(m.content)) return m.content.map((p) => (p && typeof p === 'object' && typeof (p as { text?: unknown }).text === 'string' ? (p as { text: string }).text : '')).join('\n');
+    return JSON.stringify(m.content ?? '');
+  }
+  return '';
 }
 
 export type MockStep =
@@ -392,8 +410,14 @@ export async function startMockModelServer(opts: { scenarios?: Record<string, Mo
           for (const r of step.reasoning ?? []) res.write(frame({ reasoning_content: r }));
           if (step.preText) res.write(frame({ content: step.preText }));
           if (step.delayMs) await sleep(step.delayMs);
+          const lastTool = lastToolText(messages);
           step.calls.forEach((c, i) => {
-            const argText = JSON.stringify(c.args);
+            const args = { ...c.args };
+            if (c.fromLastResult) {
+              const m = new RegExp(c.fromLastResult.pattern).exec(lastTool)?.[1];
+              args[c.fromLastResult.arg] = m === undefined ? 'NOT-FOUND' : (c.fromLastResult.format ?? '$1').replace('$1', m);
+            }
+            const argText = JSON.stringify(args);
             const callId = `call_mock${callSeq}x${i}`;
             res.write(frame({ tool_calls: [{ index: i, id: callId, type: 'function', function: { name: c.name, arguments: '' } }] }));
             // Split arguments to exercise partial_tool_call events.

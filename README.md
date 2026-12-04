@@ -300,6 +300,27 @@ dependencies and scripts, which agents use them, and deletes a tool or group aft
 `AGENTS.md` in the folder and skills (`.agents/skills`, `.claude/skills`, `~/.agents/skills`) are
 found by docker-agent itself.
 
+### Browser and computer use
+
+`assistant`, and in `team` the `coder` (browser and desktop) and the `researcher` (browser), can
+drive a web browser and the desktop's applications through Vercel Labs'
+[agent-browser](https://github.com/vercel-labs/agent-browser) and
+[agent-desktop](https://github.com/vercel-labs/agent-desktop). Ask, for example, "open
+http://localhost:3000 and tell me what the login page says" or "which windows are open".
+
+- DAD downloads both programs (pinned versions, checked) the first time a folder starts, and then
+  Chrome for Testing into `~/.dad/engine/browser`. DAD never uses your own Chrome or its profile;
+  each folder gets its own browser session, closed when the folder's runtime stops.
+- Looking runs without asking: page snapshots, reading the open page, screenshots, listing
+  windows and apps. Clicking, typing, opening a page, launching or closing an app and reading the
+  clipboard ask every time. Screenshots show as thumbnails in the tool call's details.
+- The agents never type passwords, keys or card numbers, and stop at sign-in pages, CAPTCHAs and
+  permission dialogs; do those steps yourself.
+- Computer use reads apps through the accessibility tree (UI Automation on Windows, AT-SPI on
+  Linux). On Linux, accessibility must be on; **Logs and doctor → Doctor** says whether it is.
+- The **Browser** and **Computer** chips on the Agents screen show which agents use them. Your own
+  agents get them through the builder.
+
 ### Memory
 
 The built-in agents (`assistant` and every member of `team`) share one memory that lasts between
@@ -327,7 +348,9 @@ shows in the chat as **Remembered: …**. Deleting a memory from a chat asks fir
   bin/mcp-<hash>/dad-mcp        a copy of the helper that serves DAD's own MCP tools
   tools/<group>/                your script tools
   runtime/<tag>/docker-agent    the pinned docker-agent
+  runtime/<tool>-<tag>/         uv, agent-browser and agent-desktop (pinned, downloaded when needed)
   engine/                       docker-agent's own config, data and cache (separate from a CLI install)
+  engine/browser/               Chrome for Testing and the browser's files
   memory/memory.db              what the built-in agents remember (all folders)
   projects/<folder>-<hash>/
     sessions.db                 this folder's chats

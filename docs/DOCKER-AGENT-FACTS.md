@@ -575,6 +575,58 @@ Checked with the pinned binary on Linux (`.work/fact16`, `.work/fact17`) and in 
 - uv release assets: `uv-x86_64-unknown-linux-gnu.tar.gz` (folder `uv-x86_64-unknown-linux-gnu/`
   with `uv` and `uvx`) and `uv-x86_64-pc-windows-msvc.zip`, each with a `.sha256` file. **[run]**
 
+## Browser and computer use (0.8 milestone 18)
+
+Checked on Linux (Debian 13) with the pinned programs (`.work/fact18`, the integration test
+`test/integration/computer-use.test.ts`) and in the source of docker-agent v1.168.1:
+
+- **agent-browser v0.45.0** (`agent-browser mcp`, stdio): 33 tools in the default profile, all
+  named `agent_browser_*` (`open`, `snapshot`, `click`, `fill`, `type`, `press`, `read`,
+  `get_text`, `get_url`, `get_title`, `screenshot`, `tab_list`, `close`, …). `mcp` takes no
+  `--session` flag; the session comes from `AGENT_BROWSER_SESSION` (each tool also accepts an
+  optional `session` argument). **[run]**
+- `agent-browser install` puts Chrome for Testing into `$HOME/.agent-browser/browsers/chrome-<version>/`
+  (on Linux the program is `chrome`); with `HOME` pointed under `DAD_HOME/engine/browser` nothing
+  goes into the user's home folder, Chrome's own `~/.config` and `~/.cache` included.
+  `AGENT_BROWSER_EXECUTABLE_PATH` names the Chrome to start. Without `AGENT_BROWSER_PROFILE` each
+  session gets a temporary profile. **[run]** (Windows: the folder layout is checked on the lab
+  machine.)
+- The CLI snapshot lists interactive elements as `button "Change it" [ref=e1]`; actions take
+  `@e1`. `agent_browser_close` ends the daemon and Chrome of the session;
+  `AGENT_BROWSER_IDLE_TIMEOUT_MS` makes an idle daemon end itself. **[run]**
+- The program does not contain its skills (`skills get core` reports "Skills directory not found");
+  the `core` skill is `skill-data/core/SKILL.md` in its repository (Apache-2.0). **[run]**
+- `agent_browser_read` with `url` fetches that address over HTTP without opening it;
+  `agent_browser_screenshot` with `path` writes the image there. A screenshot also comes back as
+  MCP image content. **[run]** (tool schemas)
+- **agent-desktop v1.4.0** (`agent-desktop mcp`, stdio): 75 tools named `desktop_*`. Refs are
+  qualified with the snapshot id (`@<snapshot id>:e1`), so a call must use a ref from the latest
+  snapshot. `AGENT_DESKTOP_HOME` moves its state folder. The Linux archive holds
+  `agent-desktop` and `agent-desktop-linux-clipboard-owner`. `skills get desktop` and
+  `skills get platform` (also the `desktop_skills_get` tool) return its own guides as JSON.
+  **[run]**
+- agent-desktop works on Debian 13 (below its stated Ubuntu 24.04) over AT-SPI on X11. It needs a
+  window manager: on a bare Xvfb it reports "native window type could not be proven"; with
+  openbox the snapshot of a GTK window lists its button, and `desktop_click` on the ref presses it.
+  **[run]** `status` reports `permissions.accessibility.state` (`granted` on a normal session).
+- **docker-agent installs a missing MCP command by itself** (`pkg/toolinstall`): when `command` is
+  not on `PATH` it downloads the package of that name from the aqua registry (printing
+  "Installing agent-desktop (vercel-labs/agent-desktop@v1.4.0)") into `DOCKER_AGENT_TOOLS_DIR`,
+  by default `~/.cagent/tools`. `DOCKER_AGENT_AUTO_INSTALL=false` turns it off. **[run]** DAD
+  puts its pinned programs on `PATH` first and sets `DOCKER_AGENT_TOOLS_DIR` under
+  `DAD_HOME/engine/tools`, so nothing is written to the user's home folder.
+- MCP image content reaches the `tool_call_response` event as `result.images`
+  (`[{data, mimeType}]`, base64; `pkg/tools/tools.go`); only docker-agent's own TUI drops it
+  (`WithoutPayload`). **[source]**
+- Permission patterns (`pkg/permissions/permissions.go`): deny is checked first, then allow, then
+  ask; a pattern may add `:arg=glob` conditions, but cannot say that an argument is absent. A
+  deny rule such as `agent_browser_read:url=*` therefore refuses only the calls that carry the
+  argument, while `agent_browser_read` alone in `allow` runs without asking. **[source]**, and
+  **[run]** in the integration test. Deferred tools added with `add_tool` keep their names, so
+  `allow` and `deny` apply to them. **[run]**
+- Inline skills (`skills: [local, {name, description, instructions}]`) are listed by
+  `debug skills --json` without `path`, for each member that names them. **[run]**
+
 ## Windows
 
 - Release assets include `docker-agent-windows-amd64.exe` (raw binary, about 140 MB). There is no

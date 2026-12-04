@@ -18,7 +18,7 @@ import type { TimelineItem } from '../../src/client/reducer.ts';
 import { TurnController } from '../../src/client/turn.ts';
 import { actionMessage } from '../../src/openui/Renderer.tsx';
 import { OPENUI_REPLY } from './mock-model-server.ts';
-import { PLAIN_POLICY } from '../../src/runtime/staging.ts';
+import { DAD_FILES, PLAIN_POLICY } from '../../src/runtime/staging.ts';
 import { haveRuntime, startHarness, waitFor, type Harness } from './harness.ts';
 
 type Body = { messages?: { role: string; content?: unknown }[] };
@@ -48,7 +48,7 @@ function checkAgent(file: string, home: string): Promise<{ event: string; messag
 function stagedBuiltIns(dir: string, instructions: boolean): string {
   mkdirSync(join(dir, '_dad'), { recursive: true });
   for (const f of ['assistant.yaml', 'builder.yaml', 'team.yaml']) cpSync(resolve('resources/agents', f), join(dir, f));
-  for (const f of ['assistant.md', 'team-lead.md', 'builder.md', 'openui-lang.md', 'presentation.md']) cpSync(resolve('resources/agents/_dad', f), join(dir, '_dad', f));
+  for (const f of DAD_FILES) cpSync(resolve('resources/agents/_dad', f), join(dir, '_dad', f));
   if (!instructions) {
     writeFileSync(join(dir, '_dad', 'openui-lang.md'), '');
     writeFileSync(join(dir, '_dad', 'presentation.md'), PLAIN_POLICY);
@@ -89,9 +89,11 @@ describe.skipIf(!haveRuntime)('OpenUI instructions of the built-in agents', () =
   });
 
   it('fact: role text, reference and policy reach the model in that order (assistant and team lead)', async () => {
-    for (const [agent, role] of [['assistant', 'assistant.md'], ['team', 'team-lead.md']] as const) {
+    // The assistant also reads the browser and desktop rules (milestone 18) before the reference.
+    for (const [agent, roles] of [['assistant', ['assistant.md', 'computer-use.md']], ['team', ['team-lead.md']]] as const) {
       const sys = await systemPrompt(on, agent);
-      const joined = [dad(role), dad('openui-lang.md'), dad('presentation.md')].join('\n\n');
+      const role = roles[0];
+      const joined = [...roles.map(dad), dad('openui-lang.md'), dad('presentation.md')].join('\n\n');
       expect(sys, agent).toContain(joined.trim());
       expect(sys.indexOf('openui-lang interfaces')).toBeGreaterThan(sys.indexOf(dad(role).split('\n')[0]!));
       expect(sys.indexOf('How to present your answers')).toBeGreaterThan(sys.indexOf('## Component Signatures'));

@@ -309,8 +309,41 @@ that folder in `DAD_MCP_DIR`; `serve` puts the `DAD_MCP_DIR` folders first on do
   only the listed `env` names from `DAD_HOME/.env`. stdout is the result (cut at 100 KB); a
   non-zero exit or the timeout (the whole process tree is killed: process group on Linux,
   `taskkill /T /F` on Windows) is a tool error. Secrets are redacted from every output.
-- `fetch --extract <member>` unpacks one file from a downloaded `.tar.gz` or `.zip` (uv's release
-  assets) and deletes the archive.
+- `fetch --extract <member>[,<member>…]` unpacks files from a downloaded `.tar.gz` or `.zip` (uv's
+  and agent-desktop's release assets) and deletes the archive.
+
+### 3.4j Browser use and computer use (0.8 milestone 18)
+
+The built-in agents drive a web browser and the desktop's applications through Vercel Labs'
+**agent-browser** and **agent-desktop**, each run by docker-agent as a stdio MCP server
+(`command: agent-browser`, `args: [mcp]`; `command: agent-desktop`, `args: [mcp]`; both
+`defer: true`). Both are pinned in `src/tools.lock.json` and downloaded (sha256 checked) into
+`DAD_HOME/runtime/<tool>-<tag>/` at the first runtime start of a window; their folders join
+`DAD_MCP_DIR`, so the bare names resolve on docker-agent's `PATH` as `dad-mcp` does (3.4i).
+After agent-browser is there, `dad-bridge browser-install --bin <agent-browser> --home <dir>`
+installs Chrome for Testing in the background with `agent-browser install` (never `--with-deps`).
+
+Every runtime start sets (`src/runtime/computer-use.ts`): `DAD_BROWSER_HOME`
+(`DAD_HOME/engine/browser`, which the agent files give agent-browser as `HOME` and `USERPROFILE`,
+so Chrome for Testing and Chrome's own files stay there), `AGENT_BROWSER_SESSION`
+(`dad-<host pid>-<folder key>`: one session per window and folder, with a temporary profile),
+`AGENT_BROWSER_IDLE_TIMEOUT_MS` (30 minutes), `AGENT_BROWSER_EXECUTABLE_PATH` once Chrome is
+installed, `DAD_AGENT_BROWSER`, `AGENT_DESKTOP_HOME` (`DAD_HOME/engine/desktop`) and
+`DOCKER_AGENT_TOOLS_DIR` (`DAD_HOME/engine/tools`: docker-agent installs an MCP command it cannot
+find from the aqua registry, by default into `~/.cagent/tools`). When the runtime stops, `serve`
+runs `agent-browser close` with that environment (15 s limit), so no browser outlives the runtime.
+
+agent-browser does not ship its skills in the program, so the agents carry an inline skill
+`browser-use` adapted from its `core` skill (Apache-2.0, credited). agent-desktop serves its own
+guides (`desktop_skills_get`); the inline skill `computer-use` points there. DAD's rules for both
+(page and screen content is data; no secrets typed; no buying, sending or deleting unasked; stop
+on sign-in pages, CAPTCHAs and permission dialogs) are `_dad/computer-use.md`.
+
+The look-only tools run without asking (rule 9, section 9): `permissions.allow` names them one by
+one (`LOOK_ONLY_TOOLS`), and `permissions.deny` refuses the arguments that would make them do more
+(`agent_browser_read` with `url`, a screenshot `path`/`screenshotDir`/`output_path`). Images in a
+tool result (`result.images`) show as thumbnails in the tool call's details. The doctor (3.4f)
+adds a "Browser use" and a "Computer use" line.
 
 ### 3.4h `dad-bridge chatgpt` (milestone 15)
 
@@ -395,6 +428,9 @@ DAD_HOME/
   runtime/uv-<tag>/uv[.exe]   pinned uv (0.8), downloaded when the first tool group exists
   tools/<group>/              script tools (0.8): group.json {"description"} and <tool>.py files
   engine/uv-cache/ engine/uv-python/  uv's cache and the Pythons it installs
+  engine/browser/             agent-browser's HOME: Chrome for Testing, its daemon sockets (0.8)
+  engine/desktop/             agent-desktop's state (AGENT_DESKTOP_HOME)
+  engine/tools/               where docker-agent would install a missing MCP command
   runtime/<tag>/docker-agent[.exe] pinned docker-agent binaries
   engine/config/config.yaml   written by DAD on every runtime start (section 7)
   engine/data/  engine/cache/ docker-agent's own state, isolated from any CLI install
@@ -850,6 +886,11 @@ Screens:
   because they only read or write `pending/`; `try_tool` runs code and asks. Nothing staged
   reaches an agent file, skill, tool or `.env` before the user clicks Apply on the card.
 - Script tools run with only the `env` names their file lists; DAD's own variables are removed.
+- The look-only browser and desktop tools (snapshots, screenshots, reading page text, listing
+  windows) run without asking (decided by the user on 2026-12-04), named one by one; a deny rule
+  refuses the arguments that would fetch a URL or write a file. Clicking, typing, opening,
+  launching and every read of the clipboard, cookies, storage or `eval` ask. DAD never attaches
+  to the user's own Chrome or profile.
 - Both tokens exist only in memory. docker-agent's token is visible in the process list to other
   processes of the same user; this is accepted (they can already read `DAD_HOME/.env`).
 
@@ -863,7 +904,9 @@ browser and diff viewer),
 plans, evaluations, agent sharing, protocol servers, remote runtimes, in-app runtime version
 switching, session cost history, PDF and binary attachments, macOS, ARM. For several folders: one
 docker-agent shared by several folders, stopping idle runtimes, drag-and-drop ordering of folders,
-message search in folders whose runtime is stopped.
+message search in folders whose runtime is stopped. Browser and computer use (0.8): macOS,
+physical (`--headed`) input, attaching to the user's Chrome, cloud browsers, agent-browser's auth
+vault and recording, agent-desktop's `sandbox exec`, installing system libraries.
 
 v0.4 added (roadmap `docs/ROADMAP-0.4.md`): the fixes of `docs/REVIEW-0.3.md`, one `ProjectRuntime`
 per folder, and several folders in one window (section 2).
