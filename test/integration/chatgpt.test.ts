@@ -3,7 +3,7 @@
 // runs a turn on the `chatgpt` provider (base URL pointed at a mock Codex backend) with that
 // sign-in, without a restart. After `logout` docker-agent refuses the next run.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -93,6 +93,7 @@ describe.skipIf(!haveRuntime)('ChatGPT sign-in and a turn on the chatgpt provide
         res.end('data: [DONE]\n\n');
       });
     });
+    mkdirSync(resolve('.work'), { recursive: true });
     agents = mkdtempSync(join(resolve('.work'), 'it-chatgpt-agents-'));
     writeFileSync(join(agents, 'cg.yaml'), `agents:\n  root:\n    model: plan\n    description: ChatGPT plan agent\n    instruction: You answer briefly.\nmodels:\n  plan:\n    provider: chatgpt\n    model: gpt-5.6\n    base_url: ${JSON.stringify(codex.url)}\n`);
     h = await startHarness({ name: 'chatgpt', agentsFrom: agents });
