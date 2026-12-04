@@ -5,23 +5,31 @@
 // Typing `/` lists the current agent's commands (roadmap 0.5 milestone 6).
 import { ArrowUp, ListPlus, Navigation, Plus, Square } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { agentCommands, commandDisplayText, currentAgentOf, matchCommands, resolveSlashCommand, type AgentCommand } from '../../client/commands.ts';
+import { agentCommands, commandDisplayText, matchCommands, resolveSlashCommand, type AgentCommand } from '../../client/commands.ts';
 import { openLink } from '../links.tsx';
 import { useRuntime } from '../../stores/runtime.ts';
 import { attachmentName, checkRequestBudget, MAX_FILE_BYTES, prepareAttachment, type PreparedAttachment } from '../../client/attachments.ts';
 import { log } from '../../log.ts';
 import { pickFiles } from '../../platform/dialogs.ts';
 import { readBytes } from '../../platform/fs.ts';
-import { chatAgent, useConversations, visibleItems, type ComposeMode, type ConversationEntry } from '../../stores/conversations.ts';
+import { chatAgent, useConversations, type ComposeMode, type ConversationEntry } from '../../stores/conversations.ts';
 import { Button } from '../kit/button.tsx';
 import { Textarea } from '../kit/input.tsx';
 import { AttachmentChips } from './AttachmentChips.tsx';
 
+/**
+ * Agent-switch commands sent per chat, with the runtime they were sent to. docker-agent keeps the
+ * switched agent in memory only: after a restart of the folder's runtime (a new api object) the
+ * chat runs on the root agent again (DOCKER-AGENT-FACTS "Slash commands").
+ */
+const switched = new Map<string, { api: object; agent: string }>();
+
 /** The commands of the chat's current agent, from GET /api/agents/:id of the chat's agent file. */
-function useCommands(entry: ConversationEntry): AgentCommand[] {
+function useCommands(entry: ConversationEntry): { commands: AgentCommand[]; noteSwitch(agent: string): void } {
   const api = useRuntime((s) => s.projects[entry.folder]?.api ?? null);
   const file = chatAgent(entry.sessionId);
   const [config, setConfig] = useState<unknown>(null);
+  const [, setTick] = useState(0);
   useEffect(() => {
     setConfig(null);
     if (!api || !file) return;
@@ -31,9 +39,17 @@ function useCommands(entry: ConversationEntry): AgentCommand[] {
       live = false;
     };
   }, [api, file]);
-  const current = useMemo(() => currentAgentOf(visibleItems(entry), entry.sessionId), [entry]);
-  // An agent name the config does not know (should not happen) falls back to the root agent.
-  return useMemo(() => agentCommands(config, current && hasAgent(config, current) ? current : null), [config, current]);
+  const sw = switched.get(entry.sessionId);
+  const current = sw && sw.api === api ? sw.agent : null;
+  // An agent name the config does not know falls back to the root agent.
+  const commands = useMemo(() => agentCommands(config, current && hasAgent(config, current) ? current : null), [config, current]);
+  return {
+    commands,
+    noteSwitch(agent) {
+      if (api) switched.set(entry.sessionId, { api, agent });
+      setTick((n) => n + 1);
+    },
+  };
 }
 
 function hasAgent(config: unknown, name: string): boolean {
@@ -43,7 +59,8 @@ function hasAgent(config: unknown, name: string): boolean {
 
 function Palette({ items, selected, onPick }: { items: AgentCommand[]; selected: number; onPick(c: AgentCommand): void }) {
   return (
-    <div role="listbox" aria-label="Commands" className="max-h-56 overflow-auto rounded-md border bg-popover p-1 text-[12px] shadow-md">
+    <div className="rounded-md border bg-popover p-1 text-[12px] shadow-md">
+      <div role="listbox" aria-label="Commands" className="max-h-52 overflow-auto">
       {items.map((c, i) => (
         <div
           key={c.name}
@@ -60,6 +77,7 @@ function Palette({ items, selected, onPick }: { items: AgentCommand[]; selected:
           <span className="min-w-0 flex-1 truncate text-muted-foreground">{commandDisplayText(c)}</span>
         </div>
       ))}
+      </div>
       <div className="px-2 pt-1 text-[11px] text-muted-foreground">Enter runs · Tab adds arguments · Esc closes</div>
     </div>
   );
@@ -79,7 +97,7 @@ export function Composer({ entry }: { entry: ConversationEntry }) {
   const cancel = useConversations((s) => s.cancel);
   const active = !!entry.turn?.active;
   const status = entry.turn?.state.status;
-  const commands = useCommands(entry);
+  const { commands, noteSwitch } = useCommands(entry);
   const [paletteClosed, setPaletteClosed] = useState(false);
   const [sel, setSel] = useState(0);
   const matches = paletteClosed ? [] : matchCommands(text, commands);
@@ -131,6 +149,7 @@ export function Composer({ entry }: { entry: ConversationEntry }) {
     }
     if (cmd.kind === 'server' && active) return setProblem(`/${cmd.command.name} switches to ${cmd.targetAgent}; send it when no turn is running.`);
     if (cmd.kind === 'prompt') t = cmd.text;
+    if (cmd.kind === 'server') noteSwitch(cmd.targetAgent);
     if (cmd.kind !== 'none') void log(`composer: command /${cmd.command.name} (${cmd.kind === 'server' ? `agent ${cmd.targetAgent}` : 'resolved by DAD'})`);
     const over = checkRequestBudget(files, new TextEncoder().encode(t).length);
     if (over) return setProblem(over);

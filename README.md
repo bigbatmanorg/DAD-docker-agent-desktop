@@ -119,7 +119,8 @@ keep `model: auto` (the default model). The "+" list shows each agent's model.
 Agent files can declare `commands:`. Type `/` in the message box to list the current agent's
 commands (arrow keys, **Enter** runs the selected one, **Tab** adds arguments, **Esc** closes).
 DAD fills in the arguments (`${args}`, `${args[0]}`, `${args.join(" ")}`, or appended at the end),
-an `agent:` command switches the chat to that agent (for the following turns too), and a `url:`
+an `agent:` command switches the chat to that agent (for the following turns too, until the
+folder's runtime restarts; docker-agent does not keep the switch), and a `url:`
 command opens the link. Commands with other `${…}` expressions or `!tool(…)` calls work only in
 docker-agent's terminal UI; DAD says so and does not send them.
 

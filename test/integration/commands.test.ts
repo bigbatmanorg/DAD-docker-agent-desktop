@@ -1,21 +1,31 @@
 // Roadmap 0.5 milestone 6: agent slash commands against the real docker-agent. Fact check: only the
 // root agent's command names in GET /api/agents, unexpanded definitions in GET /api/agents/:id, an
-// agent command switches the agent (for later turns too) and is resolved by the server, any other
+// agent command switches the agent (for later turns, until the runtime restarts) and is resolved by
+// the server, any other
 // command reaches the model as typed (so DAD resolves it and sends the result).
+import { mkdtempSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { agentCommands, resolveSlashCommand } from '../../src/client/commands.ts';
 import { TurnController } from '../../src/client/turn.ts';
 import { haveRuntime, startHarness, type Harness } from './harness.ts';
+import { startMockModelServer, type MockModelServer } from './mock-model-server.ts';
 
 type Req = { messages?: { role: string; content?: unknown }[] };
 
 describe.skipIf(!haveRuntime)('agent slash commands', () => {
   let h: Harness;
+  const db = () => join(mkdtempSync(join(resolve('.work'), 'it-cmd-db-')), 'sessions.db');
+  let sessionDb: string;
+  let model: MockModelServer;
   beforeAll(async () => {
-    h = await startHarness({ name: 'commands', agentsFrom: 'test/integration/fixtures/command-agents' });
+    sessionDb = db();
+    model = await startMockModelServer();
+    h = await startHarness({ name: 'commands', sessionDb, model, agentsFrom: 'test/integration/fixtures/command-agents' });
   }, 30_000);
   afterAll(async () => {
     await h?.close();
+    await model?.close();
   }, 30_000);
 
   /** Runs one turn and returns the chat requests (not title requests) the model received. */
@@ -52,12 +62,17 @@ describe.skipIf(!haveRuntime)('agent slash commands', () => {
     // The switch lasts: the next turn runs on helper, and helper's own command arrives as typed.
     expect((await turn(s2.id!, '[[hello]] next'))[0]!.system).toContain('You are the command helper.');
     expect((await turn(s2.id!, '/only-helper x'))[0]!.user).toBe('/only-helper x');
-    // The timeline names the agent, which DAD uses to pick the palette's commands.
+    // The stored replies name the agent.
     const hist = await h.api.getSession(s2.id!);
     expect(hist.messages?.filter((m) => m.message.role === 'assistant').map((m) => m.agent_name)).toContain('helper');
 
     // Agent-only command: the arguments go to the target agent.
     const s3 = await h.api.createSession({ working_dir: h.project });
     expect((await turn(s3.id!, '/ask-helper [[hello]] please'))[0]).toEqual({ system: expect.stringContaining('You are the command helper.'), user: '[[hello]] please' });
-  }, 90_000);
+
+    // The switch is kept in the runtime's memory only: after a restart the chat runs on root again.
+    await h.close();
+    h = await startHarness({ name: 'commands2', sessionDb, model, agentsFrom: 'test/integration/fixtures/command-agents' });
+    expect((await turn(s2.id!, '[[hello]] after restart'))[0]!.system).not.toContain('You are the command helper.');
+  }, 120_000);
 });

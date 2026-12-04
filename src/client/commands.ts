@@ -6,7 +6,8 @@
 //  - GET /api/agents lists only the root agent's command names; the definitions
 //    ({description, instruction, agent, url}) come from GET /api/agents/:id, unexpanded.
 //  - The runtime looks commands up on the session's CURRENT agent. The HTTP server resolves only
-//    commands with `agent:` (it switches the current agent, for the following turns too, and sends
+//    commands with `agent:` (it switches the current agent, for the following turns too until the
+//    runtime restarts — the switch is kept in memory only — and sends
 //    the resolved instruction, or only the arguments when there is none). Any other `/name` reaches
 //    the model as typed, so the client resolves it as ResolveCommand (pkg/runtime/commands.go)
 //    would: arguments appended with a space unless the instruction uses `${args…}`.
@@ -136,16 +137,4 @@ export function matchCommands(input: string, commands: readonly AgentCommand[]):
   if (!input.startsWith('/') || input.includes(' ') || input.includes('\n')) return [];
   const q = input.slice(1).toLowerCase();
   return commands.filter((c) => c.name.toLowerCase().startsWith(q));
-}
-
-/**
- * The session's current agent as far as the timeline shows it: the agent of the latest item of the
- * root session (an agent-switch command changes it for later turns), else null (the root agent).
- */
-export function currentAgentOf(items: readonly { sessionId: string | null; agent: string | null }[], rootSessionId: string): string | null {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const it = items[i]!;
-    if (it.sessionId === rootSessionId && it.agent) return it.agent;
-  }
-  return null;
 }

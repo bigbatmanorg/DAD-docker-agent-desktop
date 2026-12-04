@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 const openLink = vi.fn(async (_url: string) => {});
 vi.mock('../src/ui/links.tsx', () => ({ openLink: (u: string) => openLink(u) }));
-import { agentCommands, currentAgentOf, matchCommands, resolveSlashCommand, tokenize, type AgentCommand } from '../src/client/commands.ts';
+import { agentCommands, matchCommands, resolveSlashCommand, tokenize, type AgentCommand } from '../src/client/commands.ts';
 import { useConversations, type ConversationEntry } from '../src/stores/conversations.ts';
 import { useRuntime } from '../src/stores/runtime.ts';
 import { Composer } from '../src/ui/chat/Composer.tsx';
@@ -86,10 +86,6 @@ describe('resolveSlashCommand', () => {
     expect(matchCommands('/fix 1', cmds)).toEqual([]);
     expect(matchCommands('fix', cmds)).toEqual([]);
   });
-  test('current agent: the latest root-session item, sub-sessions ignored', () => {
-    expect(currentAgentOf([], 's')).toBeNull();
-    expect(currentAgentOf([{ sessionId: 's', agent: 'root' }, { sessionId: 's', agent: 'helper' }, { sessionId: 'child', agent: 'coder' }, { sessionId: 's', agent: null }], 's')).toBe('helper');
-  });
 });
 
 // ---- composer palette ----------------------------------------------------------------------
@@ -169,8 +165,15 @@ describe('command palette', () => {
     expect(send).not.toHaveBeenCalled();
     expect(box.value).toBe('');
   });
-  test('after an agent switch the palette shows the new agent\'s commands', async () => {
-    await typed('/', entry([{ sessionId: 's1', agent: 'helper' }]));
+  test('after an agent switch the palette shows the new agent\'s commands, until the runtime restarts', async () => {
+    const e = entry();
+    const box = await typed('/review x', e);
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(send).toHaveBeenCalledWith('s1', '/review x', { mode: 'run', parts: [] });
+    fireEvent.change(box, { target: { value: '/' } });
     await waitFor(() => expect(screen.getAllByRole('option').map((o) => o.getAttribute('aria-label'))).toEqual(['/only-helper']));
+    // A restart of the folder's runtime gives a new api object: the chat is on the root agent again.
+    useRuntime.getState().setProject(F, { api: { getAgentConfig } as never });
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(8));
   });
 });
