@@ -1479,6 +1479,111 @@ mutation that writes a file; grants survive a restart; layout not verified on Wi
 Release milestones 16–21 together: `npm run release -- minor` (0.8.0), then the report in
 `docs/PROGRESS.md`.
 
+## v0.9.0 → v0.10.0 (interface polish and accent colour)
+
+Asked for by the user on 2026-12-04:
+
+> A purely cosmetic milestone: it looks okay already, but not perfect. Really focus on the
+> interface: how things are drawn and grouped. Theming stays very simple: one theme, and in
+> Settings the user picks a colour; the background and the whole colour coordination follow it
+> as shades of that one colour. Not a complicated theming system, the same theme in different
+> colours.
+
+Planned on 2026-12-04, after canvases (milestones 20 and 21), so the polish covers every screen
+that exists by then. Not started, not approved for release.
+
+| Milestone | Version | Status |
+|---|---|---|
+| 22. Interface polish and accent colour | 0.10.0 | planned |
+
+### Milestone 22 — Interface polish and accent colour (0.10.0)
+
+Goal: every screen looks deliberate and consistent (spacing, type, grouping, alignment, states),
+and the user picks one accent colour in Settings that tints the whole interface, in light and
+dark.
+
+What exists (read 2026-12-04): `src/ui/styles.css` holds shadcn-style tokens in `oklch`, a
+`:root` (light) and a `.dark` set; neutrals use hue 260 at low chroma and `--primary`, `--ring`,
+`--accent` hue 255. `settings.json` has `theme: system | light | dark`. Components use the tokens
+through Tailwind (`bg-primary`, `text-muted-foreground`, …); no Tailwind palette colours
+(`bg-blue-500`) appear in `src/`, so the tokens are the single place colours come from.
+
+Design (update architecture section 7 for the setting and section 9 for the UI rules in the first
+commit; no new dependency, no theming framework):
+
+- **One theme, one parameter.** `styles.css` keeps one light and one dark token set. Every
+  neutral and accent token is written as `oklch(L C var(--accent-h))`, where L and C are fixed
+  per token (the current values, tuned once in this milestone) and chroma is multiplied by
+  `var(--accent-c)` so a grey preset is possible. Background, sidebar, cards, borders and muted
+  text carry a faint tint of the hue; primary, ring, selection and focus carry it fully.
+  **Fixed hues** for meaning: destructive (red), success (green), warning (amber); charts keep a
+  categorical palette (`--chart-1` follows the accent, the others stay distinct from it and from
+  each other).
+- **The setting.** `settings.json` gets `accent` (a preset name, default `blue`, today's look).
+  About eight presets, each a hue and a chroma factor: blue, indigo, violet, rose, orange, green,
+  teal, graphite (chroma 0). Settings → Appearance shows the presets as swatches next to
+  System/Light/Dark, with a live preview; the change applies at once to every window (the
+  settings file watch) by setting `--accent-h`/`--accent-c` on `:root`. No free colour picker, no
+  per-token editing, no imported themes (listed in architecture section 10).
+- **Contrast is tested, not hoped for.** A unit test converts every token of every preset, light
+  and dark, from oklch to sRGB and checks WCAG AA: 4.5:1 for text on its background
+  (foreground, muted-foreground on background/card/sidebar, primary-foreground on primary,
+  destructive text), 3:1 for borders of inputs, focus rings and chart series on the card. A preset
+  that fails is retuned, not shipped.
+- **Code and generated UI follow.** The highlight.js colours, the diff viewer's added/removed
+  lines, OpenUI components (milestone 14) and canvases (milestones 20–21) use the tokens; added
+  and removed lines keep fixed green/red tints.
+- **Polish, by a written review first.** Step 1 writes `docs/UI-REVIEW.md`: a screenshot of
+  every screen and state in light and dark (startup, first-run setup, provider dialogs, folder
+  sidebar, chat with the compact activity view and approvals, model and agent menus, OpenUI
+  blocks, Agents overview and builder drawer, Tools, Canvases, Files and diff, Usage, Logs and
+  doctor, Settings, About, toasts, empty and error states), each with its findings against a
+  short rule set:
+  - one spacing scale (4 px steps) and one type scale (four sizes, two weights) across screens;
+  - related controls grouped in sections with a heading, unrelated ones separated by space, not
+    lines; one primary action per view, placed the same way everywhere;
+  - aligned edges and consistent paddings in lists, cards, dialogs and the sidebar;
+  - every interactive element with hover, focus-visible, active and disabled states;
+  - one icon size and stroke, icons with a text label or tooltip and an accessible name;
+  - empty, loading and error states with a sentence and the next action;
+  - long names, paths and model ids truncated with the full value on hover, never wrapping the
+    layout; window widths from 900 px to a wide screen.
+  The fixes go into the kit (`src/ui/kit/`) first and the screens use it; a screen-local style
+  that duplicates a kit part is replaced. Behaviour, texts that tests rely on and accessible
+  names stay as they are unless a finding says they are wrong (then the test changes with them).
+- **Out of scope:** new features or screens, layout of the window frame (native), fonts beyond
+  the current ones, animations beyond short transitions on state changes, macOS.
+
+Steps:
+
+1. `docs/UI-REVIEW.md` with screenshots from the Linux GUI check (AT-SPI driver,
+   `.work/gui/`), findings grouped by rule and by screen, each marked must/should.
+2. Tokens rewritten on `--accent-h`/`--accent-c`, the presets, and the contrast test; today's
+   look reproduced by `blue` (screenshots compared).
+3. `accent` setting, Settings → Appearance swatches with live preview, applied in every window;
+   unit and component tests.
+4. Kit fixes (spacing, type, states, icons), then the screens, one commit per screen group;
+   component tests updated only where a finding changed something they check.
+5. After screenshots for every screen, light and dark, with three presets (blue, graphite,
+   rose), added to `docs/UI-REVIEW.md` next to the before shots; every "must" finding closed.
+
+Done when:
+
+- [ ] Contrast test passes for every preset in light and dark; unit and component tests;
+      `npm run typecheck`, `npm test`.
+- [ ] Every "must" finding in `docs/UI-REVIEW.md` is closed with an after screenshot; open
+      "should" findings listed there.
+- [ ] Linux GUI check: switching the accent and light/dark repaints every open window at once;
+      the setting survives a restart; keyboard focus visible on every control of the chat and
+      Settings.
+- [ ] Integration suite unchanged in behaviour (no test changed except for a recorded finding).
+
+Check on Windows: the accent setting saved and applied after a restart, and the contrast test
+run there; layout and colours not verified on Windows.
+
+Release after the user's go-ahead: `npm run release -- minor` (0.10.0), then the report in
+`docs/PROGRESS.md`.
+
 ## After 0.6
 
 Candidates, to be planned after real use:
