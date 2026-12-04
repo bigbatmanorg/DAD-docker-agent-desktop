@@ -36,6 +36,14 @@ describe('hash and grants', () => {
     expect(await appHash(['a/b', 'c/d'], app + ' ')).not.toBe(h);
   });
 
+  test('milestone 25: the hash covers the canvas\'s own scripts; without any it is the 0.8.0 hash', async () => {
+    const h = await appHash(['canvas/stats'], app, { stats: 'print(1)' });
+    expect(await appHash(['canvas/stats'], app, { stats: 'print(2)' })).not.toBe(h);
+    expect(await appHash(['canvas/stats'], app, { stats: 'print(1)' })).toBe(h);
+    // Grants given by 0.8.0 stay valid for apps without canvas tools.
+    expect(await appHash(['a/b'], app, {})).toBe(await appHash(['a/b'], app));
+  });
+
   test('grants hold only for the same hash; a broken file is no grants', () => {
     const g = parseGrants(JSON.stringify({ '/c/a': { hash: 'h1', tools: ['a/b', 3], allowChanges: true, at: 't' }, '/c/b': { hash: 2 } }));
     expect(g).toEqual({ '/c/a': { hash: 'h1', tools: ['a/b'], allowChanges: true, at: 't' } });

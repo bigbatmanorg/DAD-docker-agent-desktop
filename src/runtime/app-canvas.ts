@@ -23,7 +23,7 @@ export function parseToolList(raw: string | undefined): { tools: string[]; probl
   for (const part of inner.split(',')) {
     const t = part.trim().replace(/^(["'])(.*)\1$/, '$2');
     if (!t) continue;
-    if (!TOOL.test(t)) problems.push(`"${t}" is not a tool: write <group>/<tool> of a script tool, or ${SEARCH_TOOL}`);
+    if (!TOOL.test(t)) problems.push(`"${t}" is not a tool: write canvas/<name> for the canvas's own tools/<name>.py, <group>/<tool> of a script tool, or ${SEARCH_TOOL}`);
     else if (!tools.includes(t)) tools.push(t);
   }
   return { tools, problems };
@@ -73,8 +73,20 @@ export async function sha256(text: string): Promise<string> {
   return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
 }
 
-/** What a grant is bound to: the tool list and the program. A change to either asks again. */
-export const appHash = (tools: string[], source: string): Promise<string> => sha256(JSON.stringify([[...tools].sort(), source]));
+/**
+ * What a grant is bound to: the tool list, the program and (milestone 25) the text of the canvas's
+ * own scripts, `tools/<name>.py` by name. A change to any asks again. Without scripts the hash is
+ * the one of 0.8.0, so earlier grants hold.
+ */
+export const appHash = (tools: string[], source: string, scripts: Record<string, string> = {}): Promise<string> => {
+  const names = Object.keys(scripts).sort();
+  return sha256(JSON.stringify(names.length ? [[...tools].sort(), source, names.map((n) => [n, scripts[n]])] : [[...tools].sort(), source]));
+};
+
+/** The group of a canvas's own tools: `canvas/<name>` runs `<canvas>/tools/<name>.py` (milestone 25). */
+export const CANVAS_TOOL_GROUP = 'canvas';
+/** The names of the canvas's own tools in a tool list. */
+export const canvasToolNames = (tools: string[]): string[] => tools.filter((t) => t.startsWith(`${CANVAS_TOOL_GROUP}/`)).map((t) => t.slice(CANVAS_TOOL_GROUP.length + 1));
 
 export interface CanvasGrant {
   hash: string;

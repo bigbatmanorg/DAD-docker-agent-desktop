@@ -26,9 +26,9 @@ vi.mock('../src/runtime/agent-ops.ts', async (orig) => ({
     if (v === undefined) throw new Error(`cannot read ${path}`);
     return new TextEncoder().encode(v);
   },
-  canvasCall: async (_b: string, base: { toolsDir: string }, tool: string, args: Record<string, unknown>, cwd: string) => {
-    calls.push(`${tool} ${JSON.stringify(args)} in ${cwd} tools ${base.toolsDir}`);
-    if (tool === 'text/word_count') return JSON.stringify({ files: [{ path: 'a.md', words: 3 }, { path: 'b.md', words: 5 }] });
+  canvasCall: async (_b: string, base: { toolsDir: string }, tool: string, args: Record<string, unknown>, cwd: string, canvasDir?: string) => {
+    calls.push(`${tool} ${JSON.stringify(args)} in ${cwd} tools ${base.toolsDir}${tool.startsWith('canvas/') ? ` canvas ${canvasDir}` : ''}`);
+    if (tool === 'text/word_count' || tool === 'canvas/stats') return JSON.stringify({ files: [{ path: 'a.md', words: 3 }, { path: 'b.md', words: 5 }] });
     return 'saved';
   },
 }));
@@ -129,6 +129,23 @@ test('an edited program or tool list asks again', async () => {
   files.set(`${DIR}/app.openui`, app);
   render(<Show c={canvas('[text/word_count, text/save_note, web/web_search]')} />);
   expect(await screen.findByRole('region', { name: 'Tool grant' })).toBeTruthy();
+});
+
+test('milestone 25: a canvas tool runs from the canvas folder, and an edited script asks again', async () => {
+  const own = app.replaceAll('text/word_count', 'canvas/stats');
+  files.set(`${DIR}/app.openui`, own);
+  files.set(`${DIR}/tools/stats.py`, 'print(1)\n');
+  render(<Show c={canvas('[canvas/stats, text/save_note]')} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Allow these tools for this canvas' }));
+  await screen.findByText('Files: 2');
+  expect(calls).toEqual([`canvas/stats {"glob":"*.md"} in /f tools /h/tools canvas ${DIR}`]);
+  cleanup();
+  calls.length = 0;
+  files.set(`${DIR}/tools/stats.py`, 'print(2)\n');
+  render(<Show c={canvas('[canvas/stats, text/save_note]')} />);
+  const card = await screen.findByRole('region', { name: 'Tool grant' });
+  expect(within(card).getByText('This app changed since you allowed its tools')).toBeTruthy();
+  expect(calls).toEqual([]);
 });
 
 test('an unlisted tool and a parse problem are listed; Fix with agent opens a chat with them', async () => {

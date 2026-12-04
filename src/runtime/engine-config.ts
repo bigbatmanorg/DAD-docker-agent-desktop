@@ -1,6 +1,6 @@
 // What the runtime start derives from the providers in settings (architecture section 7).
 import { exists, writeText } from '../platform/fs.ts';
-import { join } from '../platform/paths.ts';
+import { isWindows, join } from '../platform/paths.ts';
 import { templateBaseUrl, underlyingProvider, type ProviderSettings } from './providers.ts';
 
 export { ENDPOINT_KEY_VAR } from './providers.ts';
@@ -72,13 +72,24 @@ export interface EngineStart {
   envFile: string;
 }
 
+/**
+ * The SHELL a runtime gets (roadmap milestone 25). docker-agent's `shell` tool runs `$SHELL` on Linux
+ * (`pkg/shellpath` DetectUnixShell), so a user whose login shell is fish got fish, and models write
+ * POSIX syntax (heredocs, `F=…`). On Linux DAD sets bash, else /bin/sh; on Windows nothing changes
+ * (docker-agent picks PowerShell and says so in the tool's description).
+ */
+export async function runtimeShell(windows: boolean, has: (path: string) => Promise<boolean>): Promise<Record<string, string>> {
+  if (windows) return {};
+  return { SHELL: (await has('/bin/bash')) ? '/bin/bash' : '/bin/sh' };
+}
+
 /** Writes engine/config/config.yaml and returns the environment for the helper config. */
 export async function writeEngineConfig(home: string, s: ProviderSettings): Promise<EngineStart> {
   const setup = engineSetup(s);
   await writeText(join(home, 'engine', 'config', 'config.yaml'), setup.configYaml);
   const envPath = join(home, '.env');
   return {
-    env: engineEnv(home, setup),
+    env: { ...engineEnv(home, setup), ...(await runtimeShell(isWindows(), exists)) },
     envFile: (await exists(envPath)) ? envPath : '',
   };
 }

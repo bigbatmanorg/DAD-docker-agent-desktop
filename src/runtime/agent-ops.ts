@@ -102,11 +102,18 @@ export async function canvasRead(bridge: string, root: string, path: string, max
 }
 
 /** What `dad-bridge canvas-call` needs besides the tool (bridge/canvascall.go). */
-export interface CanvasCallBase { toolsDir: string; uv: string; envFile: string; uvCache: string; uvPython: string; searchUrl: string }
+export interface CanvasCallBase {
+  toolsDir: string; uv: string; envFile: string; uvCache: string; uvPython: string; searchUrl: string;
+  /** The pinned uv, downloaded by the call when no tool group made DAD install it (milestone 25). */
+  uvAsset?: { name: string; url: string; sha256: string; extract: string };
+}
 
-/** One tool call of an app canvas (roadmap 0.8 milestone 21); the tool's output text. */
-export async function canvasCall(bridge: string, base: CanvasCallBase, tool: string, args: Record<string, unknown>, cwd: string): Promise<string> {
-  const r = await helperRun(bridge, 'canvas-call', { ...base, tool, args, cwd });
+/**
+ * One tool call of an app canvas (roadmap 0.8 milestone 21); the tool's output text. `canvasDir` is
+ * the canvas folder, where `canvas/<name>` tools live (milestone 25).
+ */
+export async function canvasCall(bridge: string, base: CanvasCallBase, tool: string, args: Record<string, unknown>, cwd: string, canvasDir = ''): Promise<string> {
+  const r = await helperRun(bridge, 'canvas-call', { ...base, tool, args, cwd, canvasDir });
   if (r.error) throw new Error(r.error);
   return r.output;
 }

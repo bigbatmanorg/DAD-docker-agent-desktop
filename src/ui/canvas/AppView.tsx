@@ -11,7 +11,7 @@ import { log } from '../../log.ts';
 import { BlockActionsContext, dadLibrary } from '../../openui/components.tsx';
 import { actionMessage, LIMITS, measure } from '../../openui/Renderer.tsx';
 import { canvasCall, canvasRead } from '../../runtime/agent-ops.ts';
-import { APP_FILE, appHash, appToolProvider, appToolUse, grantFor, parseToolList, sourceProblems, type CanvasGrant } from '../../runtime/app-canvas.ts';
+import { APP_FILE, appHash, appToolProvider, appToolUse, canvasToolNames, grantFor, parseToolList, sourceProblems, type CanvasGrant } from '../../runtime/app-canvas.ts';
 import { decodeText } from '../../runtime/files.ts';
 import { canvasCallBase, loadAppState, loadGrants, saveAppState, saveGrant } from '../../stores/app-canvas.ts';
 import type { CanvasInfo } from '../../stores/canvas.ts';
@@ -93,7 +93,12 @@ function AppBody({ canvas, bridge, home, folder, onChat, source }: AppViewProps 
   useEffect(() => {
     let live = true;
     void (async () => {
-      const h = await appHash(listed.tools, source);
+      // Milestone 25: the canvas's own scripts are part of what the user allows ('' when missing).
+      const scripts: Record<string, string> = {};
+      for (const n of canvasToolNames(listed.tools)) {
+        scripts[n] = await canvasRead(bridge, canvas.dir, `tools/${n}.py`, 1 << 20).then((b) => decodeText(b).text, () => '');
+      }
+      const h = await appHash(listed.tools, source, scripts);
       const all = await loadGrants(home);
       const st = await loadAppState(home, canvas.dir);
       if (!live) return;
@@ -105,7 +110,7 @@ function AppBody({ canvas, bridge, home, folder, onChat, source }: AppViewProps 
     return () => {
       live = false;
     };
-  }, [home, canvas.dir, listed.tools, source]);
+  }, [bridge, home, canvas.dir, listed.tools, source]);
 
   const problems = [
     ...(tooLong ? [`${APP_FILE} is larger than ${LIMITS.sourceChars} characters`] : []),
@@ -147,7 +152,7 @@ function AppBody({ canvas, bridge, home, folder, onChat, source }: AppViewProps 
       tools: listed.tools,
       changes: use.changes,
       allowChanges: grant.allowChanges,
-      call: (tool, args) => canvasCall(bridge, canvasCallBase(home, searchUrl), tool, args, folder),
+      call: (tool, args) => canvasCall(bridge, canvasCallBase(home, searchUrl), tool, args, folder, canvas.dir),
       ask: (tool, args) => confirmAction({
         title: `Run ${tool}?`,
         body: (
@@ -164,7 +169,7 @@ function AppBody({ canvas, bridge, home, folder, onChat, source }: AppViewProps 
       now: () => Date.now(),
       wait: waitVisible,
     });
-  }, [grant, listed.tools, use.changes, bridge, home, searchUrl, folder, canvas.title, canvas.layer, canvas.name]);
+  }, [grant, listed.tools, use.changes, bridge, home, searchUrl, folder, canvas.dir, canvas.title, canvas.layer, canvas.name]);
 
   const allow = async () => {
     if (!hash) return;

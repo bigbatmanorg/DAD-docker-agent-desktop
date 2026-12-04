@@ -3,7 +3,7 @@
 // plus what `dad-bridge canvas-call` needs to run a tool.
 import { exists, mkdirp, readText, writeText } from '../platform/fs.ts';
 import { join } from '../platform/paths.ts';
-import { pinnedToolPath } from '../provision/tools.ts';
+import { assetOf, pinnedToolPath } from '../provision/tools.ts';
 import { APP_FILE, parseGrants, savedAppMain, sha256, type CanvasGrant, type CanvasGrants } from '../runtime/app-canvas.ts';
 import { CANVAS_MAIN, isCanvasName } from '../runtime/canvas.ts';
 import type { CanvasCallBase } from '../runtime/agent-ops.ts';
@@ -58,5 +58,6 @@ export const canvasCallBase =(home: string, searchUrl: string): CanvasCallBase =
   envFile: envPath(home),
   uvCache: join(home, 'engine', 'uv-cache'),
   uvPython: join(home, 'engine', 'uv-python'),
+  uvAsset: assetOf('uv'),
   searchUrl,
 });
