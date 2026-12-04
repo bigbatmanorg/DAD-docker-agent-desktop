@@ -1608,3 +1608,45 @@ attached. Not seen on Windows (WebView2).
   restart the favourite is kept, the deleted chat is gone and the favourites filter hides the rest.
 
 **Not verified:** window layout on Windows.
+
+### Milestone 8 — Usage and activity panel (0.5.4 label), done 2026-12-04 (ships in 0.7.0)
+
+**Done.** An **Activity** button in the chat header opens a side panel with four tabs, ported in
+part from the old Inspector: **Usage** (responses, tokens and cost per agent and per model from
+the stored session, read again after every turn; context fill per session from the latest live
+`token_usage`), **Agents** (delegation tree of the latest turn, who works now, who waits for
+approval or input; the agents that answered in the chat), **Queue** (steered and queued
+messages, waiting approvals and questions), **Events** (the latest turn's raw events, filter,
+redacted detail, Copy). Fact check first (facts "Usage of a chat"): every stored response carries
+agent, answering model and usage; the session's counters are a snapshot, not a sum; an unpriced
+model reports $0 and an unknown limit 0. The mock model got a `rate-limited` model (429) for the
+fallback check.
+
+**Changes beyond the panel.** (1) The raw event log of a turn was dropped when the turn ended
+(review U16); it is now kept for the latest turn and dropped when the next one starts, so the
+Events tab works after a failed turn (the U16 test was changed to say so). (2) The header showed
+`$0.0000` for an unpriced model while the panel said unknown; the header now uses the reducer's
+"cost known" rule too (test written first, failed before the fix). (3) In a narrow window (the
+Windows lab window is about 540 px) the panel squeezed the chat column to nothing; below 1024 px
+it now opens over the chat, and the chat column clips its overflow.
+
+**Evidence**
+- Unit/component (`test/usage.test.tsx`, 11): sums per agent and model for a team with a sub-agent
+  and a fallback model, responses without usage, cost only where reported, one agent on two
+  models, empty input, context fill with limit 0; each tab (usage rows, unknown cost, context per
+  session; tree, working and waiting markers; queue; events filter and redaction of an `api_key`
+  field); panel tabs and close; header cost. Whole suite 330 passed, typecheck clean.
+- Integration (`test/integration/usage.test.ts`, real docker-agent): the facts above; DAD's sums
+  give root ×2 on `endpoint/mock-model` (fallback) and helper ×1 on `endpoint/mock-model-2`.
+  Whole integration suite 65 passed.
+- Linux GUI (Xvfb, AT-SPI, mock, project agent `usage`): `[[delegate]] go` with approvals; Usage
+  showed 3 responses, 308 in · 13 out, cost unknown, root and helper rows with their models,
+  context 106 and 108 with limit unknown; Agents showed root → helper; Events listed 53 events
+  including `model_fallback`. At 760 px the panel opened over the chat.
+- Windows (lab machine, built copy, UI Automation, folder agents "Use them"): the team turn
+  finished; the panel showed the root and helper rows with their models, cost unknown and the
+  helper's context; screenshot shows "root 2 responses" (the UIA text match failed only because
+  the text is part of a longer node). The first run failed to type into the message box (the
+  known UIA timing error); with the retrying setter it passed.
+
+**Not verified:** window layout on Windows beyond the screenshot.

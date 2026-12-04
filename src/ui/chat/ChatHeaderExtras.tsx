@@ -5,12 +5,15 @@ import type { ConversationEntry } from '../../stores/conversations.ts';
 import { Tooltip } from '../kit/menu.tsx';
 import { formatTokens } from '../utils.ts';
 
-/** Latest token_usage of the root session seen in this window, or null ("unknown"). */
-export function latestUsage(entry: ConversationEntry): TokenUsage | null {
+/**
+ * Latest token_usage of the root session seen in this window, or null ("unknown"). Its cost is
+ * null when docker-agent did not price the model (it reports $0 then).
+ */
+export function latestUsage(entry: ConversationEntry): (Omit<TokenUsage, 'cost'> & { cost: number | null }) | null {
   const states = [...entry.pastStates, ...(entry.turn ? [entry.turn.state] : [])];
   for (let i = states.length - 1; i >= 0; i--) {
-    const u = states[i]!.usageSummary().root;
-    if (u) return u;
+    const { root, costKnown } = states[i]!.usageSummary();
+    if (root) return { ...root, cost: costKnown ? root.cost : null };
   }
   return null;
 }

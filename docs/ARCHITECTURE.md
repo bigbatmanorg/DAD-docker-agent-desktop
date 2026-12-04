@@ -525,6 +525,14 @@ providers:
   through Neutralino's `os.open` (which builds a shell command from the address). Other schemes
   are copied to the clipboard instead.
 - Long timelines are virtualised with `@tanstack/react-virtual`, as in the old project.
+- **Activity panel (roadmap 0.5 milestone 8).** A side panel of the open chat (tabs Usage,
+  Agents, Queue, Events), opened from the header; beside the chat when the window is at least
+  1024 px wide, over it otherwise. Usage sums come from the stored session (`usageRows()` in
+  `src/client/usage.ts`, per agent and model from each stored response), read again after every
+  turn; context fill from the latest live `token_usage` per session. Nothing is estimated: an
+  unreported cost, a `context_limit` of 0 or a cost of $0 for tokens is shown as unknown. The raw
+  event log is kept for the latest turn only (the previous turn's log is dropped when the next one
+  starts) and shown redacted.
 - **Conversation rendering (planned, roadmap milestone 13, spec `docs/ACTIVITY-VIEW.md`).** The
   timeline items stay the only data: `RunState` / `historyToItems` → `visibleItems` →
   `groupDelegations` as today. In the compact view (default) a pure function

@@ -145,13 +145,19 @@ describe('branching matches the message, not its text (U8)', () => {
 });
 
 describe('memory over a long day (U16)', () => {
-  test('a finished turn drops its raw event log', async () => {
+  test('only the latest turn keeps its raw event log (activity panel, 0.5 milestone 8)', async () => {
     const { api } = fakeApi({ holdMs: 10 });
     setup(api);
     await useConversations.getState().send('s1', 'go');
     const t = useConversations.getState().open.s1!.turn!;
     await t.finished;
+    await sleep(5);
+    expect(t.state.log.length).toBeGreaterThan(0);
+    await useConversations.getState().send('s1', 'again');
+    const t2 = useConversations.getState().open.s1!.turn!;
     expect(t.state.log.length).toBe(0);
+    await t2.finished;
+    expect(t2.state.log.length).toBeGreaterThan(0);
   });
   test('after many turns the timeline is reloaded from the runtime instead of keeping every turn', async () => {
     const { api } = fakeApi();

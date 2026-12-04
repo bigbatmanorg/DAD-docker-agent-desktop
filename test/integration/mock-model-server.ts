@@ -215,6 +215,12 @@ export async function startMockModelServer(opts: { scenarios?: Record<string, Mo
           res.writeHead(404).end('not found');
           return;
         }
+        // A model that is always rate limited (fallback checks, 0.5 milestone 8): 429 is not retried,
+        // docker-agent goes to the agent's next fallback model at once.
+        if (body.model === 'rate-limited') {
+          res.writeHead(429, { 'content-type': 'application/json' }).end('{"error":{"message":"rate limited (mock)","type":"rate_limit"}}');
+          return;
+        }
         const messages = body.messages ?? [];
         const text = lastUserText(messages);
         // The last marker wins: after a cancelled turn docker-agent merges consecutive user messages.

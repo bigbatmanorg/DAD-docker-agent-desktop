@@ -526,6 +526,9 @@ export const useConversations = create<ConversationsStore>((set, get) => {
         });
         const model = get().folders[folder]?.chats[id]?.model ?? entry.resetModel ?? undefined;
         prev?.dispose();
+        // The raw event log is kept for the latest turn only (activity panel, 0.5 milestone 8):
+        // it can hold large tool output (U16).
+        prev?.state.releaseLog();
         // A follow-up queued while idle rides with this message: it is no longer waiting (U6).
         const carried = entry.pending.filter((p) => p.idle).map((p) => ({ ...p, idle: false }));
         patch(id, { folder, turn, pastStates: prev ? [...entry.pastStates, prev.state] : entry.pastStates, pending: carried });
@@ -533,8 +536,6 @@ export const useConversations = create<ConversationsStore>((set, get) => {
         // start() replaces `finished` synchronously, so the handler below sees this turn's end.
         const started = turn.start({ agentId: agent, messages: [message], ...(model ? { model } : {}) });
         void turn.finished.then(async () => {
-          // The raw event log is only for a live inspector; it can hold large tool output (U16).
-          turn.state.releaseLog();
           await log(`chat: turn ended status=${turn.state.status}`);
           if (!mine()) return;
           // Messages this turn did not pick up are gone, except a follow-up queued while idle (U6).

@@ -99,6 +99,13 @@ than two steps), the header shows **Todo 2/5**; click it for the list with each 
 follows the agent's todo tool results during the turn and is rebuilt from the history when the chat
 is reopened; in a team each agent's list is labelled with its name.
 
+The **Activity** button (panel icon) in the chat header opens a side panel: **Usage** (responses,
+tokens and cost per agent and model as docker-agent stored them, with sub-agents and fallback
+models listed separately, and how full each agent's context is; what docker-agent does not report
+is shown as unknown), **Agents** (who delegated to whom, who works now, who waits for approval),
+**Queue** (steered and queued messages) and **Events** (the raw events of the latest turn, secrets
+redacted, with **Copy** for bug reports). In a narrow window the panel opens over the chat.
+
 More chat actions:
 
 - **Edit** on a message of yours runs the edited text at once in a new chat with the history

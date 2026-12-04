@@ -242,6 +242,25 @@ Checked in the v1.168.1 source and against the real binary with the mock model
 - **Starred.** Upstream's `starred` flag can be set but is not returned by the session list, so
   DAD keeps favourites (and tags) in its own `chats.json`.
 
+## Usage of a chat (0.5 milestone 8)
+
+Checked against the real binary with the mock model (`test/integration/usage.test.ts`; a lead
+whose primary model answers 429, with a fallback, and a helper on a second model):
+
+- **Stored per response.** `GET /api/sessions/:id` lists every model response as an assistant
+  message with `agent_name`, `model` (`provider/model`, the model that answered: the fallback
+  model, not the refused primary) and `usage` (`input_tokens`, `output_tokens`,
+  `cached_input_tokens`, `cached_write_tokens`, `reasoning_tokens`). A sub-agent's messages are in
+  the same flat list under its name. `cost` is only present when docker-agent priced the model.
+- **Session counters are a snapshot.** The session's `input_tokens`/`output_tokens` equal the
+  lead's latest `token_usage` snapshot, not the sum of all responses.
+- **Live.** `token_usage` events come per session (lead and each sub-session) with
+  `usage.last_message.Model`, `context_length` and `context_limit`; a model docker-agent knows
+  no limit for reports `context_limit: 0`, and an unpriced model reports `cost: 0`. DAD shows both
+  as unknown. A 429 of the primary produces a `model_fallback` event and the fallback answers at
+  once (429 is not retried).
+- No event or route reports what the context is made of (old gap MET-005).
+
 ## Safety policies
 
 Per-session mode, `PATCH /api/sessions/:id/safety-policy` with `{ "safety_policy": "<mode>" }`
