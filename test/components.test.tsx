@@ -26,7 +26,7 @@ const setFolderChats = (p: Record<string, unknown>) => useConversations.setState
 function entry(turn: { active: boolean; status: string } | null = null): ConversationEntry {
   return {
     sessionId: 's1', folder: F, history: [], historyLoaded: true, historyError: null, session: null,
-    turn: turn ? ({ active: turn.active, state: { status: turn.status } } as unknown as ConversationEntry['turn']) : null,
+    turn: turn ? ({ active: turn.active, state: { status: turn.status, items: [] } } as unknown as ConversationEntry['turn']) : null,
     pastStates: [], version: 0, lastError: null, pending: [], resetModel: null,
   };
 }

@@ -116,6 +116,13 @@ keep `model: auto` (the default model). The "+" list shows each agent's model.
   before changes* (the default: read-only tools run, everything else asks), *Allow safe commands*,
   *Safe only, never ask* (refuses anything not safe), *Allow everything*.
 
+Agent files can declare `commands:`. Type `/` in the message box to list the current agent's
+commands (arrow keys, **Enter** runs the selected one, **Tab** adds arguments, **Esc** closes).
+DAD fills in the arguments (`${args}`, `${args[0]}`, `${args.join(" ")}`, or appended at the end),
+an `agent:` command switches the chat to that agent (for the following turns too), and a `url:`
+command opens the link. Commands with other `${…}` expressions or `!tool(…)` calls work only in
+docker-agent's terminal UI; DAD says so and does not send them.
+
 When the agent wants to write a file or run a command, an approval panel appears: **Approve once**
 (Alt+Y), **Always allow this tool** (for this chat), or **Reject** (Alt+N, with an optional reason).
 

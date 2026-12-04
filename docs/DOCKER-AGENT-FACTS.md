@@ -198,6 +198,25 @@ Each fact is marked:
   stored. The tool calls and results are stored in the session, so the list derived from the
   reloaded history equals the live one. **[run]** (`test/integration/todos.test.ts`)
 
+## Slash commands (0.5 milestone 6)
+
+- `GET /api/agents` lists only the root agent's command names; `GET /api/agents/:id` returns every
+  agent's `commands` with `description`, `instruction`, `agent`, `url` as written (a plain string
+  becomes `{instruction}`; `${…}` is not expanded). **[run]**
+- A command without `agent:` reaches the model exactly as typed (`/fix 12 main.go`): the HTTP
+  server does not resolve it. **[run]**
+- A command with `agent:` is resolved by the server (`pkg/server/session_manager.go`
+  `applyAgentSwitchCommands`): it switches the session's current agent and sends the instruction
+  with the arguments appended (`[[hello]] Review this: the diff`), or only the arguments when the
+  command has no instruction. The switch lasts: later turns of the session run on that agent, and
+  its own non-agent commands again reach the model as typed. Its replies are stored with its
+  `agent_name`. **[run]** (`test/integration/commands.test.ts`)
+- `ResolveCommand` (`pkg/runtime/commands.go`): arguments are tokenized (spaces, quotes group),
+  `${…}` is JavaScript with `args` bound (`${args}` joins with commas, a missing `${args[N]}` is
+  `undefined`), then `!tool(…)` calls run, then the rest is appended with a space unless the
+  instruction matches `\$\{args[^}]*\}`. `url:` commands open a URL with `{{session_id}}`
+  replaced. **[source]**
+
 ## Safety policies
 
 Per-session mode, `PATCH /api/sessions/:id/safety-policy` with `{ "safety_policy": "<mode>" }`

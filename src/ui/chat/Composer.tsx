@@ -2,16 +2,68 @@
 // Queue (Enter) runs the message after the turn (POST /followup), Steer hands it to the agent at its
 // next step (POST /steer), Stop (Esc) ends the turn. Files are attached through the native dialog or
 // by pasting an image (roadmap 0.3 milestone 2); the composer of the old project was the model.
+// Typing `/` lists the current agent's commands (roadmap 0.5 milestone 6).
 import { ArrowUp, ListPlus, Navigation, Plus, Square } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { agentCommands, commandDisplayText, currentAgentOf, matchCommands, resolveSlashCommand, type AgentCommand } from '../../client/commands.ts';
+import { openLink } from '../links.tsx';
+import { useRuntime } from '../../stores/runtime.ts';
 import { attachmentName, checkRequestBudget, MAX_FILE_BYTES, prepareAttachment, type PreparedAttachment } from '../../client/attachments.ts';
 import { log } from '../../log.ts';
 import { pickFiles } from '../../platform/dialogs.ts';
 import { readBytes } from '../../platform/fs.ts';
-import { useConversations, type ComposeMode, type ConversationEntry } from '../../stores/conversations.ts';
+import { chatAgent, useConversations, visibleItems, type ComposeMode, type ConversationEntry } from '../../stores/conversations.ts';
 import { Button } from '../kit/button.tsx';
 import { Textarea } from '../kit/input.tsx';
 import { AttachmentChips } from './AttachmentChips.tsx';
+
+/** The commands of the chat's current agent, from GET /api/agents/:id of the chat's agent file. */
+function useCommands(entry: ConversationEntry): AgentCommand[] {
+  const api = useRuntime((s) => s.projects[entry.folder]?.api ?? null);
+  const file = chatAgent(entry.sessionId);
+  const [config, setConfig] = useState<unknown>(null);
+  useEffect(() => {
+    setConfig(null);
+    if (!api || !file) return;
+    let live = true;
+    api.getAgentConfig(file).then((c) => live && setConfig(c), () => live && setConfig(null));
+    return () => {
+      live = false;
+    };
+  }, [api, file]);
+  const current = useMemo(() => currentAgentOf(visibleItems(entry), entry.sessionId), [entry]);
+  // An agent name the config does not know (should not happen) falls back to the root agent.
+  return useMemo(() => agentCommands(config, current && hasAgent(config, current) ? current : null), [config, current]);
+}
+
+function hasAgent(config: unknown, name: string): boolean {
+  const list = (config as { agents?: { Name?: string; name?: string }[] } | null)?.agents;
+  return Array.isArray(list) && list.some((a) => (a.Name ?? a.name) === name);
+}
+
+function Palette({ items, selected, onPick }: { items: AgentCommand[]; selected: number; onPick(c: AgentCommand): void }) {
+  return (
+    <div role="listbox" aria-label="Commands" className="max-h-56 overflow-auto rounded-md border bg-popover p-1 text-[12px] shadow-md">
+      {items.map((c, i) => (
+        <div
+          key={c.name}
+          role="option"
+          aria-selected={i === selected}
+          aria-label={`/${c.name}`}
+          className={`flex cursor-pointer gap-2 rounded px-2 py-1 ${i === selected ? 'bg-accent' : ''}`}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            onPick(c);
+          }}
+        >
+          <span className="font-mono">/{c.name}</span>
+          <span className="min-w-0 flex-1 truncate text-muted-foreground">{commandDisplayText(c)}</span>
+        </div>
+      ))}
+      <div className="px-2 pt-1 text-[11px] text-muted-foreground">Enter runs · Tab adds arguments · Esc closes</div>
+    </div>
+  );
+}
 
 export function Composer({ entry }: { entry: ConversationEntry }) {
   // Unsent text and attachments are kept per chat across chat switches (review U7); a branched
@@ -27,6 +79,11 @@ export function Composer({ entry }: { entry: ConversationEntry }) {
   const cancel = useConversations((s) => s.cancel);
   const active = !!entry.turn?.active;
   const status = entry.turn?.state.status;
+  const commands = useCommands(entry);
+  const [paletteClosed, setPaletteClosed] = useState(false);
+  const [sel, setSel] = useState(0);
+  const matches = paletteClosed ? [] : matchCommands(text, commands);
+  useEffect(() => setSel(0), [text]);
 
   const add = (name: string, bytes: Uint8Array) => {
     const r = prepareAttachment(name, bytes);
@@ -59,15 +116,28 @@ export function Composer({ entry }: { entry: ConversationEntry }) {
       if (f) void f.arrayBuffer().then((b) => add(f.name && f.name !== 'image.png' ? f.name : `pasted-image.${item.type.split('/')[1] ?? 'png'}`, new Uint8Array(b)));
     }
   };
-  const submit = (mode: ComposeMode) => {
-    const t = text.trim();
+  const submit = (mode: ComposeMode, typed = text) => {
+    let t = typed.trim();
     if (!t && !files.length) return;
     if (mode === 'run' && active) return;
+    const cmd = resolveSlashCommand(t, commands, entry.sessionId);
+    if (cmd.kind === 'unsupported') return setProblem(`/${cmd.command.name}: ${cmd.reason}`);
+    if (cmd.kind === 'url') {
+      setText('');
+      setProblem(null);
+      void log(`composer: command /${cmd.command.name} opens a link`);
+      void openLink(cmd.url);
+      return;
+    }
+    if (cmd.kind === 'server' && active) return setProblem(`/${cmd.command.name} switches to ${cmd.targetAgent}; send it when no turn is running.`);
+    if (cmd.kind === 'prompt') t = cmd.text;
+    if (cmd.kind !== 'none') void log(`composer: command /${cmd.command.name} (${cmd.kind === 'server' ? `agent ${cmd.targetAgent}` : 'resolved by DAD'})`);
     const over = checkRequestBudget(files, new TextEncoder().encode(t).length);
     if (over) return setProblem(over);
     setText('');
     setFiles([]);
     setProblem(null);
+    setPaletteClosed(false);
     box.current?.focus(); // after a click on Steer or Queue, typing continues in the box
     void send(entry.sessionId, t, { mode, parts: files.map((f) => f.part) });
   };
@@ -85,6 +155,7 @@ export function Composer({ entry }: { entry: ConversationEntry }) {
       <div className="mx-auto flex max-w-4xl flex-col gap-1.5">
         <AttachmentChips items={files.map((f) => ({ name: f.name, kind: f.kind, size: f.size, ...(f.kind === 'image' ? { url: (f.part.image_url?.url ?? '') } : {}) }))} onRemove={(i) => setFiles((f) => f.filter((_, j) => j !== i))} />
         {problem ? <div className="text-[11px] text-destructive" role="alert">{problem}</div> : null}
+        {matches.length ? <Palette items={matches} selected={Math.min(sel, matches.length - 1)} onPick={(c) => submit(active ? 'queue' : 'run', `/${c.name}`)} /> : null}
         {hasImage ? <div className="text-[11px] text-muted-foreground">Images reach the model only when docker-agent knows the model accepts images; otherwise it leaves them out.</div> : null}
         <div className="flex items-end gap-1 rounded-2xl border border-input bg-muted/40 p-1.5 focus-within:border-ring">
           <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label="Attach files" title="Attach files (or paste an image)" onClick={() => void attach()}>
@@ -99,9 +170,37 @@ export function Composer({ entry }: { entry: ConversationEntry }) {
             className="max-h-48 overflow-y-auto min-h-8 flex-1 border-0 bg-transparent px-1.5 py-1.5 text-[14px] focus-visible:outline-none"
             value={text}
             autoFocus
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              if (!e.target.value.startsWith('/')) setPaletteClosed(false);
+            }}
             onPaste={onPaste}
+            aria-autocomplete="list"
+            aria-expanded={matches.length > 0}
             onKeyDown={(e) => {
+              if (matches.length && !e.nativeEvent.isComposing) {
+                const pick = matches[Math.min(sel, matches.length - 1)]!;
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setSel((i) => (Math.min(i, matches.length - 1) + (e.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length);
+                  return;
+                }
+                if (e.key === 'Tab') {
+                  e.preventDefault();
+                  setText(`/${pick.name} `);
+                  return;
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setPaletteClosed(true);
+                  return;
+                }
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  submit(active ? 'queue' : 'run', `/${pick.name}`);
+                  return;
+                }
+              }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 submit(active ? 'queue' : 'run');
