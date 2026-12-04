@@ -15,6 +15,8 @@
 //	dad-bridge agent-tools                 MCP server of the builder agent (stdio; config in DAD_BUILDER_CONFIG)
 //	dad-bridge script-tools --group <name> MCP server of one script tool group (stdio)
 //	dad-bridge web-search                  MCP server: web_search through DAD_SEARCH_URL (stdio)
+//	dad-bridge canvas-tools                MCP server: canvas files under DAD_CANVAS_DIRS (stdio)
+//	dad-bridge canvas-read                 one canvas file as base64 for the Canvases screen
 //	dad-bridge search-test                 one SearXNG query for the Settings Test button
 //	dad-bridge version                     print {"version":"..."}
 //
@@ -42,7 +44,7 @@ var version = "dev"
 func main() {
 	out := newEmitter(os.Stdout)
 	if len(os.Args) < 2 {
-		out.emit(map[string]any{"event": "error", "message": "usage: dad-bridge serve|fetch|write-private|open|git|check-agent|list-models|memory|title|doctor|toolsets|skills|oauth|chatgpt|copy-self|browser-install|agent-tools|script-tools|web-search|search-test|version"})
+		out.emit(map[string]any{"event": "error", "message": "usage: dad-bridge serve|fetch|write-private|open|git|check-agent|list-models|memory|title|doctor|toolsets|skills|oauth|chatgpt|copy-self|browser-install|agent-tools|script-tools|web-search|search-test|canvas-tools|canvas-read|version"})
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -84,6 +86,10 @@ func main() {
 		os.Exit(runScriptTools(os.Args[2:], os.Stdin, os.Stdout))
 	case "web-search":
 		os.Exit(runWebSearch(os.Stdin, os.Stdout))
+	case "canvas-tools":
+		os.Exit(runCanvasTools(os.Stdin, os.Stdout))
+	case "canvas-read":
+		os.Exit(runCanvasRead(os.Stdin, newEmitter(os.Stdout)))
 	case "search-test":
 		os.Exit(runSearchTest(os.Stdin, out))
 	case "version":

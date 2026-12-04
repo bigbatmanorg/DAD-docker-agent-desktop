@@ -76,8 +76,8 @@ func TestSearchFirstPageSendsNoPageno(t *testing.T) {
 func TestSearchErrors(t *testing.T) {
 	cases := []struct {
 		name, base, body, want string
-		status            int
-		args              searchArgs
+		status                 int
+		args                   searchArgs
 	}{
 		{name: "403", status: 403, body: "<html>Forbidden</html>", want: "adding `json` to `search.formats`"},
 		{name: "html", status: 200, body: "<!doctype html><p>hi</p>", want: "did not answer with SearXNG JSON"},
