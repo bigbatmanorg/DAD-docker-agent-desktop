@@ -1678,7 +1678,7 @@ milestone 23 to release"). It is built before milestone 22, so the polish covers
 
 | Milestone | Version | Status |
 |---|---|---|
-| 23. Every provider, easy to choose and set up | 0.8.0 | planned |
+| 23. Every provider, easy to choose and set up | 0.8.0 | built; real check and Windows check pending |
 
 ### Milestone 23 — Every provider, easy to choose and set up (0.8.0)
 
@@ -1776,14 +1776,30 @@ Steps:
 
 Done when:
 
-- [ ] `docs/PROVIDERS.md` covers every catalog entry and the extra routes, each row marked.
-- [ ] Go, unit and component tests above; `npm run typecheck`, `npm test`.
-- [ ] Integration test: an Azure-shaped, a Cloudflare-shaped and an Ollama-shaped fake server are
+- [x] `docs/PROVIDERS.md` covers every catalog entry and the extra routes, each row marked.
+- [x] Go, unit and component tests above; `npm run typecheck`, `npm test`.
+- [x] Integration test: an Azure-shaped, a Cloudflare-shaped and an Ollama-shaped fake server are
       added through their forms, tested, and one chat turn reaches each.
 - [ ] Real check with the user present: one key provider from the gallery end to end, and a local
       Ollama found by discovery (if installed on this machine).
-- [ ] Linux GUI check: gallery search and groups, a key form with Get a key, Test, model list,
+- [x] Linux GUI check: gallery search and groups, a key form with Get a key, Test, model list,
       the configured list's states.
+
+Evidence (2026-12-04): `go test ./...` in `bridge/` all OK (list shapes for OpenAI, Anthropic
+and Gemini, wrong key, 404, 429, timeout, the key scrubbed from every message, cloud-login
+checks); `npm run typecheck` clean; unit and component suite 717/717 in 81 files, the provider
+screen tests 33/33 after the GUI fixes; full integration suite 109/109 in 29 files, of which
+`test/integration/provider-setup.test.ts` 4/4: one `config.yaml` block per provider with no key,
+Ollama lists its models and Azure and Cloudflare answer a test request with the saved key, a chat
+turn reaches each fake server as its provider sends it (Azure
+`/openai/v1/chat/completions?api-version=…` with Bearer, Cloudflare on the filled-in base URL),
+and Bedrock and Vertex blocks load and fail on the missing cloud login. Linux GUI check on a
+private Xvfb with 13 screenshots read: first run, search, local discovery, LM Studio form,
+Anthropic without key, Bedrock credentials, configured list states, Test again, and a chat reply
+through a found server; three findings fixed and pinned (search matched Advanced through its
+group; the found tile had the regular tile's name; "the key file could not be read" before a key
+was entered). Not checked: the real check (needs a key of the user's; Ollama is not installed on
+this machine).
 
 Check on Windows: a key provider added and tested; local discovery with a fake server; Bedrock
 profile path with spaces in the user folder; layout not verified on Windows.

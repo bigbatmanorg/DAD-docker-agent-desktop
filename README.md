@@ -64,13 +64,24 @@ Uninstall: `curl -q -fsSL …/install.sh | sh -s -- --uninstall` / `$env:DAD_UNI
 
 1. DAD downloads its helper (about 7 MB) and docker-agent (140–162 MB) into `~/.dad`, with a
    progress bar. Both are checked against SHA-256 hashes before use. This happens once per version.
-2. Choose a model provider and its default model:
-   - **Provider**: one of docker-agent's providers (Anthropic, OpenAI, Google, Mistral, OpenRouter,
-     …), a model name, and an API key.
-   - **Custom endpoint**: any OpenAI-compatible server (Ollama, LM Studio, vLLM, a LiteLLM proxy):
-     a name, base URL such as `http://localhost:11434/v1`, optional key; **Test** lists its models.
+2. Choose a model provider and its default model from the gallery of every provider docker-agent
+   can run, grouped (model makers, subscriptions, routers, hosts, cloud platforms, on this
+   computer) and searchable:
+   - **Key** providers (Anthropic, OpenAI, Google, Mistral, Groq, OpenRouter, …): **Get a key**
+     opens the page where you make one; **Test** lists the provider's models with the key you
+     typed; **Test with a request** sends one tiny request (your provider may charge for it).
+   - **Azure OpenAI**, **Cloudflare** and **Amazon Bedrock** also ask for their address, account
+     or region; Bedrock can use the AWS credentials of this computer instead of a key.
+   - **Google Vertex AI** uses your `gcloud auth application-default login`; **Check
+     credentials** says whether it is there.
+   - **ChatGPT** signs in with your account.
+   - **On this computer**: **Find servers on this computer** looks for Ollama, LM Studio, vLLM,
+     LocalAI and Docker Model Runner on their usual ports and offers what answers.
+   - **Custom endpoint**: any OpenAI-compatible server: a name, base URL such as
+     `http://localhost:11434/v1`, optional key; **Test** lists its models.
    - **Advanced**: use keys already in your environment; docker-agent picks the provider.
-   Keys are stored only in `~/.dad/.env` (mode 0600 on Linux).
+   Keys are stored only in `~/.dad/.env` (mode 0600 on Linux). `docs/PROVIDERS.md` lists every
+   provider and what it needs.
    The gear button opens **Providers** later: add more providers (several custom endpoints and
    catalog providers at once), edit or remove them, and choose the default model from all of their
    models. Saving restarts the folders' runtimes (keys are read when docker-agent starts).
@@ -135,8 +146,10 @@ The chat header has two menus:
 - **Model**: "Default" (the default model from the provider settings) or another model for this
   chat, grouped by provider; the button names the provider when it is not the default's. For a
   custom endpoint the list holds every model the endpoint serves (its `GET /models`, also
-  before the first message; the refresh button lists them again). For a catalog provider the list
-  comes from docker-agent after the chat's first message. You can always type a name. The "+"
+  before the first message; the refresh button lists them again). A catalog provider whose models
+  can be listed (most of them; not Azure, Cloudflare, Bedrock, Vertex or GitHub Copilot) shows its
+  catalog default first and then its list; the others add what docker-agent names after the
+  chat's first message. You can always type a name. The "+"
   next to a folder offers the same choice, so a new chat can start on another model.
   **Use for <agent> by default** under the list makes the chat's model that agent's own model.
 

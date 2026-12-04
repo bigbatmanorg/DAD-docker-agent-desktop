@@ -217,6 +217,27 @@ uses it for custom endpoints (roadmap 0.5 milestone 1). Since 0.5 milestone 2 th
 carry `"key": "<typed key>"` instead of `keyVar`: "Test" in the provider form uses it for a key
 that is typed but not saved yet; it travels only on stdin and is never printed.
 
+Since 0.8 milestone 23 the line may also carry:
+
+- `"api": "anthropic" | "google"`: Anthropic's `GET /v1/models` (key in `x-api-key`, with
+  `anthropic-version`) or Gemini's `GET /v1beta/models` (key in `x-goog-api-key`, only models
+  with `generateContent`); absent means OpenAI-compatible.
+- `"timeoutMs"`: a shorter timeout (local server discovery uses 500).
+- `"request": "<model>"`: instead of listing, one request for at most one output token
+  (`/chat/completions`, `/v1/messages` or `:generateContent`), printed as
+  `{"event":"answered"}`. The form sends it only on "Test with a request", since it may cost
+  money. The model name is checked (no `..`, no `/` for Gemini) before anything is sent.
+- `"credentials": "aws" | "gcp"` (with `"profile"` for AWS): no network; says whether the
+  computer has that cloud login, `{"event":"credentials","found":bool,"source":"…"}`. AWS: the
+  `AWS_ACCESS_KEY_ID` variable or a `[profile]` section in `~/.aws/credentials` or
+  `~/.aws/config` (or the files `AWS_SHARED_CREDENTIALS_FILE` and `AWS_CONFIG_FILE` name). Google:
+  `GOOGLE_APPLICATION_CREDENTIALS` or `application_default_credentials.json` in `CLOUDSDK_CONFIG`,
+  `%APPDATA%\gcloud` on Windows, `~/.config/gcloud` elsewhere. Only names are read, never values.
+
+A key variable that is not in `envFile` is taken from the helper's environment, as docker-agent
+does. Errors say what a status means ("401 Unauthorized: the key was refused", 403, 404, 429)
+with the provider's own message, cut to 200 characters and with the key replaced by `[key]`.
+
 ### 3.4d `dad-bridge memory`
 
 Reads one JSON line `{"db": "<abs path ending in memory.db>", "op": "list" | "delete", "id": "<id>"}`
@@ -803,9 +824,10 @@ replace the single `provider` of 0.4):
   `envVars` in the catalog (none for Ollama, Docker Model Runner). `chatgpt` never has one: it
   signs in through `dad-bridge chatgpt` (3.4h), and saving it removes a `CHATGPT_OAUTH_TOKEN` line
   that 0.7.0 may have written (the env file would win over the sign-in). The catalog providers
-  offered are those of `src/runtime/providers.generated.ts` (`scripts/gen-providers.mjs`: every
-  catalog entry with a credential variable that needs no further configuration); some have no
-  catalog default model, and the form then asks for one. Custom endpoints get
+  offered are every entry of `src/runtime/providers.generated.ts` (`scripts/gen-providers.mjs`,
+  all 43 catalog entries with address template and configuration flag since 0.8 milestone 23)
+  plus DAD's route `vertex` (the catalog's `google` on Vertex AI); some have no catalog default
+  model, and the form then asks for one. Custom endpoints get
   `DAD_KEY_<ID>` (upper case, `-` → `_`); the endpoint migrated from 0.4 keeps
   `DAD_ENDPOINT_KEY`.
 - `environment` means "docker-agent may also use keys from the environment" (the 0.4 "advanced"
@@ -820,6 +842,23 @@ replace the single `provider` of 0.4):
 - Entries that are not valid (unknown kind, catalog id that is not a catalog name, custom id that
   breaks the rules above, duplicate id, base URL that is not http/https) are left out when the
   file is read.
+- `options` (0.8 milestone 23, catalog entries only): the plain values a provider needs, never
+  secrets: `baseUrl` (Azure, Ollama), `apiVersion` (Azure), `accountId` and `gatewayId`
+  (Cloudflare), `region` and `profile` (Bedrock), `project` and `location` (Vertex). Each is
+  checked when saved and when read; a value that fails is dropped, not the provider. Bedrock with
+  "the AWS credentials of this computer" has `keyVar: null`; `vertex` never has a key. The
+  provider info per entry (gallery group, description, key page, setup kind, list API) is
+  `src/runtime/provider-info.ts`; the analysis of every entry is `docs/PROVIDERS.md`.
+- The providers screen: "Add provider" (and the first run) opens a gallery of every provider:
+  search, the groups of `provider-info.ts`, a monogram tile with a setup badge, added ones marked,
+  Custom endpoint and Advanced last; "Find servers on this computer" asks the usual loopback
+  ports (Ollama 11434, LM Studio 1234, vLLM 8000, LocalAI 8080, Docker Model Runner 12434) through
+  `list-models` with 500 ms each and offers what answers with its models. The form of a provider
+  has Get a key and Docs, its values, the key (Bedrock: a key or the computer's AWS login), Test
+  (list models), Test with a request (one token), Check credentials (cloud logins) and the model
+  list, the catalog default first. Each configured row shows its group and state (key saved or
+  from the environment, signed in, local server reachable, credentials found) and Test again. The
+  model menu lists a catalog provider's models through `list-models` when its list can be read.
 
 What the app derives on every runtime start:
 
@@ -835,6 +874,24 @@ providers:
     base_url: "<baseUrl without trailing slash>"   # written with JSON.stringify
     token_key: <keyVar>      # only when keyVar is set; otherwise the line is left out
 ```
+
+  and, since 0.8 milestone 23, one block per catalog entry with values (or a route), named like
+  the entry so it takes the catalog entry's place while keeping its behaviour:
+
+```yaml
+  <id>:
+    provider: <catalog name>           # google for vertex
+    base_url: "<options.baseUrl, or Cloudflare's template filled with the account (and gateway) id>"
+    token_key: <keyVar>                # only with a key
+    provider_opts:                     # only the values that are set
+      api_version: "…"                 # Azure; the catalog turns it into ?api-version=
+      region: "…"                      # Bedrock
+      profile: "…"                     # Bedrock with the computer's AWS login
+      project: "…"                     # Vertex
+      location: "…"                    # Vertex
+```
+
+  A catalog entry without values (and Ollama at its usual address) gets no block, as before.
 
 - Keys are `<keyVar>=<key>` lines in `DAD_HOME/.env`, written with `dad-bridge write-private`;
   removing a provider removes its line the same way.

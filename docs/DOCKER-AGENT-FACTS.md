@@ -87,6 +87,30 @@ Each fact is marked:
 - `GET /api/sessions/:id/models` lists selectable models, but only after that session has run
   once (404 before). **[run]** (list returned after a run)
 
+## Provider blocks (0.8 milestone 23)
+
+Checked on 2026-12-04 in the pinned source and with the real runtime
+(`test/integration/provider-setup.test.ts`); the full table is `docs/PROVIDERS.md`.
+
+- A `providers:` block named like a catalog entry, with `provider: <that name>`, takes the
+  entry's place: `applyProviderDefaults` (`pkg/model/provider/defaults.go`) uses a custom provider
+  of the model's name first, and `catalog.Lookup(cfg.Provider)` still finds the entry's
+  `query_params` and headers. **[source]** No check refuses such a name. **[run]**
+- Azure: `base_url`, `token_key: AZURE_API_KEY` and `provider_opts.api_version` reach the server
+  as `POST <base_url>/chat/completions?api-version=<v>` with `Authorization: Bearer <key>`. **[run]**
+- Cloudflare Workers AI: the catalog's `${CLOUDFLARE_ACCOUNT_ID}` template is not needed when the
+  block has the filled-in `base_url`; the token goes as `Authorization: Bearer`. **[run]**
+- Ollama: a block with `base_url` and no `token_key` sends no `Authorization` header. **[run]**
+- Bedrock with `provider_opts.profile` of a profile that does not exist: the run is refused with
+  "failed to build AWS config: … failed to get shared config profile, <name>"; nothing is sent.
+  **[run]**
+- `provider: google` with `provider_opts.project` and `location` uses Vertex AI with Application
+  Default Credentials (`pkg/model/provider/gemini/client.go:81`) **[source]**; without them the
+  run is refused with "failed to find default credentials". **[run]**
+- `GET /v1/models` (Anthropic) answers `{"data":[{"id"}]}` like OpenAI; Gemini's
+  `GET /v1beta/models` answers `{"models":[{"name":"models/<id>","supportedGenerationMethods"}]}`.
+  **[source, from the providers' API docs; Go tests use these shapes]** No real key was used.
+
 ## Routes DAD uses
 
 | Method and path | Purpose |

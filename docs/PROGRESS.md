@@ -2430,3 +2430,38 @@ Evidence: see the milestone's "Evidence" paragraph in `docs/ROADMAP.md`.
 
 Not verified yet: a Mutation dialog in the GUI with a real model (covered by the integration
 test); the "Check on Windows" list (with the 0.8.0 candidate; layout not verified on Windows).
+
+## Milestone 23 — Every provider, easy to choose and set up (2026-12-04, ships in 0.8.0)
+
+Done: the codegen keeps all 43 catalog providers (`CATALOG_PROVIDERS`), and
+`src/runtime/provider-info.ts` gives each a group, setup kind, list API and fields, plus the
+routes Vertex, LM Studio, vLLM and LocalAI. Settings → Providers has a searchable gallery grouped
+by kind, setup forms by kind (key, fields, sign-in, cloud credentials, local server), Test and
+Test with a request, a model list, and "Find servers on this computer". `engineSetup` writes one
+`config.yaml` block per provider with `base_url`, `token_key` and `provider_opts` (Azure
+`api_version`, Bedrock `region`/`profile`, Vertex `project`/`location`). `docs/PROVIDERS.md`
+lists every entry.
+
+Design changes (rule 3):
+
+- **`dad-bridge list-models` was extended** (API shape, timeout, one test request, cloud-login
+  check) instead of a new `providers test` command: it already had the key handling, the
+  scrubbing and the tests.
+- **Cloudflare's base URL is filled in from the catalog template** with the account and gateway
+  ids and written to `config.yaml`, not passed as an env variable: docker-agent v1.168.1 does not
+  expand the template for a custom block.
+- **Vertex is a route id** (`vertex` → `provider: google` with project and location), since the
+  catalog has no separate entry.
+- **Local servers become custom endpoints** with no key; the key falls back to the env variable
+  when the env file has none.
+
+GUI findings, each fixed and pinned in `test/provider-gallery.test.tsx`: searching "on this
+computer" matched Advanced through its group; the found server's tile had the same accessible
+name as the regular tile; testing before a key was entered said "the key file could not be read"
+(now "Enter the API key first.", and the helper says "no saved key NAME").
+
+Evidence: see the milestone's "Evidence" paragraph in `docs/ROADMAP.md`.
+
+Not verified yet: the real check with a key of the user's and a local Ollama (not installed on
+this machine); the "Check on Windows" list (with the 0.8.0 candidate; layout not verified on
+Windows).
