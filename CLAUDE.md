@@ -13,7 +13,8 @@ Vercel Labs' agent-browser and agent-desktop, web search through the user's Sear
 built, to be released together as 0.8.0 (see "Releasing"), with milestones 20 and 21 (canvases:
 document and OpenUI app canvases in `.dad/canvases/`), which the user moved into 0.8.0 the same
 day, and milestone 22 (interface polish and an accent colour setting), also moved into 0.8.0
-and built last. "After 0.6"
+and built last. Milestone 23 (0.9.0: every docker-agent provider in a searchable gallery, set up
+and tested from Settings) is planned and waits for the user's go-ahead. "After 0.6"
 in `docs/ROADMAP.md` lists further candidates, to be planned with the user. Finished plans are also in
 `docs/ROADMAP-0.2.md`, `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 

@@ -1584,6 +1584,131 @@ run there; layout and colours not verified on Windows.
 Release milestones 16–22 together: `npm run release -- minor` (0.8.0), then the report in
 `docs/PROGRESS.md`.
 
+## v0.8.0 → v0.9.0 (every provider, easy to choose and set up)
+
+Asked for by the user on 2026-12-04:
+
+> Analyze every model provider docker-agent has built in and bring them into our settings, so
+> there is a really rich selection of providers, easy to select, set up and use.
+
+Planned on 2026-12-04. Not started, not approved for release. If the user moves it into 0.8.0,
+build it before milestone 22, so the polish covers the new screens.
+
+| Milestone | Version | Status |
+|---|---|---|
+| 23. Every provider, easy to choose and set up | 0.9.0 | planned |
+
+### Milestone 23 — Every provider, easy to choose and set up (0.9.0)
+
+Goal: the providers screen offers everything docker-agent v1.168.1 can run, as a searchable,
+grouped gallery with a short description and a "get a key" link per provider; each provider is
+set up with the fields it really needs, tested before it is saved, and its models are listed to
+choose from.
+
+What exists (read 2026-12-04): milestone 15 generates `src/runtime/providers.generated.ts` from
+the catalog (`pkg/model/provider/catalog/providers.json`, 43 entries) and offers the 37 that need
+only a key, as a plain drop-down of names. ChatGPT has its own sign-in. A "Custom endpoint" tab
+covers any OpenAI-compatible URL (with model listing, 0.5 milestone 1); "Advanced" uses
+environment variables. Left out so far, because they need more than a key:
+
+| Provider | What it needs (upstream docs, `docs/providers/`) |
+|---|---|
+| `azure` (Azure OpenAI) | `AZURE_API_KEY` plus a `base_url` (`requires_configuration`) |
+| `cloudflare-ai-gateway`, `cloudflare-workers-ai` | `CLOUDFLARE_API_TOKEN` plus `CLOUDFLARE_ACCOUNT_ID` in the base URL |
+| `amazon-bedrock` | offered with `AWS_BEARER_TOKEN_BEDROCK` only; the `{region}` in the URL and the AWS credential chain (profiles, SSO) are not offered |
+| Google Vertex AI (`google` with `GOOGLE_GENAI_USE_VERTEXAI`) | project and location; Application Default Credentials, no key |
+| `ollama`, `dmr` (Docker Model Runner) | no key; a local server (today only through Custom endpoint) |
+| vLLM, LocalAI, LM Studio and other local servers | OpenAI-compatible URL (`docs/providers/local`) |
+
+Still out: Claude subscription (the Claude Code harness runs with
+`--dangerously-skip-permissions`, against rule 9; decision unchanged), Nativ and Rapid-MLX
+(Apple Silicon only; macOS is out of scope).
+
+Design (update architecture section 7 and `docs/DOCKER-AGENT-FACTS.md` "Models and credentials"
+in the first commit):
+
+- **The analysis is a document.** Step 1 writes `docs/PROVIDERS.md`: one row per catalog entry
+  and per extra route above, with the sign-in kind (key, sign-in, cloud credentials, none),
+  required fields, whether models can be listed (OpenAI-compatible `GET /models`, the
+  provider's own list API, or catalog only), what DAD offers today, and what this milestone
+  changes. Every claim marked **[source]** or **[run]** as in the facts file; runs need a key,
+  so most rows are [source], and the user's own keys are used only with the user present.
+- **Provider info, kept next to the catalog.** A hand-written `src/runtime/provider-info.ts`
+  per provider: display name, group, one-line description, the page where a key is created,
+  the upstream docs page, and the setup kind. A unit test fails when a generated catalog entry
+  has no info, so a docker-agent update cannot add a provider silently. Groups:
+  - **Model makers:** Anthropic, OpenAI, Google, Mistral, xAI, DeepSeek, Moonshot, MiniMax, …
+  - **Subscriptions:** ChatGPT sign-in, GitHub Copilot.
+  - **Routers and gateways:** OpenRouter, Vercel AI Gateway, Requesty, Cloudflare AI Gateway,
+    OpenCode, … (many models behind one key).
+  - **Fast and open-model hosts:** Groq, Cerebras, Fireworks, Together, Hugging Face, Nebius,
+    NVIDIA, Baseten, OVHcloud, …
+  - **Cloud platforms:** Azure OpenAI, Amazon Bedrock, Google Vertex AI, Cloudflare Workers AI.
+  - **On this computer:** Ollama, Docker Model Runner, LM Studio, vLLM, LocalAI, other
+    OpenAI-compatible server.
+  No logos (no brand images in the app): a monogram tile in the accent colour.
+- **Gallery.** "Add provider" opens a gallery instead of the drop-down: a search field (name,
+  description, group), the groups as sections, each provider a tile with name, description and
+  a badge for its setup kind (Key, Sign in, Cloud account, Local). Already added providers are
+  marked. Choosing one opens its setup form; "Custom endpoint" and "Advanced" stay as the last
+  tiles.
+- **Setup forms by kind**, all secrets through `write-private` (rule 7), plain values in the
+  provider's `config.yaml` block or `settings.json` (architecture section 7):
+  - *Key:* the key field, "Get a key" (opens the provider's page with the existing `open`
+    helper), Test, model choice.
+  - *Key plus fields:* Azure (endpoint URL, API version if needed), Cloudflare (account id, and
+    gateway id for AI Gateway), Bedrock (region, and "use the AWS credentials of this computer"
+    with an optional profile name instead of a bearer token).
+  - *Cloud credentials:* Vertex AI (project, location, "uses `gcloud auth application-default
+    login`"); Test says whether credentials were found. DAD never runs `gcloud` or `aws` login
+    itself.
+  - *Local:* "Find servers on this computer" probes the usual loopback ports (Ollama 11434,
+    LM Studio 1234, vLLM 8000, LocalAI 8080, Docker Model Runner's host port) with a 500 ms
+    `GET /v1/models` each, and offers what answers with its models. Nothing is installed or
+    started by DAD.
+- **Test before save, for every provider.** `dad-bridge` lists the provider's models with the
+  entered values (OpenAI-compatible `/models`, Anthropic's and Google's own list APIs; the
+  others say "key accepted" from a one-token request only if the user presses "Test with a
+  request", since that may cost money). The key never leaves the bridge's process; errors are
+  shown in words (wrong key, no access to the model, region without the model, unreachable).
+- **Model choice.** After a passing test the form lists the provider's models (search field,
+  the catalog default first); providers whose list cannot be read keep the typed field with the
+  catalog default. The same list feeds the chat's model menu (milestone 1's cache).
+- **Configured list.** Each provider row shows its group, state (key saved, signed in, local
+  server reachable, credentials found), the default-model marker, and Test again.
+
+Steps:
+
+1. `docs/PROVIDERS.md` (the analysis) and the fact checks it needs in
+   `docs/DOCKER-AGENT-FACTS.md`: Azure's fields, Cloudflare's account id as an env variable,
+   Bedrock with `region` and a profile, Vertex with project/location and ADC, `ollama` and `dmr`
+   with no key, each with `check-agent` and one mock or real run where possible.
+2. `provider-info.ts` with the coverage test; codegen keeps every catalog entry and records its
+   setup kind.
+3. `dad-bridge providers test` (model listing and the optional request) with Go tests against
+   fake servers: each list API shape, wrong key, timeout, no secret in output or log.
+4. Gallery and setup forms by kind; component tests (search, groups, each form's fields,
+   secrets only through `write-private`).
+5. Local server discovery with unit tests (fake servers on loopback ports); configured-list
+   states.
+
+Done when:
+
+- [ ] `docs/PROVIDERS.md` covers every catalog entry and the extra routes, each row marked.
+- [ ] Go, unit and component tests above; `npm run typecheck`, `npm test`.
+- [ ] Integration test: an Azure-shaped, a Cloudflare-shaped and an Ollama-shaped fake server are
+      added through their forms, tested, and one chat turn reaches each.
+- [ ] Real check with the user present: one key provider from the gallery end to end, and a local
+      Ollama found by discovery (if installed on this machine).
+- [ ] Linux GUI check: gallery search and groups, a key form with Get a key, Test, model list,
+      the configured list's states.
+
+Check on Windows: a key provider added and tested; local discovery with a fake server; Bedrock
+profile path with spaces in the user folder; layout not verified on Windows.
+
+Release after the user's go-ahead: `npm run release -- minor` (0.9.0), then the report in
+`docs/PROGRESS.md`.
+
 ## After 0.6
 
 Candidates, to be planned after real use:
