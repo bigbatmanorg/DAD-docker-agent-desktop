@@ -166,8 +166,12 @@ permissions:
     - desktop_skills_list
     - desktop_skills_get
     - desktop_skills_path
+  # Milestone 25: canvas files are written with write_canvas_file only (it asks with the diff), so
+  # the file tools may not write into .dad/canvas (src/runtime/canvas.ts CANVAS_FILE_DENY).
   deny:
     - "agent_browser_read:url=[^<]*"
     - "agent_browser_screenshot:path=[^<]*"
     - "agent_browser_screenshot:screenshotDir=[^<]*"
     - "desktop_screenshot:output_path=[^<]*"
+    - "write_file:path=*.dad?canvas?*"
+    - "edit_file:path=*.dad?canvas?*"

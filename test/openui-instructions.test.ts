@@ -47,12 +47,16 @@ describe('openui-lang.md', () => {
     const read = [...program.matchAll(/\bfiles\.(\w+)/g)].map((m) => m[1]!);
     for (const k of read) expect(printed, k).toContain(k);
     expect(guide).toContain('tools: [canvas/files]');
+    // GUI finding F1: the dev model tested its script with shell at a guessed path.
+    expect(guide).toContain('Do not run or test the script yourself (no shell, no python command): `check_canvas` runs it and shows its real output.');
   });
 
   test.each(['assistant.md', 'team-lead.md'])('%s sends live data to an app canvas through the app_canvas_guide tool (GUI finding, milestone 21)', (file) => {
     // The dev model typed the counts into a document canvas and called read_canvas_file for the guide.
     expect(dad(file)).toContain('first call the `app_canvas_guide` tool (a tool, not a file)');
     expect(dad(file)).toContain('Do not compute the data yourself');
+    // GUI finding F2 (milestone 25): "make me an app I can refresh" became a local web app.
+    expect(dad(file)).toContain('When the user asks for an app, artifact, dashboard, monitor or widget they can open and refresh (not code for the project in this folder), or when a canvas should show live data');
   });
 
   test('(23) names every registered component and action, and no other', () => {

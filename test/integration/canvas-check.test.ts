@@ -50,6 +50,7 @@ describe.skipIf(!haveRuntime || !uv)('app canvas: own script and check_canvas', 
     model = await startMockModelServer({
       scenarios: {
         build: { steps: [
+          { kind: 'tools', calls: [{ name: 'write_file', args: { path: '.dad/canvas/files/tools/stats.py', content: SCRIPT } }] },
           w('CANVAS.md', MAIN.replace('canvas/stats', 'shell/shell')),
           w('tools/stats.py', SCRIPT),
           w('CANVAS.md', MAIN),
@@ -112,13 +113,16 @@ describe.skipIf(!haveRuntime || !uv)('app canvas: own script and check_canvas', 
     }
     await t.finished;
     const rows = (t.state.items as unknown as { kind: string; name?: string; isError?: boolean; response?: string | null }[]).filter((i) => i.kind === 'tool');
-    expect(rows.map((r) => r.name)).toEqual(['write_canvas_file', 'write_canvas_file', 'write_canvas_file', 'write_canvas_file', 'check_canvas', 'write_canvas_file', 'check_canvas']);
+    expect(rows.map((r) => r.name)).toEqual(['write_file', 'write_canvas_file', 'write_canvas_file', 'write_canvas_file', 'write_canvas_file', 'check_canvas', 'write_canvas_file', 'check_canvas']);
     // Every write asked; check_canvas never did (rule 9 exception of 2026-12-04).
     expect(asked).toEqual(['write_canvas_file CANVAS.md', 'write_canvas_file tools/stats.py', 'write_canvas_file CANVAS.md', 'write_canvas_file app.openui', 'write_canvas_file app.openui']);
-    expect(rows[0]!.response).toContain('not written: shell/shell is not a tool DAD has');
-    expect(rows[4]!.response).toContain('app.openui line 3 reads data.countTxt, but canvas/stats printed no key "countTxt" (its keys: count, countText, rows)');
-    expect(rows[6]!.response).toContain('ok: the canvas is complete.');
-    expect(rows[6]!.response).toContain('"countText":"2 files"');
+    // GUI finding F3: a file-tool write into a canvas is refused by the agent file's deny rule, without a card.
+    expect(rows[0]!.isError).toBe(true);
+    expect(rows[0]!.response).toContain('denied by permissions configuration');
+    expect(rows[1]!.response).toContain('not written: shell/shell is not a tool DAD has');
+    expect(rows[5]!.response).toContain('app.openui line 3 reads data.countTxt, but canvas/stats printed no key "countTxt" (its keys: count, countText, rows)');
+    expect(rows[7]!.response).toContain('ok: the canvas is complete.');
+    expect(rows[7]!.response).toContain('"countText":"2 files"');
 
     const dir = join(globalCanvasDir(h.home), 'files');
     expect(readFileSync(join(dir, 'tools', 'stats.py'), 'utf8')).toBe(SCRIPT);

@@ -17,7 +17,7 @@ The script prints ONE JSON object. The app reads only the keys of that object: `
 3. Write `CANVAS.md` listing `canvas/<name>`.
 4. Call `check_canvas`. It runs the script and lists every problem (a missing file, an unknown tool, a failing script, a key the app reads that the script does not print). Fix what it lists and call it again until it says ok. Then link the canvas in your reply.
 
-Never put the script anywhere else, and never write canvas files with other file tools.
+Never put the script anywhere else, and never write canvas files with other file tools. Do not run or test the script yourself (no shell, no python command): `check_canvas` runs it and shows its real output.
 
 ## Complete example (canvas `folder-files`)
 

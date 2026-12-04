@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { LOOK_ONLY_DENY, LOOK_ONLY_TOOLS } from '../src/runtime/computer-use.ts';
+import { CANVAS_FILE_DENY } from '../src/runtime/canvas.ts';
 
 function rules(file: string): { allow: string[]; deny: string[] } {
   const text = readFileSync(`resources/agents/${file}`, 'utf8');
@@ -28,8 +29,8 @@ describe.each(['assistant.yaml', 'team.yaml'])('%s', (file) => {
       expect(name).not.toMatch(NEVER);
     }
   });
-  test('refuses the arguments that would fetch or write', () => {
-    expect(rules(file).deny).toEqual([...LOOK_ONLY_DENY]);
+  test('refuses the arguments that would fetch or write, and file-tool writes into a canvas (milestone 25)', () => {
+    expect(rules(file).deny).toEqual([...LOOK_ONLY_DENY, ...CANVAS_FILE_DENY]);
   });
 });
 
@@ -59,4 +60,17 @@ describe.each(['assistant.yaml', 'team.yaml'])('%s browser and desktop entries',
       expect(e).toMatch(/defer: true/);
     }
   });
+});
+
+// GUI finding F3 (milestone 25): the dev model wrote a canvas script with write_file into
+// <folder>/.dad/canvas. The deny rules use docker-agent's glob (case-insensitive, "*" and "?" match
+// path separators too; pkg/permissions matchGlob), here as the same anchored regular expression.
+test('the canvas deny rules match canvas paths on both systems and leave other paths alone', () => {
+  const glob = (g: string) => new RegExp(`^${g.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`, 'is');
+  const pathRule = (tool: string) => glob(CANVAS_FILE_DENY.find((r) => r.startsWith(`${tool}:path=`))!.slice(`${tool}:path=`.length));
+  for (const tool of ['write_file', 'edit_file']) {
+    const re = pathRule(tool);
+    for (const p of ['/home/u/proj/.dad/canvas/sysmon/tools/a.py', '.dad/canvas/x/app.openui', '/home/u/.dad/canvas/x/CANVAS.md', 'C:\\Users\\A B\\.dad\\canvas\\x\\tools\\a.py', '/P/.DAD/Canvas/x/a.py']) expect(re.test(p), `${tool} ${p}`).toBe(true);
+    for (const p of ['/home/u/proj/src/canvas/draw.ts', '/home/u/proj/.dad/AGENTS.md', '/home/u/proj/canvas.md']) expect(re.test(p), `${tool} ${p}`).toBe(false);
+  }
 });

@@ -509,7 +509,7 @@ func (c *canvasTools) check(raw json.RawMessage) (string, error) {
 	}
 	src, err := os.ReadFile(filepath.Join(cdir, canvasAppFile))
 	if err != nil {
-		add("%s is missing: write the app program", canvasAppFile)
+		add("%s is missing: write it with a Query of your script; check_canvas then runs the script and shows its real output (never run it with shell)", canvasAppFile)
 		return checkAnswer(problems, nil), nil
 	}
 	prog := analyzeOpenUI(string(src))
@@ -654,6 +654,10 @@ func checkAnswer(problems, outputs []string) string {
 	fmt.Fprintf(&b, "%d problem(s); fix them and run check_canvas again:\n", len(problems))
 	for i, p := range problems {
 		fmt.Fprintf(&b, "%d. %s\n", i+1, p)
+	}
+	// The real output helps fix the keys (GUI finding F1).
+	if len(outputs) > 0 {
+		b.WriteString("\n" + strings.Join(outputs, "\n\n") + "\n")
 	}
 	return b.String()
 }

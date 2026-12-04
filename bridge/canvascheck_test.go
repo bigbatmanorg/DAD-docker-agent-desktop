@@ -106,6 +106,21 @@ func TestCheckCanvasProblems(t *testing.T) {
 	}
 }
 
+// GUI finding F1 (milestone 25): the dev model tested its script with shell at a guessed path,
+// because check_canvas showed nothing useful. The real output now comes with the problems too, and
+// a missing app.openui says how to get it.
+func TestCheckCanvasShowsOutputWithProblems(t *testing.T) {
+	c, _ := checkFixture(t, map[string]string{"CANVAS.md": statsMain, "app.openui": strings.Replace(statsApp, "data.ramTxt", "data.ramText", 1), "tools/stats.py": statsTool})
+	out := checkOut(t, c)
+	if !strings.Contains(out, "1 problem(s)") || !strings.Contains(out, `canvas/stats {"unit":"gi"} printed:`) || !strings.Contains(out, `"ramTxt":"25 of 31 Gi"`) {
+		t.Fatalf("%s", out)
+	}
+	c, _ = checkFixture(t, map[string]string{"CANVAS.md": statsMain, "tools/stats.py": statsTool})
+	if out := checkOut(t, c); !strings.Contains(out, "app.openui is missing: write it with a Query of your script; check_canvas then runs the script and shows its real output (never run it with shell)") {
+		t.Fatalf("%s", out)
+	}
+}
+
 func TestCheckCanvasNeverRunsAMutationTool(t *testing.T) {
 	app := statsApp + "save = Mutation(\"canvas/stats\", {})\n"
 	c, _ := checkFixture(t, map[string]string{"CANVAS.md": statsMain, "app.openui": app, "tools/stats.py": strings.Replace(statsTool, "# fake-output:", "# fake-fail: ran\n# x:", 1)})
