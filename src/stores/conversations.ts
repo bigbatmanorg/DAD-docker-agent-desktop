@@ -11,14 +11,19 @@ import type { RunState, TimelineItem } from '../client/reducer.ts';
 import { TurnController } from '../client/turn.ts';
 import type { DockerAgentApi, ResumeConfirmation } from '../client/api.ts';
 import { log } from '../log.ts';
-import { loadChats, titleUpdates, updateChat, updateChats, type ChatInfo, type Chats } from '../runtime/chats.ts';
+import { cleanTags, loadChats, titleUpdates, updateChat, updateChats, type ChatInfo, type Chats } from '../runtime/chats.ts';
+import { engineEnv, engineSetup } from '../runtime/engine-config.ts';
+import { stagedAgentsDir } from '../runtime/staging.ts';
+import { exists } from '../platform/fs.ts';
+import { join } from '../platform/paths.ts';
+import { hostPid } from '../platform/env.ts';
 import type { APIMessage, MessagePart, SafetyPolicy, SessionResponse, SessionsResponse } from '../sdk/index.ts';
 import type { PreparedAttachment } from '../client/attachments.ts';
 import { useRuntime } from './runtime.ts';
 import { useAgents } from './agents.ts';
 import { useSettings } from './settings.ts';
 import { agentModel, newChatModel } from '../runtime/models.ts';
-import { gitChanges } from '../runtime/agent-ops.ts';
+import { generateTitle, gitChanges } from '../runtime/agent-ops.ts';
 import { changedFiles, type ChangedFile } from '../runtime/git-changes.ts';
 
 export interface ConversationEntry {
@@ -79,7 +84,22 @@ interface ConversationsStore {
   drafts: Record<string, Draft>;
   refreshChanges(folder: string): Promise<void>;
   /** New chat with the stored history before this user message; its text goes to the composer. */
-  branch(id: string, item: { id?: string; text: string; userOrdinal?: number | null; messageId?: string | null }): Promise<void>;
+  branch(id: string, item: { id?: string; text: string; userOrdinal?: number | null; messageId?: string | null }, run?: string): Promise<void>;
+  /** "Edit and run again": a branch before the message that sends the edited text at once (0.5 milestone 7). */
+  editAndRun(id: string, item: { id?: string; text: string; userOrdinal?: number | null; messageId?: string | null }, text: string): Promise<void>;
+  /** A new title from `docker-agent debug title` (through `dad-bridge title`), stored with PATCH /title. */
+  regenerateTitle(id: string): Promise<void>;
+  /** As docker-agent's /clear: a new empty chat with the same folder, agent, model and permission mode. */
+  clear(id: string): Promise<string | null>;
+  /** Stores a user message without running it (POST /messages); the next run sees it. */
+  appendMessage(id: string, text: string): Promise<boolean>;
+  /** Deletes several chats of one folder at once; chats with a running turn are skipped and returned. */
+  removeMany(folder: string, ids: string[]): Promise<{ deleted: number; skipped: string[]; failed: string[] }>;
+  /** Favourite and tags: DAD's own data in chats.json. */
+  setFavourite(id: string, on: boolean): Promise<void>;
+  setTags(id: string, tags: string[]): Promise<void>;
+  /** Busy actions of the chat header (title), per chat. */
+  titleBusy: Record<string, boolean>;
   setDraft(id: string, draft: Draft | null): void;
   /** Reads chats.json, and the sessions when the folder's runtime runs. */
   refreshSessions(folder: string): Promise<void>;
@@ -209,6 +229,7 @@ export const useConversations = create<ConversationsStore>((set, get) => {
     selected: null,
     open: {},
     drafts: {},
+    titleBusy: {},
     async refreshChanges(folder) {
       const bridge = useAgents.getState().app?.bridge;
       if (!bridge) return;
@@ -219,7 +240,7 @@ export const useConversations = create<ConversationsStore>((set, get) => {
         await log(`git: ${errText(e)}`);
       }
     },
-    async branch(id, item) {
+    async branch(id, item, run) {
       try {
         const folder = folderFor(id);
         let ordinal = item.userOrdinal;
@@ -241,13 +262,120 @@ export const useConversations = create<ConversationsStore>((set, get) => {
         const forked = await api(id).forkSession(id, ordinal);
         const from = get().folders[folder]?.chats[id];
         await writeChat(folder, forked.id, { agent: from?.agent ?? '', model: from?.model ?? null, updated: new Date().toISOString() });
-        set({ drafts: { ...get().drafts, [forked.id]: { text: item.text, files: [] } } });
-        await log(`chat: branched session=${id} at=${ordinal} new=${forked.id}`);
+        if (run === undefined) set({ drafts: { ...get().drafts, [forked.id]: { text: item.text, files: [] } } });
+        await log(`chat: branched session=${id} at=${ordinal} new=${forked.id}${run === undefined ? '' : ' (edited, run)'}`);
         await get().refreshSessions(folder);
         get().select({ folder, sessionId: forked.id });
+        if (run !== undefined) {
+          await get().loadHistory(forked.id);
+          await get().send(forked.id, run);
+        }
       } catch (e) {
         patch(id, { lastError: `Could not branch: ${errText(e)}` });
       }
+    },
+    async editAndRun(id, item, text) {
+      const t = text.trim();
+      if (!t) return;
+      await get().branch(id, item, t);
+    },
+    async regenerateTitle(id) {
+      const folder = folderOf(id);
+      const app = useAgents.getState().app;
+      const dir = folder ? useRuntime.getState().projects[folder]?.projectDir : undefined;
+      if (!folder || !app || !dir || get().titleBusy[id]) return;
+      if (get().open[id]?.turn?.active) return;
+      set({ titleBusy: { ...get().titleBusy, [id]: true } });
+      try {
+        const agent = chatAgent(id);
+        if (!agent) throw new Error('This chat has no agent of this folder.');
+        const entry = get().open[id];
+        const users = (entry ? visibleItems(entry) : []).filter((i): i is Extract<TimelineItem, { kind: 'user' }> => i.kind === 'user' && i.sessionId === id);
+        const text = users.slice(-3).map((u) => u.text).join('\n').trim();
+        if (!text) throw new Error('The chat has no message yet.');
+        const settings = useSettings.getState().settings;
+        const envPath = join(app.home, '.env');
+        const title = await generateTitle(app.bridge, {
+          runtime: app.runtime,
+          configDir: join(app.home, 'engine', 'config'), dataDir: join(app.home, 'engine', 'data'), cacheDir: join(app.home, 'engine', 'cache'),
+          envFile: (await exists(envPath)) ? envPath : '',
+          env: engineEnv(app.home, engineSetup(settings)),
+          dir: folder,
+          file: join(stagedAgentsDir(dir, hostPid()), `${agent}.yaml`),
+          model: get().folders[folder]?.chats[id]?.model ?? '',
+          text,
+        });
+        await log(`chat: title regenerated session=${id}`);
+        await get().rename(id, title);
+      } catch (e) {
+        patch(id, { lastError: `Could not make a title: ${errText(e)}` });
+      } finally {
+        const busy = { ...get().titleBusy };
+        delete busy[id];
+        set({ titleBusy: busy });
+      }
+    },
+    async clear(id) {
+      const folder = folderOf(id);
+      const info = chatInfo(id);
+      if (!folder || !info?.agent) return null;
+      const policy = get().open[id]?.session?.safety_policy;
+      // The model is copied as it is (null = Default), never re-derived from the agent.
+      const created = await get().createSession(folder, info.agent, info.model);
+      if (!created) return null;
+      if (policy) await get().setPolicy(created, policy as SafetyPolicy);
+      await log(`chat: cleared session=${id} new=${created}`);
+      return created;
+    },
+    async appendMessage(id, text) {
+      const t = text.trim();
+      if (!t) return false;
+      patch(id, { lastError: null });
+      try {
+        if (get().open[id]?.turn?.active) throw new Error('A turn is running in this chat.');
+        await api(id).addMessage(id, { agent_name: '', message: { role: 'user', content: t } } as never);
+        await log(`chat: message added without running session=${id}`);
+        await get().loadHistory(id);
+        return true;
+      } catch (e) {
+        patch(id, { lastError: `Could not add the message: ${errText(e)}` });
+        return false;
+      }
+    },
+    async removeMany(folder, ids) {
+      const running = ids.filter((i) => get().open[i]?.turn?.active);
+      const go = ids.filter((i) => !running.includes(i));
+      if (!go.length) return { deleted: 0, skipped: running, failed: [] };
+      try {
+        const r = await apiOf(folder).batchDelete(go);
+        const failed = r.failed_ids ?? [];
+        const gone = go.filter((i) => !failed.includes(i));
+        await updateChats(projectDir(folder), (c) => {
+          const next = { ...c };
+          for (const i of gone) delete next[i];
+          return next;
+        });
+        const open = { ...get().open };
+        for (const i of gone) {
+          open[i]?.turn?.dispose();
+          delete open[i];
+        }
+        set({ open, selected: gone.includes(get().selected?.sessionId ?? '') ? null : get().selected });
+        await log(`chat: deleted ${gone.length} chats${running.length ? `, skipped ${running.length} with a running turn` : ''}${failed.length ? `, ${failed.length} failed` : ''}`);
+        await get().refreshSessions(folder);
+        return { deleted: gone.length, skipped: running, failed };
+      } catch (e) {
+        patchFolder(folder, { sessionsError: errText(e) });
+        return { deleted: 0, skipped: running, failed: go };
+      }
+    },
+    async setFavourite(id, on) {
+      const folder = folderOf(id);
+      if (folder) await writeChat(folder, id, { favourite: on }).catch((e) => patchFolder(folder, { sessionsError: errText(e) }));
+    },
+    async setTags(id, tags) {
+      const folder = folderOf(id);
+      if (folder) await writeChat(folder, id, { tags: cleanTags(tags) }).catch((e) => patchFolder(folder, { sessionsError: errText(e) }));
     },
     setDraft(id, draft) {
       const drafts = { ...get().drafts };

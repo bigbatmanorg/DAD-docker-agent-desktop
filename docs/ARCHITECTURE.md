@@ -205,6 +205,21 @@ missing file is an empty list and is not created. `delete` prints `{"event":"don
 for an id that does not exist. The Agents screen uses it; DAD never reads or deletes memories
 through the model.
 
+### 3.4e `dad-bridge title`
+
+Reads one JSON line with the engine fields `{"runtime","configDir","dataDir","cacheDir","envFile",
+"env","dir"}` (the folder runtime's binary, folders, `DAD_HOME/.env` and the variables DAD sets) and
+`"file"` (the chat's staged agent file), `"model"` (the chat's model or `""`), `"text"` (the chat's
+latest user messages, cut to 4000 bytes). It runs
+`<runtime> debug title [--model <ref>] --config-dir … --data-dir … --cache-dir … [--env-from-file
+<envFile>] -- <file> <text>` without a shell (the text is one argv element after `--`; a model
+starting with `-` is refused) and a 60 s limit, and prints `{"event":"done","output":"<title>"}`
+(the last line docker-agent prints) or `{"event":"error","message":"…"}`. Every value of the
+`.env` file (6 characters or more) is replaced with `[redacted]` in both outputs, and colour codes
+are removed. docker-agent has no API route for a new title, so "Regenerate title" (roadmap 0.5
+milestone 7) uses this and then sets the title with `PATCH /api/sessions/:id/title`. The same
+engine fields and runner (`bridge/debugrun.go`) are meant for the later one-shot sub-commands.
+
 ### 3.5 `dad-bridge check-agent`
 
 Reads one JSON line `{"runtime","file","configDir","dataDir","cacheDir"}` from stdin and runs
@@ -251,9 +266,10 @@ DAD_HOME/
   engine/data/  engine/cache/ docker-agent's own state, isolated from any CLI install
   projects/<key>/
     sessions.db               this folder's chat history
-    chats.json                agent, model, title and last change of each chat:
+    chats.json                agent, model, title, last change, favourite and tags of each chat:
                               { "<session id>": { "agent": "<name>", "model": "<provider/name>" | null,
-                                "title": "<title>" | null, "updated": "<ISO time>" | null } }
+                                "title": "<title>" | null, "updated": "<ISO time>" | null,
+                                "favourite": true (only when on), "tags": ["<tag>"] (only when any) } }
                               written when a chat is created, renamed or finishes a turn, and titles
                               docker-agent knows are copied in when the list is refreshed; read
                               without a running runtime (v0.2 wrote "<session id>": "<agent name>",

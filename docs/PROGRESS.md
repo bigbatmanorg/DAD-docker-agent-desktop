@@ -1560,3 +1560,51 @@ history-based guess is gone. Facts, README and the integration test say so.
   integration test checks that each add either stored or returned the visible UNIQUE error.
 
 **Not verified:** window layout on Windows.
+
+### Milestone 7 — Chat actions (0.5.3 label), done 2026-12-04 (ships in 0.7.0)
+
+**Done.** Regenerate title (new `dad-bridge title` sub-command running `docker-agent debug title`
+with the folder runtime's binary, folders, `.env` and variables, no shell, 60 s limit, `.env`
+values redacted; the title is stored with `PATCH /title`), Edit and run again (branch before the
+message, edited text sent at once), Clear (new chat with the same folder, agent, model and
+permission mode), Add without running (`POST /messages`), Delete several chats (sidebar
+selection, one confirmation, `POST /sessions/batch/delete`; chats with a running turn are skipped
+and named in a toast), favourites and tags in `chats.json` with a favourites filter and `#tag` in
+the search. `bridge/debugrun.go` holds the engine fields and the runner for the later one-shot
+sub-commands (doctor, toolsets, skills). Architecture 3.4e, the `chats.json` format, facts
+("Chat actions") and README updated.
+
+**Problem found in the GUI check.** On Linux with the AT-SPI driver attached, submitting an inline
+sidebar form (the new tags form, and the existing rename form too) froze the page and WebKitGTK's
+web process later aborted (core dump, SIGABRT). It did not happen without the accessibility bridge
+(`NO_AT_BRIDGE=1`), and the title was saved before the freeze, so the hang came from removing the
+focused input while AT-SPI tracked it. Change: both forms move focus off the input before React
+removes it (`blurActive()` in `ProjectTree.tsx`); with that, rename and tags work with the driver
+attached. Not seen on Windows (WebView2).
+
+**Evidence**
+- Go (`bridge/title_test.go` with the test binary as a fake engine): argument order, `--` before
+  the file and a text starting with `--`, failure stderr redacted and without colour codes, no key
+  in stdout, time limit, bad input; `go vet` for Linux and Windows.
+- Unit/component (`test/chat-actions.test.tsx`, 16): tag cleaning, `#tag`/favourite search;
+  store actions with a fake API (append; refused during a turn; batch delete with a running chat
+  skipped and a refused id kept; clear copies agent, model and permission mode; edit and run;
+  regenerate gives the last three user messages, the staged agent file and the chat's model to
+  the helper and is refused during a turn; favourite and tags written); the buttons of the message,
+  composer, header and sidebar. Whole suite 319 passed, typecheck clean.
+- Integration (`test/integration/chat-actions.test.ts`, real docker-agent and helper): title via
+  the helper with another model and a text starting with `-`; PATCH title; bad agent file →
+  docker-agent's error; added message seen by the next run; 409 during a turn; batch delete.
+  Whole integration suite 64 passed.
+- Linux GUI (Xvfb, AT-SPI, mock): regenerate replaced the title; Add without running showed the
+  note in the history; Edit made "(fork 1)" with the edited text and ran it; Clear opened an empty
+  chat with the same agent and model; star, tags (`#rust #lifetimes` on its own line), `#rust`
+  search (1 of 3), favourites filter; Delete 2 chats with one turn running → "Deleted 1 chat",
+  the running one named; favourite still marked after a restart.
+- Windows (lab machine, built copy, UI Automation): rename then Regenerate title → "Mock title
+  hello" again (the mock got a second title request; the script's own request counter failed on
+  PowerShell 5.1's JSON parsing, the mock log shows it); favourite; Delete 2 chats with one turn
+  running → "deleted 1 chats, skipped 1 with a running turn", skipped chat still listed; after a
+  restart the favourite is kept, the deleted chat is gone and the favourites filter hides the rest.
+
+**Not verified:** window layout on Windows.

@@ -3,7 +3,7 @@
 // next step (POST /steer), Stop (Esc) ends the turn. Files are attached through the native dialog or
 // by pasting an image (roadmap 0.3 milestone 2); the composer of the old project was the model.
 // Typing `/` lists the current agent's commands (roadmap 0.5 milestone 6).
-import { ArrowUp, ListPlus, Navigation, Plus, Square } from 'lucide-react';
+import { ArrowUp, ListPlus, MessageSquarePlus, Navigation, Plus, Square } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { agentCommands, commandDisplayText, matchCommands, resolveSlashCommand, type AgentCommand } from '../../client/commands.ts';
 import { openLink } from '../links.tsx';
@@ -94,6 +94,7 @@ export function Composer({ entry }: { entry: ConversationEntry }) {
   const [problem, setProblem] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const send = useConversations((s) => s.send);
+  const appendMessage = useConversations((s) => s.appendMessage);
   const cancel = useConversations((s) => s.cancel);
   const active = !!entry.turn?.active;
   const status = entry.turn?.state.status;
@@ -246,9 +247,31 @@ export function Composer({ entry }: { entry: ConversationEntry }) {
               </Button>
             </>
           ) : (
-            <Button size="icon" className="shrink-0 rounded-full" onClick={() => submit('run')} disabled={empty} aria-label="Send" title="Send (Enter)">
-              <ArrowUp />
-            </Button>
+            <>
+              {text.trim() && !files.length && !text.startsWith('/') ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="shrink-0 rounded-full"
+                  aria-label="Add without running"
+                  title="Add to the chat without running: the agent reads it with your next message"
+                  onClick={() => {
+                    const t = text;
+                    setText('');
+                    setProblem(null);
+                    void appendMessage(entry.sessionId, t).then((ok) => {
+                      if (!ok) setText((cur) => cur || t);
+                    });
+                    box.current?.focus();
+                  }}
+                >
+                  <MessageSquarePlus />
+                </Button>
+              ) : null}
+              <Button size="icon" className="shrink-0 rounded-full" onClick={() => submit('run')} disabled={empty} aria-label="Send" title="Send (Enter)">
+                <ArrowUp />
+              </Button>
+            </>
           )}
         </div>
       </div>

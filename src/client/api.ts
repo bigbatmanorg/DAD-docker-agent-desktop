@@ -16,6 +16,8 @@ import type {
   SessionStatusResponse,
   SessionsResponse,
   UpdateSessionTitleResponse,
+  BatchDeleteSessionsResponse,
+  SessionMessage,
 } from '../sdk/index.ts';
 import type { HttpMethod, HttpStream, Transport } from './transport.ts';
 import { AgentClientError, errorFromResponse, fromPlatformError } from './errors/index.ts';
@@ -136,6 +138,14 @@ export class DockerAgentApi {
   /** POST /api/sessions — body is a session.Session template (working_dir, permissions, ...). */
   createSession(template: Partial<Session> & Record<string, unknown> = {}): Promise<Session> {
     return this.call<Session>('createSession', 'POST', '/api/sessions', template).then((r) => r.data);
+  }
+  /** POST /api/sessions/:id/messages: stores a message without running (409 while a turn runs). */
+  async addMessage(id: string, message: SessionMessage): Promise<void> {
+    await this.call('addMessage', 'POST', `/api/sessions/${enc(id)}/messages`, { message });
+  }
+  /** POST /api/sessions/batch/delete → counts and the ids that could not be deleted. */
+  batchDelete(ids: string[]): Promise<BatchDeleteSessionsResponse> {
+    return this.call<BatchDeleteSessionsResponse>('batchDelete', 'POST', '/api/sessions/batch/delete', { session_ids: ids }).then((r) => r.data);
   }
   /** DELETE /api/sessions/:id[?wait=true&timeout=] → 200 or 202 (stop still in progress). */
   async deleteSession(id: string, opts: { wait?: boolean; timeout?: string } = {}): Promise<{ stopped: boolean; message: string }> {

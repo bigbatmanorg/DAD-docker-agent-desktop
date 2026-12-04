@@ -2,7 +2,7 @@
 // Tabs and session actions removed; the composer is replaced by the agent picker while the chat
 // has no (existing) agent recorded.
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { AlertTriangle, Clock, FolderClosed, MessagesSquare, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Clock, Eraser, FolderClosed, MessagesSquare, RefreshCw, Sparkles } from 'lucide-react';
 import { basename } from '../../platform/paths.ts';
 import { useRuntime } from '../../stores/runtime.ts';
 import { workspaceActions } from '../../stores/workspace.ts';
@@ -57,6 +57,9 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
   // return below (review U9).
   useConversations((s) => (entry ? s.folders[entry.folder]?.chats[sessionId]?.agent : undefined));
   const recheck = useConversations((s) => s.recheck);
+  const regenerateTitle = useConversations((s) => s.regenerateTitle);
+  const clear = useConversations((s) => s.clear);
+  const titleBusy = useConversations((s) => !!s.titleBusy[sessionId]);
   const stopped = useRuntime((s) => (entry ? s.projects[entry.folder]?.stopped : null) ?? null);
   if (!entry) return null;
   const state = entry.turn?.state;
@@ -91,6 +94,26 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
           ) : null}
           {state && state.transport === 'error' ? <Badge variant="destructive">transport error</Badge> : null}
           <ExportButton entry={entry} title={title || 'Untitled chat'} />
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Regenerate title"
+            title={titleBusy ? 'Making a title…' : 'Regenerate the title with the chat\'s model'}
+            onClick={() => void regenerateTitle(sessionId)}
+            disabled={live || titleBusy || !agent || !all.some((i) => i.kind === 'user')}
+          >
+            {titleBusy ? <Spinner /> : <Sparkles />}
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Clear"
+            title="Clear: a new empty chat with the same folder, agent, model and permission mode (this chat stays in the list)"
+            onClick={() => void clear(sessionId)}
+            disabled={!agent}
+          >
+            <Eraser />
+          </Button>
           <Button size="icon-sm" variant="ghost" aria-label="Reload history from the runtime" title="Reload history from the runtime" onClick={() => void loadHistory(sessionId)} disabled={!!entry.turn?.active}>
             <RefreshCw />
           </Button>

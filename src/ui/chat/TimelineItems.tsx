@@ -1,7 +1,7 @@
 // Ported from apps/desktop/src/features/conversations/TimelineItems.tsx (old project, MIT).
 // Attachments, generated media, fork and edit actions removed (not in v0.2).
 import { RowErrorBoundary } from '../ErrorBoundary.tsx';
-import { AlertTriangle, Bot, Brain, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleSlash, CircleX, Copy, GitBranch, HelpCircle, Info, Link2Off, ShieldQuestion, Terminal, User, Wrench } from 'lucide-react';
+import { AlertTriangle, Bot, Brain, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleSlash, CircleX, Copy, GitBranch, Pencil, HelpCircle, Info, Link2Off, ShieldQuestion, Terminal, User, Wrench } from 'lucide-react';
 import { shownAttachments } from '../../client/attachments.ts';
 import { AttachmentChips } from './AttachmentChips.tsx';
 import { memo, useEffect, useState } from 'react';
@@ -86,25 +86,76 @@ function Bounded({ text, mono = true }: { text: string; mono?: boolean }) {
 const UserItem = memo(function UserItem({ item, chatId }: { item: ItemOf<'user'>; chatId: string }) {
   const files = shownAttachments(item.parts);
   const branch = useConversations((s) => s.branch);
+  const editAndRun = useConversations((s) => s.editAndRun);
   const busy = useConversations((s) => !!s.open[chatId]?.turn?.active);
   const own = item.sessionId === chatId || item.sessionId === null;
+  const [edit, setEdit] = useState<string | null>(null);
+  const run = () => {
+    if (edit === null || !edit.trim()) return;
+    const t = edit;
+    setEdit(null);
+    void editAndRun(chatId, item, t);
+  };
   return (
     <div className="group/user relative rounded-lg bg-accent/60 px-3 py-2">
       <Meta item={item} label="You" icon={<User />} />
-      {own ? (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="absolute bottom-1 right-2 h-6 bg-accent px-1.5 text-[11px] opacity-0 focus-visible:opacity-100 group-hover/user:opacity-100"
-          aria-label="Branch from here"
-          title="New chat with the history before this message; the message goes to its composer"
-          disabled={busy}
-          onClick={() => void branch(chatId, item)}
-        >
-          <GitBranch /> Branch from here
-        </Button>
+      {own && edit === null ? (
+        <div className="absolute bottom-1 right-2 flex gap-1 opacity-0 focus-within:opacity-100 group-hover/user:opacity-100">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-6 bg-accent px-1.5 text-[11px]"
+            aria-label="Edit and run again"
+            title="Edit this message and run it again in a new chat with the history before it"
+            disabled={busy}
+            onClick={() => setEdit(item.text)}
+          >
+            <Pencil /> Edit
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-6 bg-accent px-1.5 text-[11px]"
+            aria-label="Branch from here"
+            title="New chat with the history before this message; the message goes to its composer"
+            disabled={busy}
+            onClick={() => void branch(chatId, item)}
+          >
+            <GitBranch /> Branch from here
+          </Button>
+        </div>
       ) : null}
-      {item.text ? <div className="whitespace-pre-wrap break-words">{item.text}</div> : null}
+      {edit !== null ? (
+        <div className="flex flex-col gap-1.5">
+          <textarea
+            aria-label="Edited message"
+            className="min-h-16 w-full rounded-md border border-input bg-background px-2 py-1.5 text-[13px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            value={edit}
+            autoFocus
+            onChange={(e) => setEdit(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                run();
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setEdit(null);
+              }
+            }}
+          />
+          <div className="flex justify-end gap-1.5 text-[11px] text-muted-foreground">
+            <span className="mr-auto self-center">Runs in a new chat with the history before this message; this chat stays.</span>
+            <Button size="sm" variant="ghost" onClick={() => setEdit(null)}>
+              Cancel
+            </Button>
+            <Button size="sm" onClick={run} disabled={!edit.trim() || busy}>
+              Run
+            </Button>
+          </div>
+        </div>
+      ) : item.text ? (
+        <div className="whitespace-pre-wrap break-words">{item.text}</div>
+      ) : null}
       {files.length ? <div className="mt-1.5"><AttachmentChips items={files} /></div> : null}
     </div>
   );

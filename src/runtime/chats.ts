@@ -1,13 +1,29 @@
 // projects/<key>/chats.json: the agent, model choice, title and last change of each chat
 // (architecture section 4). docker-agent does not record the agent, and a chat keeps the agent of its
 // first run, so DAD records it when the chat is created. Value shape: { "agent": "...", "model":
-// "provider/name" | null, "title": "..." | null, "updated": "<ISO time>" | null }. The title and
-// time let a folder list its chats while its runtime is stopped (0.4). v0.2 wrote the agent name as
+// "provider/name" | null, "title": "..." | null, "updated": "<ISO time>" | null, "favourite": true,
+// "tags": ["..."] }. The title and time let a folder list its chats while its runtime is stopped
+// (0.4); favourite and tags are DAD's own (0.5 milestone 7: docker-agent's `starred` cannot be read
+// back over its API). v0.2 wrote the agent name as
 // a plain string and 0.3 { agent, model }; both are still read.
 import { exists, readText, withLock, writeText } from '../platform/fs.ts';
 import { join } from '../platform/paths.ts';
 
-export interface ChatInfo { agent: string; model: string | null; title?: string | null; updated?: string | null }
+export interface ChatInfo { agent: string; model: string | null; title?: string | null; updated?: string | null; favourite?: boolean; tags?: string[] }
+
+/** Tags as stored: trimmed, without a leading "#", no commas or whitespace inside, unique, at most 20 of 40 characters. */
+export function cleanTags(raw: readonly unknown[]): string[] {
+  const out: string[] = [];
+  for (const t of raw) {
+    if (typeof t !== 'string') continue;
+    const v = t.trim().replace(/^#+/, '').replace(/[\s,]+/g, '-').slice(0, 40);
+    if (v && !out.some((x) => x.toLowerCase() === v.toLowerCase())) out.push(v);
+  }
+  return out.slice(0, 20);
+}
+
+/** "a, #b  c" → ["a", "b", "c"] */
+export const parseTagInput = (text: string): string[] => cleanTags(text.split(/[,\s]+/));
 export type Chats = Record<string, ChatInfo>;
 /** session id -> agent name */
 export type ChatAgents = Record<string, string>;
@@ -23,12 +39,15 @@ export function parseChats(text: string | null): Chats {
     for (const [id, e] of Object.entries(v as Record<string, unknown>)) {
       if (typeof e === 'string' && e) out[id] = { agent: e, model: null };
       else if (e && typeof e === 'object' && typeof (e as ChatInfo).agent === 'string' && (e as ChatInfo).agent) {
-        const { model: m, title: t, updated: u } = e as ChatInfo;
+        const { model: m, title: t, updated: u, favourite: f, tags: g } = e as ChatInfo;
+        const tags = Array.isArray(g) ? cleanTags(g) : [];
         out[id] = {
           agent: (e as ChatInfo).agent,
           model: typeof m === 'string' && m ? m : null,
           ...(typeof t === 'string' ? { title: t } : {}),
           ...(typeof u === 'string' && !Number.isNaN(Date.parse(u)) ? { updated: u } : {}),
+          ...(f === true ? { favourite: true } : {}),
+          ...(tags.length ? { tags } : {}),
         };
       }
     }
@@ -54,6 +73,9 @@ export function patchChats(chats: Chats, sessionId: string, patch: Partial<ChatI
     return next;
   }
   const merged: ChatInfo = Object.assign({ agent: '', model: null }, next[sessionId], patch);
+  // Off and empty are not stored.
+  if (!merged.favourite) delete merged.favourite;
+  if (!merged.tags?.length) delete merged.tags;
   if (merged.agent) next[sessionId] = merged;
   return next;
 }
@@ -103,8 +125,8 @@ export function titleUpdates(chats: Chats, sessions: { id: string; title?: strin
 }
 
 /** The chats of a folder from chats.json, newest first, for a list without a running runtime. */
-export function cachedChatList(chats: Chats): { id: string; title: string | null; updated: string | null; agent: string }[] {
+export function cachedChatList(chats: Chats): { id: string; title: string | null; updated: string | null; agent: string; favourite: boolean; tags: string[] }[] {
   return Object.entries(chats)
-    .map(([id, c]) => ({ id, title: c.title ?? null, updated: c.updated ?? null, agent: c.agent }))
+    .map(([id, c]) => ({ id, title: c.title ?? null, updated: c.updated ?? null, agent: c.agent, favourite: !!c.favourite, tags: c.tags ?? [] }))
     .sort((a, b) => (Date.parse(b.updated ?? '') || 0) - (Date.parse(a.updated ?? '') || 0));
 }

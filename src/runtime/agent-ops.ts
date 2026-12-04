@@ -9,7 +9,7 @@ import { parseProjectAgents, parseProjectDefault, type ProjectAgentsChoice } fro
  * Runs `dad-bridge <command>` (a constant word) with one JSON line on stdin. Returns the error
  * message or null, and the `output` field of the done event.
  */
-async function helperRun(bridge: string, command: 'open' | 'check-agent' | 'git', request: object): Promise<{ error: string | null; output: string }> {
+async function helperRun(bridge: string, command: 'open' | 'check-agent' | 'git' | 'title', request: object): Promise<{ error: string | null; output: string }> {
   const proc = await spawnHelper(bridge, [command]);
   let error: string | null = null;
   let done = false;
@@ -34,6 +34,27 @@ async function helperRun(bridge: string, command: 'open' | 'check-agent' | 'git'
 
 async function helperCall(bridge: string, command: 'open' | 'check-agent', request: object): Promise<string | null> {
   return (await helperRun(bridge, command, request)).error;
+}
+
+/**
+ * How the helper runs docker-agent once with the folder runtime's environment (bridge/debugrun.go):
+ * the binary, its folders under DAD_HOME/engine, DAD_HOME/.env and DAD's variables.
+ */
+export interface EngineRun {
+  runtime: string;
+  configDir: string;
+  dataDir: string;
+  cacheDir: string;
+  envFile: string;
+  env: Record<string, string>;
+  dir: string;
+}
+
+/** A title made by `docker-agent debug title` through `dad-bridge title` (0.5 milestone 7). */
+export async function generateTitle(bridge: string, req: EngineRun & { file: string; model: string; text: string }): Promise<string> {
+  const r = await helperRun(bridge, 'title', req);
+  if (r.error) throw new Error(r.error);
+  return r.output;
 }
 
 /** Opens an http(s) address in the system browser (the helper checks the address again). */

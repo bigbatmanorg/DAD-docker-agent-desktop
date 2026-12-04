@@ -220,6 +220,28 @@ Each fact is marked:
   instruction matches `\$\{args[^}]*\}`. `url:` commands open a URL with `{{session_id}}`
   replaced. **[source]**
 
+## Chat actions (0.5 milestone 7)
+
+Checked in the v1.168.1 source and against the real binary with the mock model
+(`test/integration/chat-actions.test.ts`):
+
+- **Title.** There is no API route that makes a new title. `docker-agent debug title <agent file>
+  <question>` runs the title generator (`pkg/sessiontitle`) once and prints the title on stdout; it
+  takes `--model <provider/model>` and the global `--config-dir`, `--data-dir`, `--cache-dir` and
+  `--env-from-file`. The request reaches the model with the title system prompt and the given
+  text, also when the text starts with `-` (after `--`). `PATCH /api/sessions/:id/title`
+  `{"title"}` stores a title.
+- **Add a message without running.** `POST /api/sessions/:id/messages` with
+  `{"agent_name":"","message":{"role":"user","content":"…"}}` appends the message to the stored
+  session; `GET /api/sessions/:id` lists it at once, and the next run sends it to the model
+  before the new message. While a turn runs the route answers 409 and stores nothing.
+- **Delete several.** `POST /api/sessions/batch/delete` `{"session_ids":[…]}` answers
+  `{"deleted_count","failed_count","failed_ids"}`, and the counts add up to the ids sent (the test
+  sends an unknown id too and checks only that). DAD treats every id in `failed_ids` as not
+  deleted, and skips chats with a running turn itself without sending them.
+- **Starred.** Upstream's `starred` flag can be set but is not returned by the session list, so
+  DAD keeps favourites (and tags) in its own `chats.json`.
+
 ## Safety policies
 
 Per-session mode, `PATCH /api/sessions/:id/safety-policy` with `{ "safety_policy": "<mode>" }`

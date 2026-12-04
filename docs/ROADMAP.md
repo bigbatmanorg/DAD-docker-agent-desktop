@@ -346,7 +346,7 @@ for release tags; the CI suites on both systems and the self-update check run fo
 |---|---|---|
 | 5. Todo list of a chat | 0.5.1 | released |
 | 6. Agent slash commands | 0.5.2 | done (ships in 0.7.0) |
-| 7. Chat actions | 0.5.3 | planned |
+| 7. Chat actions | 0.5.3 | done (ships in 0.7.0) |
 | 8. Usage and activity panel | 0.5.4 | planned |
 | 9. Logs and doctor | 0.5.5 | planned |
 | 10. File browser and diff viewer | 0.5.6 | planned |

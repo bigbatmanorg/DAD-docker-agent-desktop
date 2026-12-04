@@ -99,6 +99,21 @@ than two steps), the header shows **Todo 2/5**; click it for the list with each 
 follows the agent's todo tool results during the turn and is rebuilt from the history when the chat
 is reopened; in a team each agent's list is labelled with its name.
 
+More chat actions:
+
+- **Edit** on a message of yours runs the edited text at once in a new chat with the history
+  before it (the old chat stays).
+- **Regenerate title** (sparkles in the header) asks the chat's model for a new title
+  (docker-agent's title generator); not while a turn runs.
+- **Clear** (eraser) starts a new empty chat with the same folder, agent, model and permission
+  mode; the old chat stays in the list.
+- **Add without running** (next to Send, for plain text) stores your message in the chat without
+  starting a turn; the agent reads it with your next message.
+- In the sidebar, the **star** marks a chat as a favourite and the **tag** button gives it tags.
+  The star next to the search field shows only favourites, and `#tag` in the search filters by
+  tag. **Select chats** (the checklist button) adds checkboxes; **Delete N chats** deletes them
+  after one confirmation and names any chat it skipped because a turn was running.
+
 The chat header has two menus:
 
 - **Model**: "Default" (the default model from the provider settings) or another model for this
