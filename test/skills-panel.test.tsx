@@ -58,39 +58,16 @@ describe('Skills panel', () => {
     const view = await screen.findByRole('group', { name: 'SKILL.md of deploy' });
     expect(view.textContent).toContain('x-owner');
     expect(view.querySelector('strong')?.textContent).toBe('checks');
-    expect(screen.getByRole('button', { name: 'Edit SKILL.md' })).toBeTruthy();
+    expect(screen.getByText(/use Change with builder/)).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Skill review' })));
     await screen.findByRole('group', { name: 'SKILL.md of review' });
-    expect(screen.queryByRole('button', { name: 'Edit SKILL.md' })).toBeNull();
     expect(screen.getByText(/cached copy of a remote skill/)).toBeTruthy();
   });
-  test('edit keeps CRLF and lists again', async () => {
+  test('no edit or create controls: the builder changes skills', async () => {
     render(<SkillsPanel agent="mine" config={config} control={control} />);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: /Show skills/ })));
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Skill deploy' })));
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit SKILL.md' }));
-    const area = screen.getByLabelText('SKILL.md text') as HTMLTextAreaElement;
-    expect(area.value).not.toContain('\r');
-    fireEvent.change(area, { target: { value: area.value.replace('Ship it', 'Ship it safely') } });
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: /Save skill/ })));
-    await waitFor(() => expect(written).toHaveLength(1));
-    expect(written[0]!.path).toBe(DEPLOY);
-    expect(written[0]!.text).toContain('description: Ship it safely\r\n');
-    expect(written[0]!.text).not.toMatch(/[^\r]\n/);
-  });
-  test('new skill in the folder; name checks', async () => {
-    render(<SkillsPanel agent="mine" config={config} control={control} />);
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: /Show skills/ })));
-    fireEvent.click(await screen.findByRole('button', { name: /New skill/ }));
-    fireEvent.change(screen.getByLabelText('Skill name'), { target: { value: 'deploy' } });
-    fireEvent.change(screen.getByLabelText('Skill description'), { target: { value: 'Notes' } });
-    expect(screen.getByText(/already a skill named deploy/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Skill name'), { target: { value: 'notes' } });
-    listed = [...listed, { name: 'notes', description: 'Notes', forked: false, path: '/work/proj/.agents/skills/notes/SKILL.md' }];
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: /Create skill/ })));
-    await waitFor(() => expect(written).toHaveLength(1));
-    expect(written[0]).toEqual({ path: '/work/proj/.agents/skills/notes/SKILL.md', text: '---\nname: notes\ndescription: Notes\n---\n\n# notes\n\nDescribe when and how the agent uses this skill.\n' });
-    await screen.findByRole('group', { name: 'SKILL.md of notes' });
+    expect(screen.queryByRole('button', { name: /Edit SKILL.md|New skill/ })).toBeNull();
   });
   test('an agent without skills says so', () => {
     render(<SkillsPanel agent="mine" config={{ agents: [{ Name: 'root' }] }} control={control} />);

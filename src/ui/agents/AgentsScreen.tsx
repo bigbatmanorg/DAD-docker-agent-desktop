@@ -1,15 +1,16 @@
-// The Agents view (roadmap 0.3 milestone 3): a manager for agent files, not a visual editor. YAML
-// stays the format and is edited as text. Actions: customize a built-in or global agent into a
-// writable layer, create one from a template, edit, open in the system editor, delete, reveal the
-// folder, and choose the default agent (global or for this folder). Every change restarts the
-// runtime, because docker-agent reads agent files once at start.
-import { Bot, Copy, FolderOpen, Pencil, Plus, Save, Star, Trash2, X, ExternalLink } from 'lucide-react';
+// The Agents view: since 0.8 (roadmap milestone 16) a read-mostly overview of each agent — team tree,
+// built-in tools, MCP servers, skills — with Change with builder (a builder chat in a drawer) and
+// Edit YAML in a modal window. Creating agents, skills and MCP servers is the builder's job. Every
+// change restarts the runtime, because docker-agent reads agent files once at start.
+import { Bot, CornerDownRight, ExternalLink, FileCode, FolderOpen, Plus, Save, Star, Trash2, Users, Wand2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { AgentFileConfig } from '../../client/api.ts';
 import { log } from '../../log.ts';
 import { exists, readText, remove, writeText } from '../../platform/fs.ts';
+import { useConversations } from '../../stores/conversations.ts';
 import { basename, dirname, join } from '../../platform/paths.ts';
-import { agentNameProblem, agentsDir, agentTemplate, customizeTargets, instructionFiles, type AgentKind, type AgentLocation } from '../../runtime/agent-files.ts';
+import { agentsDir, customizeTargets, instructionFiles, type AgentLocation } from '../../runtime/agent-files.ts';
+import { builderPrompt, teamTree, type TeamNode } from '../../runtime/overview.ts';
 import { checkAgentText, openWithSystem, saveFolderDefault, saveProjectAgents } from '../../runtime/agent-ops.ts';
 import { dadFiles, fsStageOps } from '../../runtime/staging.ts';
 import { setFolderAgents, useAgentControl, useAgents, useFolderDefault, useProjectAgents } from '../../stores/agents.ts';
@@ -28,7 +29,9 @@ import { MemoryNavItem, MemoryPanel } from './MemoryPanel.tsx';
 const MEMORY_VIEW = '\u0000memory';
 import { Button } from '../kit/button.tsx';
 import { confirmAction } from '../kit/confirm.tsx';
-import { Input, Textarea } from '../kit/input.tsx';
+import { Textarea } from '../kit/input.tsx';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../kit/dialog.tsx';
+import { ConversationView } from '../chat/ConversationView.tsx';
 import { CodeBlock } from '../Markdown.tsx';
 import { cn } from '../utils.ts';
 
@@ -121,95 +124,117 @@ function FolderAgentsChoice() {
   );
 }
 
-function NewAgentForm({ onDone }: { onDone: () => void }) {
+/** A team member in the overview: name, model, description, built-in tool chips, then its sub-agents. */
+function TeamNodeView({ node, depth }: { node: TeamNode; depth: number }) {
+  return (
+    <li className="flex flex-col gap-1" aria-label={`Member ${node.name}`}>
+      <div className="flex flex-col gap-0.5 rounded-md border bg-card px-2 py-1.5" style={{ marginLeft: depth * 16 }}>
+        <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+          {depth ? <CornerDownRight className="size-3 text-muted-foreground" /> : <Users className="size-3.5 text-muted-foreground" />}
+          <span className="font-medium">{node.name}</span>
+          <span className="font-mono text-[11px] text-muted-foreground">{node.model && node.model !== 'auto' ? node.model : 'default model'}</span>
+          {node.tools.map((t) => <Badge key={t} variant="outline" className="text-[10px]">{t}</Badge>)}
+          {node.mcp ? <Badge variant="outline" className="text-[10px]">{node.mcp} MCP</Badge> : null}
+        </div>
+        {node.description ? <span className="line-clamp-2 text-[11px] text-muted-foreground">{node.description}</span> : null}
+      </div>
+      {node.children.length ? <ul className="flex flex-col gap-1">{node.children.map((c) => <TeamNodeView key={c.name} node={c} depth={depth + 1} />)}</ul> : null}
+    </li>
+  );
+}
+
+/**
+ * Edit YAML in a modal window (milestone 16): check with docker-agent, write, restart, and put the
+ * previous file back when the restarted runtime rejects it. A built-in agent is saved as a copy in
+ * the layer the user picks first.
+ */
+function YamlDialog({ agent, text, onClose, onSaved }: { agent: AgentInfo; text: string; onClose(): void; onSaved(next: string): void }) {
   const control = useAgentControl();
-  const agents = useFolderAgents(control?.folder);
   const select = useAgents((s) => s.select);
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [kind, setKind] = useState<AgentKind>('single');
-  const [location, setLocation] = useState<AgentLocation>('project');
+  const [draft, setDraft] = useState(text);
+  const [to, setTo] = useState<AgentLocation | null>(agent.source === 'built-in' ? null : agent.source);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const create = async () => {
-    if (!control) return;
-    const n = name.trim();
-    const p = agentNameProblem(n, agents.map((a) => a.name));
-    if (p) return setProblem(p);
-    const dir = agentsDir(location, control.home, control.folder, join);
-    const file = join(dir, `${n}.yaml`);
-    if (await exists(file)) return setProblem(`${file} already exists.`);
-    if (location === 'project') {
-      const ok = await confirmAction({
-        title: 'Create the agent in this folder?',
-        body: `DAD writes ${file}. It creates the .dad folder in your project only when you add a project agent like this.${folderAgentsNote()}`,
-        confirmLabel: 'Create',
-      });
-      if (!ok) return;
-    }
+  const targets = customizeTargets(agent.source);
+  const save = async () => {
+    if (!control || !to) return;
     setBusy(true);
     setProblem(null);
     try {
-      const text = agentTemplate(n, description, kind);
-      const err = await checkAgentText(control.bridge, control.runtime, control.home, n, text, useSettings.getState().settings.genUi.instructions);
-      if (err) return setProblem(err);
-      await writeText(file, text);
-      if (location === 'project') await allowFolderAgents(control.folder, control.projectDir);
-      await log(`agents: created ${file}`);
-      const r = await restartAfter(`Added the agent “${n}”.`, file);
-      if (r && r !== 'cancelled') return setProblem(r);
-      select(n);
-      onDone();
+      const file = agent.source === to ? agent.path : join(agentsDir(to, control.home, control.folder, join), `${agent.name}.yaml`);
+      const copy = file !== agent.path;
+      if (copy && (await exists(file))) throw new Error(`${file} already exists.`);
+      if (copy && to === 'project') {
+        const ok = await confirmAction({
+          title: `Save “${agent.name}” for this folder?`,
+          body: `DAD writes ${file}; it is used in this folder instead of the ${agent.source} agent. This creates a .dad folder in your project.${folderAgentsNote()}`,
+          confirmLabel: 'Save',
+        });
+        if (!ok) return;
+      }
+      const err = await checkAgentText(control.bridge, control.runtime, control.home, agent.name, draft, useSettings.getState().settings.genUi.instructions);
+      if (err) throw new Error(err);
+      await writeText(file, draft);
+      if (copy && to === 'project') await allowFolderAgents(control.folder, control.projectDir);
+      await log(`agents: saved ${file}`);
+      const putBack = async () => (copy ? remove(file) : writeText(file, text));
+      const r = await restartAfter(`Saved “${agent.name}”${copy ? ` for ${LOCATION_LABEL[to]}` : ''}.`, file);
+      if (r === 'cancelled') {
+        await putBack();
+        throw new Error('Not saved: the restart was cancelled, so the previous file was put back.');
+      }
+      if (r) {
+        await putBack();
+        await restartAfter(`Put the previous “${agent.name}” back.`, null);
+        throw new Error(`docker-agent rejected the file; the previous version is back in place.\n\n${r}`);
+      }
+      if (copy) select(agent.name);
+      else onSaved(draft);
+      onClose();
     } catch (e) {
-      // The form never stays busy (review U14).
       setProblem(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
   };
   return (
-    <section aria-label="New agent" className="flex max-w-xl flex-col gap-3">
-      <h3 className="text-[13px] font-semibold">New agent</h3>
-      <label className="flex flex-col gap-1 text-xs">
-        Name (file name)
-        <Input id="agentName" value={name} onChange={(e) => setName(e.target.value)} placeholder="my-agent" autoFocus />
-      </label>
-      <label className="flex flex-col gap-1 text-xs">
-        Description (one line)
-        <Input id="agentDescription" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What this agent is for" />
-      </label>
-      <fieldset className="flex flex-wrap gap-4 text-xs">
-        <legend className="mb-1">Kind</legend>
-        {(['single', 'team'] as const).map((k) => (
-          <label key={k} className="flex items-center gap-1.5">
-            <input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} aria-label={k === 'single' ? 'Single agent' : 'Team'} />
-            {k === 'single' ? 'Single agent' : 'Team (a lead with a worker and a reviewer)'}
-          </label>
-        ))}
-      </fieldset>
-      <fieldset className="flex flex-wrap gap-4 text-xs">
-        <legend className="mb-1">Where</legend>
-        {(['project', 'global'] as const).map((l) => (
-          <label key={l} className="flex items-center gap-1.5">
-            <input type="radio" name="location" checked={location === l} onChange={() => setLocation(l)} aria-label={l === 'project' ? 'This folder' : 'All folders'} />
-            {l === 'project' ? 'This folder (.dad/agents)' : 'All folders (~/.dad/agents)'}
-          </label>
-        ))}
-      </fieldset>
-      {problem ? <pre className="whitespace-pre-wrap rounded-md bg-destructive/10 p-2 text-xs text-destructive" role="alert">{problem}</pre> : null}
-      <div className="flex gap-2">
-        <Button onClick={() => void create()} disabled={busy || !name.trim()}>
-          <Plus /> Create
-        </Button>
-        <Button variant="ghost" onClick={onDone} disabled={busy}>
-          Cancel
-        </Button>
-      </div>
-    </section>
+    <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
+      <DialogContent wide aria-describedby={undefined} className="flex max-h-[85vh] flex-col">
+        <DialogHeader>
+          <DialogTitle>{agent.name}.yaml</DialogTitle>
+        </DialogHeader>
+        {to === null ? (
+          <div className="flex flex-col gap-2 text-[13px]" role="group" aria-label="Where to save">
+            <span>“{agent.name}” is built in. Your edited copy replaces it:</span>
+            <div className="flex gap-2">
+              {targets.map((t) => (
+                <Button key={t} variant="outline" onClick={() => setTo(t)}>
+                  {t === 'project' ? 'In this folder' : 'In all folders'}
+                </Button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <>
+            <Textarea aria-label="Agent YAML" spellCheck={false} wrap="off" autoFocus className="min-h-[50vh] flex-1 whitespace-pre font-mono text-xs" value={draft} onChange={(e) => setDraft(e.target.value)} />
+            {problem ? <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-destructive/10 p-2 text-xs text-destructive" role="alert">{problem}</pre> : null}
+            <DialogFooter className="items-center">
+              <span className="mr-auto text-[11px] text-muted-foreground">
+                {agent.source === 'built-in' || agent.source !== to ? `Saved as a copy for ${LOCATION_LABEL[to]}. ` : ''}Saving checks the file with docker-agent, then restarts the runtime.
+              </span>
+              <Button variant="ghost" disabled={busy} onClick={onClose}>Cancel</Button>
+              <Button disabled={busy || draft === text && agent.source === to} onClick={() => void save()}>
+                <Save /> Save
+              </Button>
+            </DialogFooter>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
-function AgentDetail({ agent }: { agent: AgentInfo }) {
+function AgentDetail({ agent, onBuilder }: { agent: AgentInfo; onBuilder(agent: AgentInfo): void }) {
   const control = useAgentControl();
   const api = useFolderApi(control?.folder);
   const folderDefault = useFolderDefault(control?.folder);
@@ -218,15 +243,14 @@ function AgentDetail({ agent }: { agent: AgentInfo }) {
   const updateSettings = useSettings((s) => s.update);
   const [text, setText] = useState<string | null>(null);
   const [config, setConfig] = useState<AgentFileConfig | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const writable = agent.source !== 'built-in';
 
-  // A restart replaces the api object: reload only the parsed config then, never the editor text.
   useEffect(() => {
     setText(null);
-    setEditing(null);
+    setEditing(false);
     setProblem(null);
     readAgentText(agent).then(setText, (e) => setProblem(`Could not read the file: ${String(e)}`));
   }, [agent.name, agent.path]);
@@ -247,58 +271,10 @@ function AgentDetail({ agent }: { agent: AgentInfo }) {
     }
   };
 
-  const customize = (to: AgentLocation) => guard(async () => {
-    if (!control || text === null) return;
-    const file = join(agentsDir(to, control.home, control.folder, join), `${agent.name}.yaml`);
-    if (await exists(file)) throw new Error(`${file} already exists.`);
-    const ok = await confirmAction({
-      title: `Customize “${agent.name}”?`,
-      body: to === 'project'
-        ? `DAD copies it to ${file}; the copy is used in this folder instead of the ${agent.source} agent. This is the only case where DAD creates a .dad folder in your project.${folderAgentsNote()}`
-        : `DAD copies it to ${file}; the copy is used in every folder instead of the built-in agent.`,
-      confirmLabel: 'Customize',
-    });
-    if (!ok) return;
-    await writeText(file, text);
-    if (to === 'project') await allowFolderAgents(control.folder, control.projectDir);
-    await log(`agents: customized ${agent.name} into ${file}`);
-    const r = await restartAfter(`Customized “${agent.name}” for ${LOCATION_LABEL[to]}.`, file);
-    if (r && r !== 'cancelled') throw new Error(r);
-    select(agent.name);
-  });
-
-  /** Checks `next` with docker-agent, replaces the file and restarts; puts the old file back on failure. */
-  const saveText = async (next: string, reason: string) => {
-    if (!control || text === null) return;
-    // 1. docker-agent checks the new text without touching the running runtime.
-    const err = await checkAgentText(control.bridge, control.runtime, control.home, agent.name, next, useSettings.getState().settings.genUi.instructions);
-    if (err) throw new Error(err);
-    // 2. Replace the file and restart; if docker-agent still rejects it, put the old file back.
-    await writeText(agent.path, next);
-    await log(`agents: saved ${agent.path}`);
-    const r = await restartAfter(reason, agent.path);
-    if (r === 'cancelled') {
-      await writeText(agent.path, text);
-      throw new Error('Not saved: the restart was cancelled, so the previous file was put back.');
-    }
-    if (r) {
-      await writeText(agent.path, text);
-      await restartAfter(`Put the previous “${agent.name}” back.`, null);
-      throw new Error(`docker-agent rejected the file; the previous version is back in place.\n\n${r}`);
-    }
-    setText(next);
-  };
-
-  const save = () => guard(async () => {
-    if (editing === null) return;
-    await saveText(editing, `Saved “${agent.name}”.`);
-    setEditing(null);
-  });
-
   const del = () => guard(async () => {
     const ok = await confirmAction({
       title: `Delete “${agent.name}”?`,
-      body: `${agent.path} is deleted.${agent.source === 'project' || agent.source === 'global' ? ' A built-in or global agent of the same name is used again, if there is one.' : ''} Chats that use this agent need another agent before their next message.`,
+      body: `${agent.path} is deleted. A built-in or global agent of the same name is used again, if there is one. Chats that use this agent need another agent before their next message.`,
       confirmLabel: 'Delete',
       destructive: true,
     });
@@ -327,8 +303,8 @@ function AgentDetail({ agent }: { agent: AgentInfo }) {
     toast(next ? `“${agent.name}” is this folder's default agent` : 'This folder uses the global default agent again');
   });
 
-  const members = (config?.agents ?? []).map((a) => ({ name: a.Name ?? a.name ?? '?', model: a.model ?? '', subs: a.sub_agents ?? [] }));
-  const root = members.find((m) => m.name === 'root') ?? members[0];
+  const tree = teamTree(config);
+  const team = tree.length > 1 || !!tree[0]?.children.length;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4" aria-label={`Agent ${agent.name}`}>
@@ -338,35 +314,28 @@ function AgentDetail({ agent }: { agent: AgentInfo }) {
         <Badge variant={agent.source === 'built-in' ? 'default' : 'primary'}>{agent.source}</Badge>
         {globalDefault === agent.name ? <Badge variant="outline">default</Badge> : null}
         {folderDefault === agent.name ? <Badge variant="outline">default in this folder</Badge> : null}
+        <span className="ml-auto flex items-center gap-1 text-xs">
+          <span className="text-muted-foreground">Model</span>
+          <AgentModelMenu agent={agent.name} team={team} />
+        </span>
       </div>
-      <p className="text-[13px]">{agent.description}</p>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-        {agent.source !== 'built-in' ? (<><dt className="text-muted-foreground">File</dt><dd className="break-all font-mono">{agent.path}</dd></>) : null}
-        <dt className="pt-1 text-muted-foreground">Model</dt>
-        <dd><AgentModelMenu agent={agent.name} team={!!root?.subs.length} /></dd>
-        {root ? (<><dt className="text-muted-foreground">In the file</dt><dd className="font-mono">{root.model || 'auto'}{root.model === 'auto' || !root.model ? ' (the default model from settings)' : ''}</dd></>) : null}
-        {root?.subs.length ? (<><dt className="text-muted-foreground">Sub-agents</dt><dd>{members.filter((m) => m !== root).map((m) => `${m.name} (${m.model || 'auto'})`).join(', ')}</dd></>) : null}
-      </dl>
+      {agent.description ? <p className="text-[13px]">{agent.description}</p> : null}
       <div className="flex flex-wrap gap-2">
-        {customizeTargets(agent.source).map((to) => (
-          <Button key={to} size="sm" variant="outline" disabled={busy || text === null} onClick={() => void customize(to)}>
-            <Copy /> {to === 'project' ? 'Customize for this folder' : 'Customize for all folders'}
-          </Button>
-        ))}
-        {writable && editing === null ? (
-          <Button size="sm" variant="outline" disabled={busy || text === null} onClick={() => setEditing(text)}>
-            <Pencil /> Edit
-          </Button>
-        ) : null}
+        <Button size="sm" disabled={busy || !control} onClick={() => onBuilder(agent)}>
+          <Wand2 /> Change with builder
+        </Button>
+        <Button size="sm" variant="outline" disabled={busy || text === null} onClick={() => setEditing(true)}>
+          <FileCode /> Edit YAML
+        </Button>
         {writable ? (
           <>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => void open(agent.path)}>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void open(agent.path)}>
               <ExternalLink /> Open in editor
             </Button>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => void open(dirname(agent.path))}>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void open(dirname(agent.path))}>
               <FolderOpen /> Reveal folder
             </Button>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => void del()} aria-label={`Delete ${agent.name}`}>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void del()} aria-label={`Delete ${agent.name}`}>
               <Trash2 /> Delete
             </Button>
           </>
@@ -381,28 +350,38 @@ function AgentDetail({ agent }: { agent: AgentInfo }) {
         </Button>
       </div>
       {problem ? <pre className="max-h-40 shrink-0 overflow-auto whitespace-pre-wrap rounded-md bg-destructive/10 p-2 text-xs text-destructive" role="alert">{problem}</pre> : null}
-      {editing === null ? <McpPanel agent={agent.name} config={config} control={control} text={text} writable={writable} saveText={saveText} /> : null}
-      {editing === null ? <SkillsPanel agent={agent.name} config={config} control={control} /> : null}
-      {editing !== null ? (
-        <div className="flex min-h-80 flex-1 flex-col gap-2">
-          <Textarea aria-label="Agent YAML" spellCheck={false} wrap="off" className="min-h-80 flex-1 whitespace-pre font-mono text-xs" value={editing} onChange={(e) => setEditing(e.target.value)} />
-          <div className="flex gap-2">
-            <Button size="sm" disabled={busy} onClick={() => void save()}>
-              <Save /> Save
-            </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setEditing(null); setProblem(null); }}>
-              <X /> Cancel
-            </Button>
-            <span className="self-center text-[11px] text-muted-foreground">Saving checks the file with docker-agent, then restarts the runtime.</span>
-          </div>
-        </div>
-      ) : text !== null ? (
-        <div className="min-h-0 text-xs" aria-label="Agent file">
-          <CodeBlock code={text} lang="yaml" />
-          {agent.source === 'built-in' ? <InstructionFiles yaml={text} /> : null}
-        </div>
+      {tree.length ? (
+        <section aria-label={team ? 'Team' : 'Tools'} className="flex flex-col gap-1.5">
+          <h3 className="text-[12px] font-semibold">{team ? 'Team' : 'Built-in tools'}</h3>
+          <ul className="flex flex-col gap-1">{tree.map((n) => <TeamNodeView key={n.name} node={n} depth={0} />)}</ul>
+        </section>
       ) : null}
+      <McpPanel agent={agent.name} config={config} control={control} />
+      <SkillsPanel agent={agent.name} config={config} control={control} />
+      {agent.source === 'built-in' && text !== null ? <InstructionFiles yaml={text} /> : null}
+      {editing && text !== null ? <YamlDialog agent={agent} text={text} onClose={() => setEditing(false)} onSaved={setText} /> : null}
     </div>
+  );
+}
+
+/**
+ * Change with builder (milestone 16): a builder chat in a drawer of the Agents screen, started with
+ * one line of context. It is a normal chat (it stays in the chat list) and ends with the Apply card.
+ */
+function BuilderDrawer({ sessionId, onClose }: { sessionId: string; onClose(): void }) {
+  return (
+    <aside aria-label="Builder chat" className="flex w-[min(480px,45%)] shrink-0 flex-col border-l bg-background">
+      <div className="flex items-center gap-2 border-b px-3 py-2 text-[13px] font-semibold">
+        <Wand2 className="size-4 text-primary" /> Builder
+        <span className="text-[11px] font-normal text-muted-foreground">Changes wait for Apply.</span>
+        <Button size="icon" variant="ghost" className="ml-auto" aria-label="Close the builder chat" onClick={onClose}>
+          <X />
+        </Button>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <ConversationView sessionId={sessionId} />
+      </div>
+    </aside>
   );
 }
 
@@ -495,15 +474,29 @@ export function AgentsScreen() {
   const selected = useAgents((s) => s.selected);
   const select = useAgents((s) => s.select);
   const defaultAgent = useDefaultAgent(folder);
-  const [creating, setCreating] = useState(false);
+  const hasBuilder = agents.some((a) => a.name === 'builder');
+  const [drawer, setDrawer] = useState<string | null>(null);
   const agent = control ? agents.find((a) => a.name === selected) ?? null : null;
+  useEffect(() => setDrawer(null), [folder]);
+  const openBuilder = async (target: AgentInfo | null) => {
+    if (!folder) return;
+    const conv = useConversations.getState();
+    const id = await conv.createSession(folder, 'builder');
+    if (!id) {
+      useToasts.getState().push({ level: 'error', title: 'Could not start a builder chat', body: useConversations.getState().createError ?? undefined });
+      return;
+    }
+    conv.setDraft(id, { text: builderPrompt(target), files: [] });
+    await log(`agents: builder chat ${id} for ${target ? target.name : 'a new agent'}`);
+    setDrawer(id);
+  };
   return (
     <div className="flex h-full min-h-0">
       <div className="flex w-60 shrink-0 flex-col gap-1 border-r p-2">
         <FolderPicker />
         <div className="flex items-center justify-between px-1">
           <h2 className="text-[13px] font-semibold">Agents</h2>
-          <Button size="sm" variant="outline" onClick={() => { setCreating(true); select(null); }}>
+          <Button size="sm" variant="outline" disabled={!control || !hasBuilder} title="Describe the agent; the builder writes it." onClick={() => void openBuilder(null)}>
             <Plus /> New agent
           </Button>
         </div>
@@ -512,9 +505,9 @@ export function AgentsScreen() {
           {agents.map((a) => (
             <button
               key={a.name}
-              className={cn('flex flex-col items-start rounded-md px-2 py-1.5 text-left hover:bg-accent', a.name === selected && !creating && 'bg-accent')}
+              className={cn('flex flex-col items-start rounded-md px-2 py-1.5 text-left hover:bg-accent', a.name === selected && 'bg-accent')}
               aria-current={a.name === selected ? 'page' : undefined}
-              onClick={() => { setCreating(false); select(a.name); }}
+              onClick={() => select(a.name)}
             >
               <span className="flex items-center gap-1.5 text-[13px] font-medium">
                 {a.name}
@@ -525,21 +518,20 @@ export function AgentsScreen() {
             </button>
           ))}
           <div className="mt-1 border-t pt-1">
-            <MemoryNavItem active={selected === MEMORY_VIEW && !creating} onClick={() => { setCreating(false); select(MEMORY_VIEW); }} />
+            <MemoryNavItem active={selected === MEMORY_VIEW} onClick={() => select(MEMORY_VIEW)} />
           </div>
         </nav>
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        {selected === MEMORY_VIEW && !creating ? (
+        {selected === MEMORY_VIEW ? (
           <MemoryPanel />
-        ) : creating ? (
-          <div className="overflow-y-auto p-4"><NewAgentForm onDone={() => setCreating(false)} /></div>
         ) : agent ? (
-          <AgentDetail key={agent.name + agent.path} agent={agent} />
+          <AgentDetail key={agent.name + agent.path} agent={agent} onBuilder={(a) => void openBuilder(a)} />
         ) : (
-          <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">Choose an agent on the left, or create one.</div>
+          <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">Choose an agent on the left, or create one with the builder.</div>
         )}
       </div>
+      {drawer ? <BuilderDrawer sessionId={drawer} onClose={() => setDrawer(null)} /> : null}
     </div>
   );
 }

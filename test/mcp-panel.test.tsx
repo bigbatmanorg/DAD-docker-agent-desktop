@@ -38,7 +38,6 @@ const config = { agents: [{ Name: 'root', toolsets: [
   { type: 'mcp', name: 'gh', remote: { url: 'https://api.example.com/mcp', headers: { Authorization: 'Bearer abc-secret' } } },
 ] }] };
 const control = { home: '/h', folder: '/f', projectDir: '/p', bridge: '/b', runtime: '/r', restart: async () => null };
-const TEXT = 'agents:\n  root:\n    model: auto\n    toolsets:\n      - type: mcp\n        name: fixture\n';
 
 beforeEach(() => {
   calls.length = 0;
@@ -48,7 +47,7 @@ afterEach(cleanup);
 
 describe('MCP servers panel', () => {
   test('servers without secret values; tools on request; signed-in state and sign out', async () => {
-    render(<><McpPanel agent="mine" config={config} control={control} text={TEXT} writable saveText={async () => {}} /><ConfirmHost /></>);
+    render(<><McpPanel agent="mine" config={config} control={control} /><ConfirmHost /></>);
     const panel = screen.getByRole('region', { name: 'MCP servers' });
     expect(panel.textContent).toContain('FIXTURE_TOKEN');
     expect(panel.textContent).toContain('Authorization');
@@ -63,32 +62,9 @@ describe('MCP servers panel', () => {
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Sign out' })));
     await waitFor(() => expect(calls.find((c) => c.what === 'remove')?.arg).toBe('https://api.example.com/mcp'));
   });
-  test('add a local server with a secret: the key goes to .env, the YAML names it', async () => {
-    const saved: string[] = [];
-    render(<McpPanel agent="mine" config={config} control={control} text={TEXT} writable saveText={async (t) => void saved.push(t)} />);
-    fireEvent.click(screen.getByRole('button', { name: /Add a server/ }));
-    fireEvent.change(screen.getByLabelText('Server name'), { target: { value: 'notes' } });
-    fireEvent.change(screen.getByLabelText('Server command'), { target: { value: 'npx' } });
-    fireEvent.change(screen.getByLabelText('Server arguments'), { target: { value: '-y\nnotes-server' } });
-    fireEvent.change(screen.getByLabelText('Secret name'), { target: { value: 'NOTES_TOKEN' } });
-    fireEvent.change(screen.getByLabelText('Secret value'), { target: { value: 'tok-123456789' } });
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: /Add server/ })));
-    await waitFor(() => expect(saved).toHaveLength(1));
-    expect(calls.find((c) => c.what === 'key')?.arg).toEqual(['NOTES_TOKEN', 'tok-123456789']);
-    expect(saved[0]).toContain('        name: "notes"\n        command: "npx"\n        args: ["-y", "notes-server"]\n        env:\n          NOTES_TOKEN: "${NOTES_TOKEN}"');
-    expect(saved[0]).not.toContain('tok-123456789');
-  });
-  test('a taken name and a built-in agent', () => {
-    const { unmount } = render(<McpPanel agent="mine" config={config} control={control} text={TEXT} writable saveText={async () => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /Add a server/ }));
-    fireEvent.change(screen.getByLabelText('Server name'), { target: { value: 'fixture' } });
-    fireEvent.change(screen.getByLabelText('Server command'), { target: { value: 'x' } });
-    expect(screen.getByText(/already has a server named fixture/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: /Add server/ }) as HTMLButtonElement).disabled).toBe(true);
-    unmount();
-    render(<McpPanel agent="assistant" config={{ agents: [{ Name: 'root', toolsets: [] }] }} control={control} text={TEXT} writable={false} saveText={async () => {}} />);
+  test('no add form; an agent without servers points to the builder', () => {
+    render(<McpPanel agent="assistant" config={{ agents: [{ Name: 'root', toolsets: [] }] }} control={control} />);
     expect(screen.queryByRole('button', { name: /Add a server/ })).toBeNull();
-    expect(screen.getByText(/customize it first/)).toBeTruthy();
-    expect(screen.getByText(/uses no MCP server/)).toBeTruthy();
+    expect(screen.getByText(/uses no MCP server. To add one, use Change with builder/)).toBeTruthy();
   });
 });

@@ -1,9 +1,8 @@
 // MCP servers of an agent (roadmap 0.5 milestone 11), on the Agents screen: the servers the
 // resolved agent file configures (env and header values are never shown), their tools through
-// `dad-bridge toolsets`, sign in and out of remote servers through `dad-bridge oauth`, and a form
-// that adds a server to a global or project agent through the screen's check-then-replace save.
-// A secret the server needs goes into DAD_HOME/.env (write-private); the YAML names it only.
-import { KeyRound, LogIn, LogOut, Plug, Plus, RefreshCw, Wrench, X } from 'lucide-react';
+// `dad-bridge toolsets`, and sign in and out of remote servers through `dad-bridge oauth`. Since 0.8
+// the builder agent adds servers (roadmap milestone 16).
+import { KeyRound, LogIn, LogOut, Plug, RefreshCw, Wrench } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { AgentFileConfig } from '../../client/api.ts';
 import { log } from '../../log.ts';
@@ -12,8 +11,7 @@ import { exists } from '../../platform/fs.ts';
 import { join } from '../../platform/paths.ts';
 import { engineRun, listToolsets, oauthList, oauthLogin, oauthRemove, type EngineRun, type OAuthToken } from '../../runtime/agent-ops.ts';
 import { engineEnv, engineSetup } from '../../runtime/engine-config.ts';
-import { addToolset, mcpServers, parseToolsets, serverProblem, toolsetLines, toolsOf, type AgentTools, type McpServer, type NewServer, type ToolInfo } from '../../runtime/mcp.ts';
-import { saveKey } from '../../runtime/secrets.ts';
+import { mcpServers, parseToolsets, toolsOf, type AgentTools, type McpServer, type ToolInfo } from '../../runtime/mcp.ts';
 import { stagedAgentsDir } from '../../runtime/staging.ts';
 import type { AgentControl } from '../../stores/agents.ts';
 import { errText } from '../../stores/conversations.ts';
@@ -22,8 +20,7 @@ import { useToasts } from '../../stores/toasts.ts';
 import { Badge } from '../kit/badge.tsx';
 import { Button } from '../kit/button.tsx';
 import { confirmAction } from '../kit/confirm.tsx';
-import { Input, Label, Textarea } from '../kit/input.tsx';
-import { Select, Spinner } from '../kit/misc.tsx';
+import { Spinner } from '../kit/misc.tsx';
 
 type Config = AgentFileConfig;
 
@@ -91,87 +88,13 @@ function ServerCard({ s, list, token, team, onSignIn, onSignOut, busy }: {
   );
 }
 
-const EMPTY: NewServer = { name: '', kind: 'local', command: '', args: [], url: '', transport: 'streamable', tools: [], secretVar: '' };
-
-function AddServerForm({ members, taken, onAdd, onCancel }: { members: string[]; taken: (agent: string) => string[]; onAdd(agent: string, s: NewServer, secret: string): Promise<void>; onCancel(): void }) {
-  const [s, setS] = useState<NewServer>(EMPTY);
-  const [args, setArgs] = useState('');
-  const [tools, setTools] = useState('');
-  const [secret, setSecret] = useState('');
-  const [member, setMember] = useState(members.includes('root') ? 'root' : members[0] ?? 'root');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const full: NewServer = { ...s, args: args.split('\n').map((a) => a.trim()).filter(Boolean), tools: tools.split(',').map((t) => t.trim()).filter(Boolean) };
-  const problem = serverProblem(full, taken(member)) ?? (secret && !s.secretVar ? 'Give the secret a name.' : null);
-  const submit = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await onAdd(member, full, secret);
-    } catch (e) {
-      setError(errText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const field = (label: string, el: React.ReactNode) => (
-    <div className="flex flex-col gap-1">
-      <Label>{label}</Label>
-      {el}
-    </div>
-  );
-  return (
-    <div className="flex flex-col gap-2 rounded-md border p-3 text-xs" role="group" aria-label="Add an MCP server">
-      <div className="grid grid-cols-2 gap-2 max-md:grid-cols-1">
-        {field('Name', <Input aria-label="Server name" value={s.name} onChange={(e) => setS({ ...s, name: e.target.value })} placeholder="notes" />)}
-        {members.length > 1 ? field('Agent in the file', <Select value={member} onValueChange={setMember} options={members.map((m) => ({ value: m, label: m }))} ariaLabel="Agent in the file" />) : null}
-        {field('Kind', <Select value={s.kind} onValueChange={(k) => setS({ ...s, kind: k as NewServer['kind'] })} options={[{ value: 'local', label: 'Local command (stdio)' }, { value: 'remote', label: 'Remote address (HTTP)' }]} ariaLabel="Server kind" />)}
-      </div>
-      {s.kind === 'local' ? (
-        <>
-          {field('Command', <Input aria-label="Server command" value={s.command} onChange={(e) => setS({ ...s, command: e.target.value })} placeholder="npx" />)}
-          {field('Arguments, one per line', <Textarea aria-label="Server arguments" rows={3} value={args} onChange={(e) => setArgs(e.target.value)} placeholder={'-y\n@modelcontextprotocol/server-everything'} className="font-mono text-xs" />)}
-        </>
-      ) : (
-        <div className="grid grid-cols-[1fr_auto] gap-2">
-          {field('Address', <Input aria-label="Server address" value={s.url} onChange={(e) => setS({ ...s, url: e.target.value })} placeholder="https://example.com/mcp" />)}
-          {field('Transport', <Select value={s.transport} onValueChange={(t) => setS({ ...s, transport: t as NewServer['transport'] })} options={[{ value: 'streamable', label: 'Streamable HTTP' }, { value: 'sse', label: 'SSE' }]} ariaLabel="Transport" className="w-40" />)}
-        </div>
-      )}
-      {field('Only these tools (optional, comma-separated)', <Input aria-label="Tool filter" value={tools} onChange={(e) => setTools(e.target.value)} placeholder="search, read" />)}
-      <div className="grid grid-cols-2 gap-2 max-md:grid-cols-1">
-        {field(s.kind === 'local' ? 'Secret as environment variable (optional)' : 'Secret as Bearer token (optional)', <Input aria-label="Secret name" value={s.secretVar} onChange={(e) => setS({ ...s, secretVar: e.target.value })} placeholder="NOTES_TOKEN" />)}
-        {field('Secret value', <Input aria-label="Secret value" type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="stored only in DAD's key file" />)}
-      </div>
-      <p className="text-[11px] text-muted-foreground">
-        The secret goes into DAD's key file (<span className="font-mono">.env</span>), never into the agent file, which refers to it by name. Leave the value empty to keep a value already saved under that name.
-      </p>
-      {error ? <pre role="alert" className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-destructive/10 p-2 text-destructive">{error}</pre> : null}
-      <div className="flex items-center gap-2">
-        <Button size="sm" disabled={busy || !!problem} onClick={() => void submit()}>
-          {busy ? <Spinner /> : <Plus />} Add server
-        </Button>
-        <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
-          <X /> Cancel
-        </Button>
-        <span className="text-[11px] text-muted-foreground">{problem ?? 'Adding checks the file with docker-agent, then restarts the runtime.'}</span>
-      </div>
-    </div>
-  );
-}
-
-export function McpPanel({ agent, config, control, text, writable, saveText }: {
-  agent: string; config: Config | null; control: AgentControl | null; text: string | null; writable: boolean;
-  /** The Agents screen's check-then-replace save of the agent file (restarts the runtime). */
-  saveText(next: string, reason: string): Promise<void>;
-}) {
+export function McpPanel({ agent, config, control }: { agent: string; config: Config | null; control: AgentControl | null }) {
   const servers = mcpServers(config);
   const members = (config?.agents ?? []).map((a) => a.Name ?? a.name ?? '?');
   const [tools, setTools] = useState<AgentTools[] | null>(null);
   const [tokens, setTokens] = useState<OAuthToken[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
   const hasRemote = servers.some((s) => s.kind === 'remote');
   const run = async (what: string, fn: () => Promise<void>) => {
     setBusy(what);
@@ -190,7 +113,6 @@ export function McpPanel({ agent, config, control, text, writable, saveText }: {
   };
   useEffect(() => {
     setTools(null);
-    setAdding(false);
     setTokens([]);
   }, [agent, control?.folder]);
 
@@ -230,19 +152,6 @@ export function McpPanel({ agent, config, control, text, writable, saveText }: {
     if (r === 'busy') throw new Error('The runtime is starting right now; nothing was restarted.');
     if (r !== 'cancelled') useToasts.getState().push({ level: 'success', title: 'Runtime restarted', body: 'Its MCP servers were started again.' });
   });
-  const add = async (member: string, s: NewServer, secret: string) => {
-    if (!control || text === null) return;
-    const next = addToolset(text, member, toolsetLines(s));
-    if (s.secretVar && secret) {
-      await saveKey(control.bridge, control.home, s.secretVar, secret);
-      await log(`mcp: saved the secret ${s.secretVar} for ${agent}`);
-    }
-    await saveText(next, `Added the MCP server “${s.name}” to “${agent}”.`);
-    await log(`mcp: added the server ${s.name} (${s.kind}) to ${agent}`);
-    setAdding(false);
-    setTools(null);
-  };
-
   return (
     <section aria-label="MCP servers" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -257,14 +166,8 @@ export function McpPanel({ agent, config, control, text, writable, saveText }: {
             <RefreshCw /> Restart servers
           </Button>
         ) : null}
-        {writable && !adding ? (
-          <Button size="sm" variant="outline" disabled={!!busy || text === null} onClick={() => setAdding(true)}>
-            <Plus /> Add a server
-          </Button>
-        ) : null}
       </div>
-      {!servers.length ? <p className="text-xs text-muted-foreground">This agent uses no MCP server.</p> : null}
-      {!writable ? <p className="text-[11px] text-muted-foreground">To add a server to a built-in agent, customize it first (the buttons above).</p> : null}
+      {!servers.length ? <p className="text-xs text-muted-foreground">This agent uses no MCP server. To add one, use Change with builder.</p> : null}
       {busy === 'tools' ? <p className="text-xs text-muted-foreground">Starting the servers to list their tools…</p> : null}
       {busy === 'signin' ? <p className="text-xs text-muted-foreground"><KeyRound className="inline size-3" /> Waiting for the sign-in in your browser…</p> : null}
       {error ? <pre role="alert" className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-destructive/10 p-2 text-xs text-destructive">{error}</pre> : null}
@@ -280,7 +183,6 @@ export function McpPanel({ agent, config, control, text, writable, saveText }: {
           onSignOut={() => void signOut(s)}
         />
       ))}
-      {adding ? <AddServerForm members={members} taken={(m) => servers.filter((s) => s.agent === m).map((s) => s.name)} onAdd={add} onCancel={() => setAdding(false)} /> : null}
     </section>
   );
 }
