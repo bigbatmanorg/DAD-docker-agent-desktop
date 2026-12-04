@@ -62,3 +62,11 @@ export function splitResponse(text: string): Segment[] {
   // Between blocks, whitespace-only Markdown renders nothing; drop it.
   return out.filter((s) => s.kind === 'openui' || s.text.trim() !== '');
 }
+
+const ACTION = /@(?:ToAssistant|OpenUrl)\(|(?<![\w])Button\(/;
+
+/** Whether a reply has an OpenUI block with a button or another action (kept by the turn fold). */
+export function hasActions(text: string): boolean {
+  if (!text.includes('openui-lang')) return false;
+  return splitResponse(text).some((s) => s.kind === 'openui' && ACTION.test(s.source));
+}

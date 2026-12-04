@@ -180,6 +180,40 @@ The **View** button in the chat header switches between:
 
 The choice applies to all chats and is kept in `settings.json` (`chatView`).
 
+## Interfaces in replies
+
+The built-in agents (`assistant` and the `team` lead) can answer with small interfaces inside the
+conversation: tables, key figures, charts, findings, steps, tabs and forms, with short Markdown
+around them. They choose them by themselves when a result is clearer that way, for example a
+comparison, a status report or a review, and stay with plain text for short answers. A reply
+writes an interface as an ```` ```openui-lang ```` block ([OpenUI](https://openui.com)'s
+language); DAD draws it with its own components in the app's colours, live while the reply arrives
+and again from history. Any agent's reply with such a block is drawn the same way; your own agents
+only write them if their instructions ask for it.
+
+- **Nothing runs from an interface.** A button can only send a message to the chat, as if you
+  had typed it, or open a web link through the usual link check. Tools still ask for approval.
+  A form's button sends one message with your answers ("- Job name: nightly"); after that the
+  block shows "Sent". Buttons wait while the agent works. In an older reply, or after restarting
+  DAD, the answer goes into the message box for you to check and send.
+- **Source** under each block shows the text the agent wrote; the copy button copies it. A block
+  that cannot be drawn shows a short note with what went wrong, and the rest of the reply stays.
+  A block that is still being written or was cut off is marked "Incomplete interface".
+- **View → Interfaces: Plain** shows each block as plain text with its source, without drawing it.
+  **Rich** is the default.
+- **Agents → assistant or team → Built-in agents use generated interfaces** turns the instructions
+  off: the built-in agents then answer in plain Markdown. This restarts the runtimes (asking first
+  while a turn runs). The instructions add about 4 000 tokens to every request of the built-in
+  agents, and replies with interfaces are longer than plain ones; the usage label shows the real
+  numbers.
+- Search finds the words shown in an interface. Export writes each block as text followed by its
+  source in a collapsed section. Copy copies the reply as written.
+- The instructions are files next to the staged agents (`_dad/`, listed under the built-in agents'
+  YAML). A customized copy of `assistant.yaml` or `team.yaml` keeps using them as long as it keeps
+  its `instruction_file` line.
+
+Both settings are kept in `settings.json` (`genUi`).
+
 ## Agents
 
 | Name | What it is |

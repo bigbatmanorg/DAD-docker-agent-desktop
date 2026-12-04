@@ -7,7 +7,7 @@ import { addRecentFolder, parseSettings } from '../src/stores/settings.ts';
 describe('settings', () => {
   test('missing or broken file gives defaults', () => {
     for (const t of [null, '', 'not json', '[1]']) {
-      expect(parseSettings(t)).toEqual({ schemaVersion: 1, providers: [], defaultModel: null, agentModels: {}, defaultAgent: 'assistant', recentFolders: [], theme: 'system', workspace: { folders: [], collapsed: [] }, chatView: { mode: 'compact', collapse: true, foldTurns: false } });
+      expect(parseSettings(t)).toEqual({ schemaVersion: 1, providers: [], defaultModel: null, agentModels: {}, defaultAgent: 'assistant', recentFolders: [], theme: 'system', workspace: { folders: [], collapsed: [] }, chatView: { mode: 'compact', collapse: true, foldTurns: false }, genUi: { render: 'rich', instructions: true } });
     }
   });
   test('unknown fields are kept, invalid ones replaced', () => {
@@ -197,6 +197,6 @@ describe('chatView (0.5 milestone 13)', () => {
     expect(parseSettings('{"chatView":{"mode":"detailed","collapse":false,"foldTurns":true}}').chatView).toEqual({ mode: 'detailed', collapse: false, foldTurns: true });
     const old = '{"schemaVersion":1,"providers":[],"defaultModel":null,"agentModels":{},"defaultAgent":"assistant","recentFolders":["/p"],"theme":"dark","workspace":{"folders":["/p"],"collapsed":[]},"custom":7}';
     const s = parseSettings(old);
-    expect({ ...s, chatView: undefined }).toEqual({ ...JSON.parse(old), chatView: undefined });
+    expect({ ...s, chatView: undefined, genUi: undefined }).toEqual({ ...JSON.parse(old), chatView: undefined, genUi: undefined });
   });
 });

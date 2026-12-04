@@ -7,7 +7,7 @@ import { createContext, memo, useContext, useEffect, useRef, useState } from 're
 import { projectActivity, subgroupLabel, toolFailed, type Activity, type ActivityGroup, type ActivitySubgroup, type Category, type FoldedTurn, type Row } from '../../client/activity.ts';
 import type { TimelineItem } from '../../client/reducer.ts';
 import { useActivityView, useExpanded } from '../../stores/activity-view.ts';
-import { useSettings, type ChatView } from '../../stores/settings.ts';
+import { useSettings, type ChatView, type GenUi } from '../../stores/settings.ts';
 import { useToasts } from '../../stores/toasts.ts';
 import { RowErrorBoundary } from '../ErrorBoundary.tsx';
 import { Button } from '../kit/button.tsx';
@@ -324,12 +324,18 @@ export function rowKeys(rows: Row[]): string[] {
   return rows.flatMap((r) => (r.kind === 'activity' ? [r.key, ...r.group.subgroups.map((s) => s.key), ...r.group.entries.map((a) => a.key)] : r.kind === 'fold' ? rowKeys(r.turn.rows) : [r.key]));
 }
 
-/** The chat header's "View" menu: compact or detailed, collapse finished activity, fold finished turns (spec 4.11). */
+/** The chat header's "View" menu: compact or detailed, collapse finished activity, fold finished turns (spec 4.11);
+ * interfaces in replies rich or plain (milestone 14). */
 export function ViewMenu() {
   const view = useSettings((s) => s.settings.chatView);
   const update = useSettings((s) => s.update);
   const set = (patch: Partial<ChatView>) =>
     void update((cur) => ({ chatView: { ...cur.chatView, ...patch } })).catch((e: unknown) =>
+      useToasts.getState().push({ level: 'error', title: 'The view setting was not saved', body: e instanceof Error ? e.message : String(e) }),
+    );
+  const render = useSettings((s) => s.settings.genUi.render);
+  const setRender = (r: GenUi['render']) =>
+    void update((cur) => ({ genUi: { ...cur.genUi, render: r } })).catch((e: unknown) =>
       useToasts.getState().push({ level: 'error', title: 'The view setting was not saved', body: e instanceof Error ? e.message : String(e) }),
     );
   const mark = (on: boolean) => <Check aria-hidden className={cn('size-4', !on && 'invisible')} />;
@@ -354,6 +360,14 @@ export function ViewMenu() {
         </DropdownMenuItem>
         <DropdownMenuItem role="menuitemcheckbox" aria-checked={view.foldTurns} disabled={view.mode !== 'compact'} onSelect={() => set({ foldTurns: !view.foldTurns })}>
           {mark(view.foldTurns)} Fold finished turns
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>Interfaces in replies</DropdownMenuLabel>
+        <DropdownMenuItem role="menuitemradio" aria-checked={render === 'rich'} onSelect={() => setRender('rich')}>
+          {mark(render === 'rich')} Interfaces: Rich
+        </DropdownMenuItem>
+        <DropdownMenuItem role="menuitemradio" aria-checked={render === 'plain'} onSelect={() => setRender('plain')}>
+          {mark(render === 'plain')} Interfaces: Plain
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -15,6 +15,7 @@ import type { TimelineItem } from '../src/client/reducer.ts';
 import { dadLibrary } from '../src/openui/components.tsx';
 import { ReplyContext } from '../src/openui/Renderer.tsx';
 import { useOpenUIState } from '../src/stores/openui-state.ts';
+import { DEFAULT_SETTINGS, useSettings } from '../src/stores/settings.ts';
 import { TooltipProvider } from '../src/ui/kit/menu.tsx';
 import { Markdown } from '../src/ui/Markdown.tsx';
 import { ResponseText } from '../src/ui/chat/ResponseText.tsx';
@@ -24,7 +25,7 @@ const F = '```';
 type Assistant = Extract<TimelineItem, { kind: 'assistant' }>;
 const reply = (text: string, done = true, messageId = 'msg1'): Assistant => ({ id: 'a1', sessionId: 'chat1', attribution: 'explicit', agent: 'root', receivedAt: 1, kind: 'assistant', messageId, text, reasoning: '', done }) as Assistant;
 
-function Show({ item, plain = false }: { item: Assistant; plain?: boolean }) {
+function Show({ item, plain }: { item: Assistant; plain?: boolean }) {
   return (
     <TooltipProvider>
       <ReplyContext.Provider value={{ chatId: 'chat1', latestReply: 'm:msg1', turnActive: false }}>
@@ -140,6 +141,20 @@ describe('ResponseText', () => {
     expect(screen.queryByRole('table')).toBeNull();
     expect(document.body.textContent).toContain('Python | 15.7 | stable');
     expect(screen.getByRole('button', { name: /Source/ })).toBeTruthy();
+  });
+
+  test('without a plain prop the setting decides (View menu "Interfaces: Plain")', () => {
+    useSettings.setState({ settings: { ...DEFAULT_SETTINGS, genUi: { render: 'plain', instructions: true } } } as never);
+    try {
+      render(<Show item={reply(`${F}openui-lang\n${fixture('table')}\n${F}`)} />);
+      expect(screen.queryByRole('table')).toBeNull();
+      expect(document.body.textContent).toContain('Python | 15.7 | stable');
+    } finally {
+      useSettings.setState({ settings: DEFAULT_SETTINGS } as never);
+    }
+    cleanup();
+    render(<Show item={reply(`${F}openui-lang\n${fixture('table')}\n${F}`)} />);
+    expect(screen.getByRole('table')).toBeTruthy();
   });
 
   test('(36) interactive parts are reachable with Tab; accordion and Source are buttons with aria-expanded', async () => {

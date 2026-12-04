@@ -498,13 +498,16 @@ an "Only problems" filter and Copy, and runs `dad-bridge doctor` for a folder (s
   "defaultAgent": "assistant",
   "recentFolders": [],
   "theme": "system",
-  "workspace": { "folders": [], "collapsed": [] }
+  "workspace": { "folders": [], "collapsed": [] },
+  "chatView": { "mode": "compact", "collapse": true, "foldTurns": false },
+  "genUi": { "render": "rich", "instructions": true }
 }
 ```
 
-Planned in roadmap milestone 13 (not yet in the file): `"chatView": { "mode": "compact" |
-"detailed", "collapse": true, "foldTurns": false }`, presentation only (`docs/ACTIVITY-VIEW.md`
-section 4.11); changing it restarts nothing.
+`chatView` (milestone 13) is presentation only (`docs/ACTIVITY-VIEW.md` section 4.11); changing it
+restarts nothing. `genUi` (milestone 14, `docs/GENERATIVE-UI.md` section 12): `render` `"rich"` |
+`"plain"` is presentation only; `instructions` decides which `_dad/` files are staged (section 5),
+so changing it restarts every runtime of the window, asking first while a turn runs.
 
 `workspace.folders` is the sidebar's list of folders in sidebar order; `workspace.collapsed` lists
 the folders whose chats are folded away. On the first start of 0.4 the list is the opened folder
@@ -650,12 +653,15 @@ providers:
   `chatView` setting, changed from the header's "View" menu. The rows are keyed by the stable
   keys above, so the virtualizer keeps sizes and scroll position across live updates, history
   reloads and mode switches.
-- **Assistant responses (planned, roadmap milestone 14, spec `docs/GENERATIVE-UI.md`).** An
+- **Assistant responses (roadmap milestone 14, spec `docs/GENERATIVE-UI.md`).** An
   assistant message is split deterministically into Markdown segments and OpenUI blocks (only
-  fences opened by exactly ```` ```openui-lang ```` at column 0, outside other fences); Markdown
-  segments render with `Markdown` as today, blocks with OpenUI's `<Renderer>` from
-  `@openuidev/react-lang` and DAD's component registry (`src/openui/`, the only folder that imports
-  OpenUI). The stored message text stays the only copy; search and export use a deterministic text
+  fences opened by exactly ```` ```openui-lang ```` at column 0, outside other fences;
+  `src/client/openui-split.ts`); Markdown segments render with `Markdown` as today, blocks with
+  OpenUI's `<Renderer>` from `@openuidev/react-lang` and DAD's component registry (`src/openui/`,
+  the only UI folder that imports OpenUI; `src/client/openui-text.ts` uses `@openuidev/lang-core`'s
+  parser for the text projection, in plain Node). Blocks live in the assistant text rows of
+  milestone 13, never inside activity groups; the completed-turn fold keeps text rows whose blocks
+  have buttons. Form values and "sent" marks are in `src/stores/openui-state.ts` (memory only). The stored message text stays the only copy; search and export use a deterministic text
   projection of each block plus its source. Components have no native, file, shell or network
   access: actions only send an explicit user message to the block's own chat, open a link through
   the existing link opener, or copy. The OpenUI instructions of the built-in user-facing agents are

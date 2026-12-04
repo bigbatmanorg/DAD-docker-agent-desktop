@@ -9,8 +9,9 @@ import type { AgentFileConfig } from '../../client/api.ts';
 import { log } from '../../log.ts';
 import { exists, readText, remove, writeText } from '../../platform/fs.ts';
 import { basename, dirname, join } from '../../platform/paths.ts';
-import { agentNameProblem, agentsDir, agentTemplate, customizeTargets, type AgentKind, type AgentLocation } from '../../runtime/agent-files.ts';
+import { agentNameProblem, agentsDir, agentTemplate, customizeTargets, instructionFiles, type AgentKind, type AgentLocation } from '../../runtime/agent-files.ts';
 import { checkAgentText, openWithSystem, saveFolderDefault, saveProjectAgents } from '../../runtime/agent-ops.ts';
+import { dadFiles, fsStageOps } from '../../runtime/staging.ts';
 import { setFolderAgents, useAgentControl, useAgents, useFolderDefault, useProjectAgents } from '../../stores/agents.ts';
 import { useFolderAgents, useFolderApi, useProject, type AgentInfo } from '../../stores/runtime.ts';
 import { workspaceActions } from '../../stores/workspace.ts';
@@ -150,7 +151,7 @@ function NewAgentForm({ onDone }: { onDone: () => void }) {
     setProblem(null);
     try {
       const text = agentTemplate(n, description, kind);
-      const err = await checkAgentText(control.bridge, control.runtime, control.home, n, text);
+      const err = await checkAgentText(control.bridge, control.runtime, control.home, n, text, useSettings.getState().settings.genUi.instructions);
       if (err) return setProblem(err);
       await writeText(file, text);
       if (location === 'project') await allowFolderAgents(control.folder, control.projectDir);
@@ -270,7 +271,7 @@ function AgentDetail({ agent }: { agent: AgentInfo }) {
   const saveText = async (next: string, reason: string) => {
     if (!control || text === null) return;
     // 1. docker-agent checks the new text without touching the running runtime.
-    const err = await checkAgentText(control.bridge, control.runtime, control.home, agent.name, next);
+    const err = await checkAgentText(control.bridge, control.runtime, control.home, agent.name, next, useSettings.getState().settings.genUi.instructions);
     if (err) throw new Error(err);
     // 2. Replace the file and restart; if docker-agent still rejects it, put the old file back.
     await writeText(agent.path, next);
@@ -398,9 +399,61 @@ function AgentDetail({ agent }: { agent: AgentInfo }) {
       ) : text !== null ? (
         <div className="min-h-0 text-xs" aria-label="Agent file">
           <CodeBlock code={text} lang="yaml" />
+          {agent.source === 'built-in' ? <InstructionFiles yaml={text} /> : null}
         </div>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Under a built-in agent's YAML (milestone 14): the instruction files it names, read-only, as they
+ * are staged now, and the switch for the generated-interface instructions.
+ */
+function InstructionFiles({ yaml }: { yaml: string }) {
+  const files = instructionFiles(yaml);
+  const instructions = useSettings((s) => s.settings.genUi.instructions);
+  const setInstructions = useAgents((s) => s.setInstructions);
+  const [texts, setTexts] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    dadFiles(fsStageOps.fetchText, instructions).then(
+      (fs) => live && setTexts(Object.fromEntries(fs.map((f) => [`_dad/${f.name}`, f.text]))),
+      () => live && setTexts({}),
+    );
+    return () => {
+      live = false;
+    };
+  }, [instructions]);
+  if (!files.length) return null;
+  const toggle = async () => {
+    if (!setInstructions) return;
+    setBusy(true);
+    try {
+      const r = await setInstructions(!instructions);
+      if (r === 'done') useToasts.getState().push({ level: 'success', title: 'Runtimes restarted', body: `The built-in agents now ${!instructions ? 'answer with interfaces where they help' : 'answer in plain Markdown'}.` });
+    } catch (e) {
+      useToasts.getState().push({ level: 'error', title: 'Not changed', body: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section aria-label="Instruction files" className="mt-3 flex flex-col gap-1.5">
+      <h3 className="text-[12px] font-semibold">Instruction files</h3>
+      <label className="flex items-center gap-2 text-[12px]">
+        <input type="checkbox" role="switch" checked={instructions} disabled={busy || !setInstructions} onChange={() => void toggle()} />
+        Built-in agents use generated interfaces
+        <span className="text-[11px] text-muted-foreground">(restarts the runtimes)</span>
+      </label>
+      {files.map((f) => (
+        <details key={f} className="rounded-md border px-2 py-1">
+          <summary className="cursor-default font-mono text-[11px]">{f}{texts[f] === '' ? ' (empty)' : ''}</summary>
+          {texts[f] ? <CodeBlock code={texts[f]} lang="markdown" /> : null}
+        </details>
+      ))}
+    </section>
   );
 }
 

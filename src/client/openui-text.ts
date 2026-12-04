@@ -5,6 +5,7 @@
 // Deterministic; plain Node (lang-core's parser and the registry, no React).
 import { createParser, type ElementNode, type ParseResult } from '@openuidev/lang-core';
 import { specLibrary } from '../openui/registry.ts';
+import { splitResponse } from './openui-split.ts';
 
 let parser: ReturnType<typeof createParser> | null = null;
 /** One parser for the DAD library (the JSON schema is built once). */
@@ -102,4 +103,30 @@ export function openuiText(source: string): string {
   }
   const shown = root ? project(root) : [];
   return (shown.length ? shown : literals(source)).join('\n');
+}
+
+/**
+ * A reply as chat search reads it (spec section 11): Markdown as it is, each block as its text
+ * projection, so words shown in an interface are found and `Stack(` is not. A reply without a
+ * block is returned unchanged.
+ */
+export function searchText(text: string): string {
+  if (!text.includes('openui-lang')) return text;
+  return splitResponse(text).map((s) => (s.kind === 'markdown' ? s.text : openuiText(s.source))).join('\n');
+}
+
+/**
+ * A reply in the Markdown export: Markdown verbatim; each block as its projection, then the
+ * original fence inside <details>, so the export reads without OpenUI and keeps the source.
+ * A reply without a block is returned unchanged.
+ */
+export function exportText(text: string): string {
+  if (!text.includes('openui-lang')) return text;
+  return splitResponse(text)
+    .map((s) => {
+      if (s.kind === 'markdown') return s.text.replace(/^\n+|\n+$/g, '');
+      const shown = openuiText(s.source);
+      return [shown, '', '<details>', '<summary>Interface (OpenUI source)</summary>', '', '```openui-lang', s.source.replace(/\n+$/, ''), '```', '', '</details>'].join('\n');
+    })
+    .join('\n\n');
 }

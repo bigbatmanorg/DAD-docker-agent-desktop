@@ -6,10 +6,14 @@ import { itemKey } from '../../client/activity.ts';
 import { splitResponse } from '../../client/openui-split.ts';
 import type { TimelineItem } from '../../client/reducer.ts';
 import { LIMITS, OpenUIBlock } from '../../openui/Renderer.tsx';
+import { useSettings } from '../../stores/settings.ts';
 import { Markdown } from '../Markdown.tsx';
 import { linkClicked } from './TimelineItems.tsx';
 
-export const ResponseText = memo(function ResponseText({ item, plain = false }: { item: Extract<TimelineItem, { kind: 'assistant' }>; plain?: boolean }) {
+/** `plain` defaults to the setting genUi.render (View menu "Interfaces: Plain"). */
+export const ResponseText = memo(function ResponseText({ item, plain: plainProp }: { item: Extract<TimelineItem, { kind: 'assistant' }>; plain?: boolean }) {
+  const plainSetting = useSettings((s) => s.settings.genUi.render === 'plain');
+  const plain = plainProp ?? plainSetting;
   const segments = useMemo(() => splitResponse(item.text), [item.text]);
   const responseKey = itemKey(item);
   if (segments.length === 1 && segments[0]!.kind === 'markdown') return <Markdown text={item.text} onLink={linkClicked} />;

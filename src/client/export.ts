@@ -1,6 +1,8 @@
 // A chat as Markdown (roadmap 0.3 milestone 4): user and assistant text, attachments by name, tool
-// calls as collapsed <details> blocks with their arguments and result. Plain function, runs in Node.
+// calls as collapsed <details> blocks with their arguments and result; interfaces in replies as their
+// text with the OpenUI source in <details> (milestone 14). Plain function, runs in Node.
 import { shownAttachments } from './attachments.ts';
+import { exportText } from './openui-text.ts';
 import type { TimelineItem } from './reducer.ts';
 
 /** A fence longer than any run of backticks in the text. */
@@ -38,7 +40,7 @@ export function exportMarkdown(title: string, items: TimelineItem[], meta: { age
       if (files.length) out.push(`Attachments: ${files.map((f) => f.name).join(', ')}`, '');
     } else if (it.kind === 'assistant') {
       if (!it.text) continue;
-      out.push(`## Assistant${it.agent && it.agent !== 'root' ? ` (${it.agent})` : ''}`, '', it.text, '');
+      out.push(`## Assistant${it.agent && it.agent !== 'root' ? ` (${it.agent})` : ''}`, '', exportText(it.text), '');
     } else if (it.kind === 'tool') {
       if (it.status === 'retracted') continue;
       const result = it.response ?? it.output ?? '';

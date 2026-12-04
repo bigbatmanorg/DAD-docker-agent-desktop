@@ -161,3 +161,14 @@ export function agentNamesOf(files: string[]): string[] {
     return m ? [m[1]!] : [];
   });
 }
+
+/** `instruction_file: [a, b]` (or one path) of an agent file's text, in order. */
+export function instructionFiles(yaml: string): string[] {
+  const out: string[] = [];
+  for (const m of yaml.matchAll(/^\s+instruction_file:\s*(.+)$/gm)) {
+    const v = m[1]!.trim();
+    const list = v.startsWith('[') ? v.replace(/^\[|\]$/g, '').split(',') : [v];
+    for (const x of list) if (x.trim()) out.push(x.trim().replace(/^["']|["']$/g, ''));
+  }
+  return [...new Set(out)];
+}

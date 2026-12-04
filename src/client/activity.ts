@@ -5,6 +5,7 @@
 // is dropped: every input item is in exactly one row (an assistant item with reasoning and text
 // is in two places: its reasoning in a group, its text as a row). Plain TypeScript, no React.
 
+import { hasActions } from './openui-split.ts';
 import type { TimelineItem } from './reducer.ts';
 
 export type Category = 'thinking' | 'read' | 'search' | 'explore' | 'edit' | 'create' | 'delete' | 'command' | 'web' | 'plan' | 'skill' | 'memory' | 'delegate' | 'ask' | 'generic';
@@ -399,8 +400,10 @@ export function foldLabel(user: TimelineItem, last: TimelineItem | null, stopped
   return stopped ? `Stopped after ${d}` : `Worked for ${d}`;
 }
 
-/** Rows that stay visible in a folded turn: attention, the unfinished, and the user's own shell commands. */
+/** Rows that stay visible in a folded turn: attention, the unfinished, the user's own shell commands,
+ * and text with an interface that has buttons (milestone 14). */
 function neverFolded(row: Row): boolean {
+  if (row.kind === 'text') return hasActions(row.item.text);
   if (row.kind === 'activity') return row.group.state === 'live' || row.group.waiting > 0;
   if (row.kind !== 'item') return false;
   const it = row.item;

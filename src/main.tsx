@@ -136,7 +136,7 @@ async function provision(focus: string | null): Promise<void> {
       ui().set({ step: 'Downloading docker-agent…', progress: { received, total } }),
     );
     provisioned = { home, bridge, runtime: runtime.path, tag: runtime.tag };
-    useAgents.setState({ app: { home, bridge, runtime: runtime.path } });
+    useAgents.setState({ app: { home, bridge, runtime: runtime.path }, setInstructions });
     useEndpointModels.getState().setRunner(helperListModels(bridge));
     useMemory.getState().setup(memoryDbPath(home), helperMemory(bridge));
     if (!providersConfigured(useSettings.getState().settings)) {
@@ -191,7 +191,8 @@ async function runtimeFor(folder: string): Promise<ProjectRuntime> {
       }
       const agentsDir = stagedAgentsDir(r.projectDir, hostPid());
       stagedDirs.add(agentsDir);
-      return { staged: await stageAgents(agentsDir, join(p.home, 'agents'), useFolderAgents ? folderAgents : null), agentsDir };
+      const instructions = useSettings.getState().settings.genUi.instructions;
+      return { staged: await stageAgents(agentsDir, join(p.home, 'agents'), useFolderAgents ? folderAgents : null, { instructions }), agentsDir };
     },
     engine: () => writeEngineConfig(p.home, useSettings.getState().settings),
     supervisor: (o) => new Supervisor({
@@ -369,8 +370,13 @@ async function saveProviders(next: ProviderSettings, keys: KeyChanges): Promise<
     return;
   }
   // The providers dialog stays open: more providers may follow.
+  await restartAllRuntimes('the new providers');
+}
+
+/** Restarts every runtime of the window that runs or failed, in parallel. */
+async function restartAllRuntimes(why: string): Promise<void> {
   const running = [...runtimes.values()].filter((rt) => rt.state === 'running' || rt.state === 'failed');
-  await log(`runtime: restarting ${running.length} runtime(s) for the new providers`);
+  await log(`runtime: restarting ${running.length} runtime(s) for ${why}`);
   await Promise.all(running.map(async (rt) => {
     try {
       const r = await rt.start({ tolerateAgentErrors: true });
@@ -381,6 +387,27 @@ async function saveProviders(next: ProviderSettings, keys: KeyChanges): Promise<
       await startFailed(rt, e);
     }
   }));
+}
+
+/**
+ * The Agents screen's "Built-in agents use generated interfaces" switch (milestone 14): saves
+ * genUi.instructions and restarts the runtimes, which stage the matching `_dad/` files. Asks first
+ * while a turn runs anywhere; nothing changes when the user declines.
+ */
+async function setInstructions(on: boolean): Promise<'done' | 'cancelled'> {
+  if (anyTurnRunning()) {
+    const ok = await confirmAction({
+      title: 'Restart the runtimes?',
+      body: 'Changing the instructions of the built-in agents restarts the runtime of every open folder. A turn is still running; restarting stops it.',
+      confirmLabel: 'Change and restart',
+      destructive: true,
+    });
+    if (!ok) return 'cancelled';
+  }
+  await useSettings.getState().update((cur) => ({ genUi: { ...cur.genUi, instructions: on } }));
+  await log(`agents: generated-interface instructions ${on ? 'on' : 'off'}`);
+  await restartAllRuntimes(`instructions ${on ? 'on' : 'off'}`);
+  return 'done';
 }
 
 /** Stops every runtime of this window, in parallel (each stop can take up to 8 s). */

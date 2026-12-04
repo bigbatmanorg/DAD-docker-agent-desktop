@@ -33,6 +33,11 @@ interface AgentsStore {
   projectAgents: Record<string, ProjectAgents>;
   /** Helper and paths of this window (set once provisioned). */
   app: { home: string; bridge: string; runtime: string } | null;
+  /**
+   * Switches the built-in agents' OpenUI instructions (setting genUi.instructions) and restarts
+   * every running runtime of the window; asks first while a turn runs (set by main.tsx).
+   */
+  setInstructions: ((on: boolean) => Promise<'done' | 'cancelled'>) | null;
   setView(view: 'chats' | 'agents'): void;
   select(name: string | null): void;
   setFolder(folder: string | null): void;
@@ -46,6 +51,7 @@ export const useAgents = create<AgentsStore>((set) => ({
   folderDefaults: {},
   projectAgents: {},
   app: null,
+  setInstructions: null,
   setView: (view) => set({ view }),
   select: (selected) => set({ selected }),
   setFolder: (folder) => set({ folder, selected: null }),

@@ -25,6 +25,23 @@ export function parseChatView(v: unknown): ChatView {
   };
 }
 
+/**
+ * Interfaces in replies (0.5 milestone 14, docs/GENERATIVE-UI.md section 12): `render` draws
+ * OpenUI blocks (rich) or shows their text and source (plain); `instructions` gives the built-in
+ * agents the OpenUI reference and policy (off: a plain-Markdown policy; needs a runtime restart).
+ */
+export interface GenUi { render: 'rich' | 'plain'; instructions: boolean }
+
+export const DEFAULT_GEN_UI: GenUi = { render: 'rich', instructions: true };
+
+export function parseGenUi(v: unknown): GenUi {
+  const o = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  return {
+    render: o.render === 'plain' ? 'plain' : 'rich',
+    instructions: typeof o.instructions === 'boolean' ? o.instructions : DEFAULT_GEN_UI.instructions,
+  };
+}
+
 export interface Settings {
   schemaVersion: 1;
   /** The providers (0.5); they replace 0.4's single `provider`, which is read once and dropped. */
@@ -38,6 +55,7 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark';
   workspace: Workspace;
   chatView: ChatView;
+  genUi: GenUi;
   [unknown: string]: unknown;
 }
 
@@ -51,6 +69,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   workspace: { folders: [], collapsed: [] },
   chatView: DEFAULT_CHAT_VIEW,
+  genUi: DEFAULT_GEN_UI,
 };
 
 const MAX_RECENT = 10;
@@ -81,6 +100,7 @@ export function parseSettings(text: string | null): Settings {
     theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : 'system',
     workspace: parseWorkspace(raw.workspace),
     chatView: parseChatView(raw.chatView),
+    genUi: parseGenUi(raw.genUi),
   };
 }
 
