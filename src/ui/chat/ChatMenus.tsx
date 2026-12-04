@@ -35,7 +35,7 @@ function usePopover(): [boolean, (v: boolean) => void, React.RefObject<HTMLDivEl
   return [open, setOpen, ref];
 }
 
-export const triggerClass = 'flex h-6 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 text-[11px] hover:bg-accent';
+export const triggerClass = 'flex h-6 max-w-full items-center gap-1 whitespace-nowrap rounded-md border px-1.5 text-[11px] hover:bg-accent';
 export const itemClass = 'flex w-full items-start gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent focus-visible:bg-accent';
 
 interface ModelGroup { id: string; label: string; refs: string[]; loading: boolean; error: string | null }
@@ -246,14 +246,14 @@ export function ModelMenu({ entry }: { entry: ConversationEntry }) {
   };
 
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative min-w-0" ref={ref}>
       <button className={triggerClass} aria-expanded={open} aria-label="Model" title="Model for this chat" onClick={() => setOpen(!open)}>
-        <Cpu className="size-3.5 text-muted-foreground" />
+        <Cpu className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="max-w-44 truncate">{modelTriggerText(chosen, settings)}</span>
         <ChevronDown className="size-3 text-muted-foreground" />
       </button>
       {open ? (
-        <div role="group" aria-label="Choose the model" className="absolute right-0 top-7 z-40 flex w-80 flex-col gap-0.5 rounded-md border bg-popover p-1 shadow-md">
+        <div role="group" aria-label="Choose the model" className="absolute left-0 top-7 z-40 flex w-80 flex-col gap-0.5 rounded-md border bg-popover p-1 shadow-md">
           <ModelList chosen={chosen} onPick={pick} chatModels={models} chatNote={note} />
           {agent && chosen && settings.agentModels[agent] !== chosen ? (
             <button className={cn(itemClass, 'border-t text-muted-foreground')} onClick={() => { setOpen(false); void setAgentModel(agent, chosen); }}>
@@ -274,14 +274,14 @@ export function PolicyMenu({ entry }: { entry: ConversationEntry }) {
   const cur = POLICIES.find((p) => p.value === current) ?? POLICIES[0]!;
   const loose = current === 'autonomous';
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative min-w-0" ref={ref}>
       <button className={cn(triggerClass, loose && 'border-destructive font-semibold text-destructive')} aria-expanded={open} aria-label="Permission mode" disabled={!entry.session} onClick={() => setOpen(!open)}>
-        {loose ? <ShieldOff className="size-3.5" /> : <Shield className="size-3.5 text-muted-foreground" />}
-        <span>{cur.label}</span>
+        {loose ? <ShieldOff className="size-3.5 shrink-0" /> : <Shield className="size-3.5 shrink-0 text-muted-foreground" />}
+        <span className="truncate">{cur.label}</span>
         <ChevronDown className="size-3 text-muted-foreground" />
       </button>
       {open ? (
-        <div role="group" aria-label="Choose the permission mode" className="absolute right-0 top-7 z-40 flex w-80 flex-col gap-0.5 rounded-md border bg-popover p-1 shadow-md">
+        <div role="group" aria-label="Choose the permission mode" className="absolute left-0 top-7 z-40 flex w-80 flex-col gap-0.5 rounded-md border bg-popover p-1 shadow-md">
           {POLICIES.map((p) => (
             <button key={p.value || 'default'} className={itemClass} onClick={() => { setOpen(false); if (p.value !== current) void setPolicy(entry.sessionId, p.value as SafetyPolicy); }}>
               <Check className={cn('mt-0.5 size-3.5 shrink-0', p.value === current ? '' : 'invisible')} />

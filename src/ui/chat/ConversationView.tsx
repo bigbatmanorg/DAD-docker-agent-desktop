@@ -132,22 +132,16 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
   return (
     <div className="relative flex h-full min-h-0">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-2">
-          <MessagesSquare className="size-4 text-muted-foreground" />
-          <h2 className="min-w-24 flex-1 truncate text-[13px] font-semibold" title={title}>
-            {title || 'Untitled chat'}
-          </h2>
-          <Badge variant="outline" title={entry.folder}>
-            <FolderClosed className="mr-1 size-3" />
-            {basename(entry.folder) || entry.folder}
-          </Badge>
-          {agent ? <Badge variant="outline">{agent}</Badge> : null}
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        {/* Two fixed rows (milestone 22, UI-REVIEW H1): title and state, then the chat's controls; the
+            labels truncate instead of wrapping the bar. */}
+        <div className="flex flex-col gap-1.5 border-b px-3 py-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <MessagesSquare className="size-4 shrink-0 text-muted-foreground" />
+            <h2 className="min-w-0 flex-1 truncate text-[13px] font-semibold" title={title}>
+              {title || 'Untitled chat'}
+            </h2>
             <ChangedFiles folder={entry.folder} />
             <TodoChip items={all} />
-            <TokenUsageLabel entry={entry} />
-            <ModelMenu entry={entry} />
-            <PolicyMenu entry={entry} />
             {state ? <RunStatusBadge status={state.status} /> : null}
             {state?.status === 'unknown' && !live ? (
               <Button size="sm" variant="outline" onClick={() => void recheck(sessionId)} title="Ask the runtime whether this turn still runs">
@@ -155,6 +149,17 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
               </Button>
             ) : null}
             {state && state.transport === 'error' ? <Badge variant="destructive">transport error</Badge> : null}
+            <Badge variant="outline" title={entry.folder} className="min-w-0 shrink">
+              <FolderClosed className="mr-1 size-3 shrink-0" />
+              <span className="max-w-32 truncate">{basename(entry.folder) || entry.folder}</span>
+            </Badge>
+            {agent ? <Badge variant="outline" className="max-w-32 truncate">{agent}</Badge> : null}
+          </div>
+          <div className="@container flex min-w-0 items-center gap-2">
+            <ModelMenu entry={entry} />
+            <PolicyMenu entry={entry} />
+            <span className="hidden min-w-0 @lg:inline"><TokenUsageLabel entry={entry} /></span>
+            <div className="ml-auto flex shrink-0 items-center gap-1">
             <ExportButton entry={entry} title={title || 'Untitled chat'} />
             <ViewMenu />
             <Button
@@ -183,6 +188,7 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
             <Button size="icon-sm" variant="ghost" aria-label="Reload history from the runtime" title="Reload history from the runtime" onClick={() => void loadHistory(sessionId)} disabled={!!entry.turn?.active}>
               <RefreshCw />
             </Button>
+            </div>
           </div>
         </div>
         {stopped ? (

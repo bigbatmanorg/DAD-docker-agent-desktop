@@ -31,7 +31,7 @@ export function TokenUsageLabel({ entry }: { entry: ConversationEntry }) {
       : 'No usage has been recorded for this chat yet';
   return (
     <Tooltip content={tip}>
-      <span className="whitespace-nowrap font-mono text-[11px] text-muted-foreground" aria-label="Token usage">
+      <span className="whitespace-nowrap text-[11px] tabular-nums text-muted-foreground" aria-label="Token usage">
         {text}
       </span>
     </Tooltip>

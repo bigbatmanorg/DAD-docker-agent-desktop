@@ -33,6 +33,7 @@ const TOOLS_VIEW = '\u0000tools';
 import { Button } from '../kit/button.tsx';
 import { confirmAction } from '../kit/confirm.tsx';
 import { Textarea } from '../kit/input.tsx';
+import { EmptyState } from '../kit/misc.tsx';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../kit/dialog.tsx';
 import { ConversationView } from '../chat/ConversationView.tsx';
 import { CodeBlock } from '../Markdown.tsx';
@@ -496,8 +497,9 @@ export function AgentsScreen() {
     setDrawer(id);
   };
   return (
-    <div className="flex h-full min-h-0">
-      <div className="flex w-60 shrink-0 flex-col gap-1 border-r p-2">
+    <div className="@container flex h-full min-h-0">
+      {/* With the builder drawer open on a narrow window the list steps aside (UI-REVIEW A2). */}
+      <div className={cn('flex w-60 shrink-0 flex-col gap-1 border-r p-2', drawer && '@max-4xl:hidden')}>
         <FolderPicker />
         <div className="flex items-center justify-between px-1">
           <h2 className="text-[13px] font-semibold">Agents</h2>
@@ -538,7 +540,7 @@ export function AgentsScreen() {
         ) : agent ? (
           <AgentDetail key={agent.name + agent.path} agent={agent} onBuilder={(a) => void openBuilder(builderPrompt(a))} />
         ) : (
-          <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">Choose an agent on the left, or create one with the builder.</div>
+          <EmptyState icon={<Bot />} title="No agent selected">Choose an agent on the left, or create one with the builder.</EmptyState>
         )}
       </div>
       {drawer ? <BuilderDrawer sessionId={drawer} onClose={() => setDrawer(null)} /> : null}

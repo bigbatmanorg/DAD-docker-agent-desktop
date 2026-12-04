@@ -82,7 +82,7 @@ export function AboutButton() {
               {rows.filter(([, v]) => v).map(([k, v]) => (
                 <div key={k} className="contents">
                   <dt className="text-muted-foreground">{k}</dt>
-                  <dd className="break-all font-mono">{v}</dd>
+                  <dd className="min-w-0 truncate font-mono" title={v ?? undefined}>{v}</dd>
                 </div>
               ))}
             </dl>

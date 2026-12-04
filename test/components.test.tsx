@@ -168,6 +168,17 @@ describe('ProjectTree: chats of a folder', () => {
     fireEvent.click(screen.getByText('First chat'));
     expect(acts.openChat).toHaveBeenCalledWith(F, 'a');
   });
+
+  test('row actions lie over the row end, so titles keep the full width (UI-REVIEW S1, S2)', () => {
+    setFolderChats({ sessions, chats: { a: { agent: 'assistant', model: null } } });
+    render(<ProjectTree />);
+    const actions = screen.getByLabelText('Tags of First chat').parentElement!;
+    expect(actions.className).toMatch(/\babsolute\b/);
+    expect(actions.className).toMatch(/pointer-events-none/);
+    expect(actions.className).toMatch(/group-hover:pointer-events-auto/);
+    // The message-search toggle is an icon button like its neighbours, with its name kept.
+    expect(screen.getByLabelText('Search message text').textContent).toBe('');
+  });
   test('rename: Enter saves a changed title, Escape cancels', () => {
     setFolderChats({ sessions });
     render(<ProjectTree />);
@@ -315,6 +326,18 @@ describe('chat header menus (milestone 2)', () => {
     expect(screen.getByText('Ask for everything')).toBeTruthy();
     fireEvent.click(screen.getByText('Ask for everything'));
     expect(s.setPolicy).toHaveBeenCalledWith('s1', 'strict');
+  });
+
+  test('the menu labels truncate and the lists open to the right of their button (UI-REVIEW H1)', async () => {
+    const { PolicyMenu } = await import('../src/ui/chat/ChatMenus.tsx');
+    const e = entry();
+    e.session = { id: 's1', title: '', created_at: '', tools_approved: false, input_tokens: 0, output_tokens: 0 } as ConversationEntry['session'];
+    render(<PolicyMenu entry={e} />);
+    const button = screen.getByLabelText('Permission mode');
+    expect(button.querySelector('span')!.className).toMatch(/\btruncate\b/);
+    expect(button.parentElement!.className).toMatch(/min-w-0/);
+    fireEvent.click(button);
+    expect(screen.getByRole('group', { name: 'Choose the permission mode' }).className).toMatch(/\bleft-0\b/);
   });
   test('the model menu offers Default and a typed model with the provider prefix', async () => {
     const { ModelMenu } = await import('../src/ui/chat/ChatMenus.tsx');

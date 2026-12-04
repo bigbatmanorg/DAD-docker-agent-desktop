@@ -157,9 +157,10 @@ function AxisTitles({ xLabel, yLabel, h }: { xLabel?: string | undefined; yLabel
 export function HorizontalBarChart({ labels, series, variant, xLabel, yLabel }: XYProps) {
   const stacked = variant === 'stacked';
   const { lo, hi } = axisValues(series, stacked, labels);
-  const rowH = stacked ? 22 : Math.max(14, 8 * series.length + 6);
-  const left = 120;
-  const h = Math.min(4000, labels.length * rowH + 24);
+  // Rows and labels sized like BarChart's (UI-REVIEW O1): at least 120 units tall, labels of 12.
+  const rowH = stacked ? 32 : Math.max(28, 12 * series.length + 12);
+  const left = 140;
+  const h = Math.min(4000, Math.max(120, labels.length * rowH + 28));
   const W = 600 - left - 12;
   const x = (v: number) => left + ((v - lo) / (hi - lo)) * W;
   const inner = rowH * 0.75;
@@ -171,7 +172,7 @@ export function HorizontalBarChart({ labels, series, variant, xLabel, yLabel }: 
         let neg = 0;
         return (
           <g key={i}>
-            <text x={left - 6} y={i * rowH + rowH / 2 + 3} textAnchor="end" fontSize={10} fill="currentColor">{l.length > 20 ? `${l.slice(0, 19)}…` : l}</text>
+            <text x={left - 6} y={i * rowH + rowH / 2 + 4} textAnchor="end" fontSize={12} fill="currentColor">{l.length > 20 ? `${l.slice(0, 19)}…` : l}</text>
             {series.map((s, k) => {
               const v = s.values[i];
               if (v == null) return null;

@@ -2,7 +2,7 @@
 // across all folders, and per folder a header (name, runtime state, collapse, new chat, menu) with
 // its chats under it. A folder's chats come from its runtime when it runs and from chats.json
 // otherwise, so a collapsed or stopped folder still lists them.
-import { AlertTriangle, Bot, Check, ChevronDown, ChevronRight, Cpu, Ellipsis, Files, FileText, FolderOpen, FolderPlus, ListChecks, Loader2, MessageSquare, Pencil, Plus, RefreshCw, Search, ShieldAlert, SquareArrowOutUpRight, Star, Tag, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Bot, Check, ChevronDown, ChevronRight, Cpu, Ellipsis, Files, FileText, FolderOpen, FolderPlus, ListChecks, Loader2, MessageSquare, Pencil, Plus, RefreshCw, Search, ShieldAlert, SquareArrowOutUpRight, Star, Tag, TextSearch, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { matchesQuery, MESSAGE_SEARCH_CAP, sessionText } from '../../client/search.ts';
 import type { DockerAgentApi } from '../../client/api.ts';
@@ -197,7 +197,7 @@ export function ChatRow({ folder, item, running, selection }: { folder: string; 
   }
   const needsRuntime = running ? undefined : 'Available while the folder’s runtime runs';
   return (
-    <div className={cn('group flex items-center rounded-md hover:bg-accent', selected && 'bg-accent')}>
+    <div className={cn('group relative flex items-center rounded-md hover:bg-accent', selected && 'bg-accent')}>
       {selection ? (
         <input
           type="checkbox"
@@ -228,7 +228,8 @@ export function ChatRow({ folder, item, running, selection }: { folder: string; 
           </span>
         ) : null}
       </button>
-      <div className={cn('flex shrink-0 pr-1 opacity-0 focus-within:opacity-100 group-hover:opacity-100', selection && 'hidden')}>
+      {/* Over the row's end, so a title uses the full width until the row is hovered (UI-REVIEW S1). */}
+      <div className={cn('pointer-events-none absolute inset-y-0 right-0 flex items-center rounded-r-md bg-accent pl-1 pr-1 opacity-0 focus-within:pointer-events-auto focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100', selection && 'hidden')}>
         <Button
           size="icon-sm"
           variant="ghost"
@@ -573,9 +574,9 @@ export function ProjectTree() {
             <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input aria-label="Search chats" placeholder="Search chats" className="h-7 pl-7 text-[12px]" value={search.query} onChange={(e) => search.setQuery(e.target.value)} />
           </div>
-          <Button size="sm" variant={search.inMessages ? 'secondary' : 'ghost'} className="h-7 px-2 text-[11px]" aria-pressed={search.inMessages} aria-label="Search message text"
+          <Button size="icon-sm" variant={search.inMessages ? 'secondary' : 'ghost'} aria-pressed={search.inMessages} aria-label="Search message text"
             title="Also search the text of the messages (folders whose runtime runs; the 200 most recent chats)" onClick={() => search.setInMessages(!search.inMessages)}>
-            Messages
+            <TextSearch />
           </Button>
           <Button size="icon-sm" variant={search.favourites ? 'secondary' : 'ghost'} aria-pressed={search.favourites} aria-label="Only favourites" title="Show only favourite chats"
             onClick={() => search.setFavourites(!search.favourites)}>
