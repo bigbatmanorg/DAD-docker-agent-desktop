@@ -493,7 +493,19 @@ mock model) and in the source:
 
 ## ChatGPT account sign-in (0.7 milestone 15)
 
-Read on 2026-12-04 in the pinned source; nothing here was run yet (milestone 15 step 1 does that).
+Read on 2026-12-04 in the pinned source; the **[run]** lines were observed the same day with the
+pinned Linux binary, `dad-bridge chatgpt` and a fake auth server plus mock Codex backend
+(`test/integration/chatgpt.test.ts`).
+
+- A `chatgpt-auth.json` written by `dad-bridge chatgpt login` into `--config-dir` is used by an
+  already running `serve api`: no restart. The request goes to `<base_url>/responses` with
+  `Authorization: Bearer <access token>`, `chatgpt-account-id` from the token's claims and
+  `originator: codex_cli_rs`. An agent file can point a `provider: chatgpt` model at another
+  `base_url`. **[run]**
+- With the file removed, the next run is refused before it starts (HTTP error on the stream:
+  `failed to get models: chatgpt provider: not signed in with a ChatGPT account; sign in with
+  \`docker agent setup\` …`). **[run]**
+- Not run: the token refresh against the real auth.openai.com (needs a real account).
 
 - The catalog entry `chatgpt` (`pkg/model/provider/catalog/providers.json`): `base_url`
   `https://chatgpt.com/backend-api/codex`, `default_model` `gpt-5.6`, token variable
