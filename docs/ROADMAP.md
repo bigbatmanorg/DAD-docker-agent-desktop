@@ -905,8 +905,8 @@ the release is cut only after the user's go-ahead.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 16. Agent builder and agent overview | 0.8.0 | built and checked on Windows |
-| 17. Script tools: DAD's own MCP toolbox | 0.8.0 | built and checked on Windows |
+| 16. Agent builder and agent overview | 0.8.0 | released 2026-12-04 |
+| 17. Script tools: DAD's own MCP toolbox | 0.8.0 | released 2026-12-04 |
 
 ### Milestone 16 — Agent builder and agent overview (0.8.0)
 
@@ -1125,8 +1125,8 @@ use, `defer: true` checked).
 
 | Milestone | Version | Status |
 |---|---|---|
-| 18. Browser use and computer use | 0.8.0 | built and checked on Windows |
-| 19. Web search through the user's SearXNG | 0.8.0 | built and checked on Windows |
+| 18. Browser use and computer use | 0.8.0 | released 2026-12-04 |
+| 19. Web search through the user's SearXNG | 0.8.0 | released 2026-12-04 |
 
 ### Milestone 18 — Browser use and computer use (0.8.0)
 
@@ -1381,8 +1381,8 @@ and not at all in DAD or in OpenUI's shipped code (checked on 2026-12-04).
 
 | Milestone | Version | Status |
 |---|---|---|
-| 20. Document canvas | 0.8.0 | built and checked on Windows |
-| 21. App canvas (OpenUI with tool data) | 0.8.0 | built and checked on Windows |
+| 20. Document canvas | 0.8.0 | released 2026-12-04 |
+| 21. App canvas (OpenUI with tool data) | 0.8.0 | released 2026-12-04 |
 
 ### Milestone 20 — Document canvas (0.8.0)
 
@@ -1595,7 +1595,7 @@ release"); it is built last, after milestone 21.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 22. Interface polish and accent colour | 0.8.0 | built and checked on Windows |
+| 22. Interface polish and accent colour | 0.8.0 | released 2026-12-04 |
 
 ### Milestone 22 — Interface polish and accent colour (0.8.0)
 
@@ -1720,7 +1720,7 @@ milestone 23 to release"). It is built before milestone 22, so the polish covers
 
 | Milestone | Version | Status |
 |---|---|---|
-| 23. Every provider, easy to choose and set up | 0.8.0 | built and checked on Windows; real check pending (needs the user) |
+| 23. Every provider, easy to choose and set up | 0.8.0 | released 2026-12-04; real check open (needs the user) |
 
 ### Milestone 23 — Every provider, easy to choose and set up (0.8.0)
 
@@ -1865,7 +1865,7 @@ It is built after milestone 23 and before milestone 22, so the polish covers the
 
 | Milestone | Version | Status |
 |---|---|---|
-| 24. Instruction files and where things are saved | 0.8.0 | built and checked on Windows; real check pending (needs the user) |
+| 24. Instruction files and where things are saved | 0.8.0 | released 2026-12-04; real check open (needs the user) |
 
 ### Milestone 24 — Instruction files and where things are saved (0.8.0)
 

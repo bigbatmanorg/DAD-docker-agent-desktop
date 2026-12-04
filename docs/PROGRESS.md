@@ -2606,3 +2606,17 @@ the built app (the same functions ran in the integration tests there).
 Still open before the release: the real checks of milestones 23 (a key provider from the gallery
 end to end, with a key of the user's) and 24 (the user's own global instruction file with a real
 model), which need the user.
+
+**Release 0.8.0** (milestones 16–24; the user: "Release now", with the real checks of milestones
+23 and 24 open, and `stage_instruction` running without asking, both decided 2026-12-04):
+- Before the tag: `npm run typecheck` clean; `go test ./...` ok; unit and component tests 783/783
+  in 87 files; the Linux integration suite 113/113 in 30 files (run again after the
+  `stage_instruction` change).
+- `npm run release -- minor` tagged `v0.8.0`. Workflow run 47392717701 passed: `bridge-tests` on
+  Linux and Windows, then `build`, which published the assets. `update.json` reports 0.8.0.
+- Self-update: the Linux sandbox copy (`.work/rel`) updated from 0.7.2 to 0.8.0, restarted,
+  logged `[0.8.0] update: Up to date (latest release 0.8.0)`, fetched its new helper and started
+  the runtime (`agents: assistant,builder,team`); the lab machine's installed copy updated from
+  0.7.2 to 0.8.0, restarted and logged the same "Up to date" line.
+- Open: the real checks of milestones 23 (a key provider with the user's key) and 24 (the user's
+  own global instruction file with a real model); layout not verified on Windows.
