@@ -1479,7 +1479,7 @@ mutation that writes a file; grants survive a restart; layout not verified on Wi
 Release milestones 16–21 together: `npm run release -- minor` (0.8.0), then the report in
 `docs/PROGRESS.md`.
 
-## v0.9.0 → v0.10.0 (interface polish and accent colour)
+## v0.8.0 → v0.9.0 (interface polish and accent colour)
 
 Asked for by the user on 2026-12-04:
 
@@ -1489,14 +1489,14 @@ Asked for by the user on 2026-12-04:
 > as shades of that one colour. Not a complicated theming system, the same theme in different
 > colours.
 
-Planned on 2026-12-04, after canvases (milestones 20 and 21), so the polish covers every screen
-that exists by then. Not started, not approved for release.
+Planned on 2026-12-04, after 0.8.0 (milestones 16–21), so the polish covers every screen that
+exists by then. Not started, not approved for release.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 22. Interface polish and accent colour | 0.10.0 | planned |
+| 22. Interface polish and accent colour | 0.9.0 | planned |
 
-### Milestone 22 — Interface polish and accent colour (0.10.0)
+### Milestone 22 — Interface polish and accent colour (0.9.0)
 
 Goal: every screen looks deliberate and consistent (spacing, type, grouping, alignment, states),
 and the user picks one accent colour in Settings that tints the whole interface, in light and
@@ -1581,7 +1581,7 @@ Done when:
 Check on Windows: the accent setting saved and applied after a restart, and the contrast test
 run there; layout and colours not verified on Windows.
 
-Release after the user's go-ahead: `npm run release -- minor` (0.10.0), then the report in
+Release after the user's go-ahead: `npm run release -- minor` (0.9.0), then the report in
 `docs/PROGRESS.md`.
 
 ## After 0.6

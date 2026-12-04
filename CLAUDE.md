@@ -12,7 +12,8 @@ Agents overview, uv script tools served by DAD's own MCP server, browser and com
 Vercel Labs' agent-browser and agent-desktop, web search through the user's SearXNG) are being
 built, to be released together as 0.8.0 (see "Releasing"), with milestones 20 and 21 (canvases:
 document and OpenUI app canvases in `.dad/canvases/`), which the user moved into 0.8.0 the same
-day. "After 0.6"
+day. Milestone 22 (0.9.0: interface polish and an accent colour setting) is planned and waits for
+the user's go-ahead. "After 0.6"
 in `docs/ROADMAP.md` lists further candidates, to be planned with the user. Finished plans are also in
 `docs/ROADMAP-0.2.md`, `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 
