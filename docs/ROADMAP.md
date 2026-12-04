@@ -771,7 +771,7 @@ release"). Report in `docs/PROGRESS.md`.** Every milestone check listed at the t
 
 | Milestone | Version | Status |
 |---|---|---|
-| 15. Every built-in provider, ChatGPT sign-in | 0.7.1 | released 2026-12-04 |
+| 15. Every built-in provider, ChatGPT sign-in | 0.7.1 | released 2026-12-04; ChatGPT model list in 0.7.2 |
 
 Why: docker-agent v1.168.1 already supports more than DAD offers, so this milestone exposes what
 the engine has and ports nothing new into it. What was checked in the source
@@ -869,8 +869,8 @@ Done when:
 
 Open problems:
 - **Found by the user's real check (2026-12-04): the catalog default `gpt-5.6` is refused** for a
-  ChatGPT account ("not supported when using Codex with a ChatGPT account"). Fix, not released
-  yet: `dad-bridge chatgpt models` lists the account's models as Codex CLI does. The model menu
+  ChatGPT account ("not supported when using Codex with a ChatGPT account"). Fixed in 0.7.2
+  (released 2026-12-04 with the user's go-ahead): `dad-bridge chatgpt models` lists the account's models as Codex CLI does. The model menu
   shows them, a new provider form takes the first, and the sign-in block warns about a saved
   default the plan does not offer (architecture 3.4h). With the user's account the real backend
   listed eight models, from `gpt-6.2-sol` down to `gpt-5.6-luna`, and not `gpt-5.6`

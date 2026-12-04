@@ -2189,3 +2189,9 @@ hard coded … the first thing should be this check"):
     integration test passed (62/62).
 - Not verified: one reply with the user's account; layout not verified on Windows (no Windows GUI
   run for this UI-only change).
+
+**Release 0.7.2** (the user: "Figure that one out, and then you can push and release"):
+- `npm run release -- patch` tagged `v0.7.2`. Workflow run 47287187613 passed: `bridge-tests` on
+  Linux and Windows, then `build`, which published the assets. `update.json` reports 0.7.2.
+- Self-update: the Linux sandbox copy (`.work/rel`) and the lab machine's installed copy updated
+  from 0.7.1 to 0.7.2, restarted and logged `[0.7.2] update: Up to date (latest release 0.7.2)`.

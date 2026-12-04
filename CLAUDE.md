@@ -6,8 +6,8 @@ v0.5.0 and then 0.7.0 (2026-12-04), which ships milestones 6–14 (slash command
 usage panel, logs and doctor, files and diffs, MCP servers, skills, the compact activity view and
 generative UI with OpenUI). Final reports are in `docs/PROGRESS.md`. v0.4.0 runs several folders
 in one window (architecture section 2). Milestone 15 (0.7.1: every built-in provider,
-ChatGPT sign-in) was released on 2026-12-04 with the user's go-ahead; its real-account check is
-still open. Nothing further is planned: "After 0.6"
+ChatGPT sign-in) was released on 2026-12-04 with the user's go-ahead, and 0.7.2 the same day
+(ChatGPT models come only from the signed-in account). One real reply is still unchecked. Nothing further is planned: "After 0.6"
 in `docs/ROADMAP.md` lists further candidates, to be planned with the user. Finished plans are also in
 `docs/ROADMAP-0.2.md`, `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 
