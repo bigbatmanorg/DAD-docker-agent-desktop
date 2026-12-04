@@ -75,6 +75,8 @@ describe.skipIf(!haveRuntime)('builder agent', () => {
     mkdirSync(join(agents, '_dad'), { recursive: true });
     cpSync(resolve('resources/agents/builder.yaml'), join(agents, 'builder.yaml'));
     cpSync(resolve('resources/agents/_dad/builder.md'), join(agents, '_dad', 'builder.md'));
+    // An agent that already names the group the builder publishes into (deferred).
+    writeFileSync(join(agents, 'counter.yaml'), 'agents:\n  root:\n    model: auto\n    description: Counts\n    instruction: Count.\n    toolsets:\n      - type: mcp\n        command: dad-mcp\n        args: [script-tools, --group, text]\n        defer: true\n');
     // dad-mcp: a copy of the helper, as the app makes it.
     const mcpDir = join(fixtures, 'mcp');
     execFileSync(resolve(process.env.DAD_BRIDGE!), ['copy-self', '--out', join(mcpDir, process.platform === 'win32' ? 'dad-mcp.exe' : 'dad-mcp')]);
@@ -98,6 +100,14 @@ describe.skipIf(!haveRuntime)('builder agent', () => {
           steps: [
             { kind: 'tools', calls: [{ name: 'try_tool', args: { group: 'text', name: 'word_count', args: { text: 'one two three' } } }] },
             { kind: 'text', chunks: ['Tried.'] },
+          ],
+        },
+        'usetool': {
+          steps: [
+            { kind: 'tools', calls: [{ name: 'search_tool', args: { query: 'words' } }] },
+            { kind: 'tools', calls: [{ name: 'add_tool', args: { name: 'word_count' } }] },
+            { kind: 'tools', calls: [{ name: 'word_count', args: { text: 'one two three four five' } }] },
+            { kind: 'text', chunks: ['Counted.'] },
           ],
         },
         'badagent': {
@@ -232,5 +242,30 @@ describe.skipIf(!haveRuntime)('builder agent', () => {
     });
     expect(out).toContain('"name":"word_count"');
     expect(out).toContain('"text":"4\\n"');
+  }, 300_000);
+
+  it.skipIf(!uv)('a new chat on an agent with the deferred group finds, adds and runs the tool after approval', async () => {
+    const s = await h.api.createSession({ working_dir: h.project });
+    const t = new TurnController(h.api, s.id!);
+    const before = model.requests.length;
+    await t.start({ agentId: 'counter', messages: [{ role: 'user', content: '[[usetool]] count' }] });
+    let approvals = 0;
+    while (t.active) {
+      await waitFor(() => t.state.status === 'waiting-approval' || !t.active, 240_000, 'approval or end');
+      if (!t.active) break;
+      approvals++;
+      await t.approve('approve', { sessionId: [...t.state.approvals.keys()][0]! });
+      await waitFor(() => t.state.status !== 'waiting-approval' || !t.active, 30_000, 'resumed');
+    }
+    await t.finished;
+    const tools = t.state.items.filter((i) => i.kind === 'tool').map((i) => i as unknown as { name: string; response: string | null });
+    expect(tools.map((x) => x.name)).toEqual(['search_tool', 'add_tool', 'word_count']);
+    expect(tools[2]!.response).toContain('5');
+    expect(approvals).toBeGreaterThanOrEqual(1);
+    // The first request with tools (the title request has none) offers only the deferred ones.
+    const withTools = model.requests.slice(before).map((r) => (r.body as { tools?: { function?: { name?: string } }[] }).tools).find((x) => x?.length);
+    const first = JSON.stringify(withTools!.map((x) => x.function?.name));
+    expect(first).toContain('search_tool');
+    expect(first).not.toContain('word_count');
   }, 300_000);
 });
