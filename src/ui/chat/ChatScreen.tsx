@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogTitle } from '../kit/dialog.tsx';
 import { TooltipProvider } from '../kit/menu.tsx';
 import { EmptyState } from '../kit/misc.tsx';
 import { Providers } from '../setup/Providers.tsx';
+import { WebSearch } from '../setup/WebSearch.tsx';
 import { ConversationView } from './ConversationView.tsx';
 import { ProjectTree } from './ProjectTree.tsx';
 import { workspaceActions } from '../../stores/workspace.ts';
@@ -24,6 +25,7 @@ export interface ChatScreenProps {
   onOpenSetup(): void;
   onCloseSetup(): void;
   onSaveProviders(next: ProviderSettings, keys: KeyChanges): Promise<void>;
+  onSaveSearchUrl(url: string): Promise<'done' | 'cancelled'>;
 }
 
 export function ChatScreen(props: ChatScreenProps) {
@@ -75,8 +77,9 @@ export function ChatScreen(props: ChatScreenProps) {
       </div>
       <Dialog open={setupOpen} onOpenChange={(o) => (o ? props.onOpenSetup() : props.onCloseSetup())}>
         <DialogContent wide>
-          <DialogTitle className="sr-only">Providers</DialogTitle>
-          <Providers settings={settings} savedKeys={savedKeys} onSave={props.onSaveProviders} onCancel={props.onCloseSetup} />
+          <DialogTitle className="sr-only">Settings</DialogTitle>
+          <Providers settings={settings} savedKeys={savedKeys} onSave={props.onSaveProviders} onCancel={props.onCloseSetup}
+            more={<WebSearch onSave={props.onSaveSearchUrl} />} />
         </DialogContent>
       </Dialog>
     </TooltipProvider>

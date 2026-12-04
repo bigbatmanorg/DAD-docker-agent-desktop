@@ -2,7 +2,7 @@
 // and Remove, "Add provider", and the default model. The first-run setup is the same form with one
 // provider. A typed key is kept only in the form's state until it is saved, then cleared.
 import { ChevronDown, Cpu } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { getEnv } from '../../platform/env.ts';
 import { join } from '../../platform/paths.ts';
 import { useEndpointModels } from '../../runtime/endpoint-models.ts';
@@ -31,6 +31,8 @@ export interface ProvidersProps {
   /** Saves the providers and key changes; restarts the runtimes. */
   onSave(next: ProviderSettings, keys: KeyChanges): Promise<void>;
   onCancel?: () => void;
+  /** More settings shown in the list view, above Close (Settings, Web search). */
+  more?: ReactNode;
 }
 
 const kindLabel: Record<Kind, string> = { catalog: 'catalog provider', custom: 'custom endpoint', environment: 'environment (advanced)' };
@@ -293,7 +295,7 @@ function DefaultModel({ settings, onSave }: { settings: ProviderSettings; onSave
 }
 
 /** The providers screen; with no provider yet, the add form alone (first run). */
-export function Providers({ settings, savedKeys, onSave, onCancel }: ProvidersProps) {
+export function Providers({ settings, savedKeys, onSave, onCancel, more }: ProvidersProps) {
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (settings.providers.length === 0) return <ProviderForm settings={settings} savedKeys={savedKeys} edit={null} onSave={onSave} onCancel={onCancel} />;
@@ -337,6 +339,7 @@ export function Providers({ settings, savedKeys, onSave, onCancel }: ProvidersPr
       {error ? <p className="text-destructive" role="alert">{error}</p> : null}
       <div><Button variant="outline" onClick={() => setEditing('new')}>Add provider</Button></div>
       <DefaultModel settings={settings} onSave={onSave} />
+      {more ? <div className="border-t pt-4">{more}</div> : null}
       {onCancel ? <div><Button variant="outline" onClick={onCancel}>Close</Button></div> : null}
     </section>
   );

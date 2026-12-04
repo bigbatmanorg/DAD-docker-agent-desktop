@@ -5,6 +5,7 @@ import { exists, readText, withLock, writeText } from '../platform/fs.ts';
 import { isWindows, join } from '../platform/paths.ts';
 import { parseAgentModels, type AgentModels } from '../runtime/models.ts';
 import { migrateProvider, parseDefaultModel, parseLegacyProvider, parseProviders, type ProviderEntry } from '../runtime/providers.ts';
+import { parseSearchUrl } from '../runtime/websearch.ts';
 
 export type { ProviderEntry } from '../runtime/providers.ts';
 
@@ -56,6 +57,8 @@ export interface Settings {
   workspace: Workspace;
   chatView: ChatView;
   genUi: GenUi;
+  /** The user's SearXNG address for web_search (0.8 milestone 19); '' when not set. */
+  searchUrl: string;
   [unknown: string]: unknown;
 }
 
@@ -70,6 +73,7 @@ export const DEFAULT_SETTINGS: Settings = {
   workspace: { folders: [], collapsed: [] },
   chatView: DEFAULT_CHAT_VIEW,
   genUi: DEFAULT_GEN_UI,
+  searchUrl: '',
 };
 
 const MAX_RECENT = 10;
@@ -101,6 +105,7 @@ export function parseSettings(text: string | null): Settings {
     workspace: parseWorkspace(raw.workspace),
     chatView: parseChatView(raw.chatView),
     genUi: parseGenUi(raw.genUi),
+    searchUrl: parseSearchUrl(raw.searchUrl),
   };
 }
 

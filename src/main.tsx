@@ -14,6 +14,7 @@ import { builderConfig, builderDir, builderFoldersToRemove, hasToolGroups, mcpEn
 import { useBuilder } from './stores/builder.ts';
 import { assetOf, ensureMcpCommand, ensurePinnedTool, installBrowser, pinnedToolDir, pinnedToolPath, pruneOldMcpDirs } from './provision/tools.ts';
 import { browserHome, computerUseEnv } from './runtime/computer-use.ts';
+import { searchEnv } from './runtime/websearch.ts';
 import { runningPids } from './platform/proc.ts';
 import { getEnv, hostPid } from './platform/env.ts';
 import { startPerfProbe } from './ui/perf.ts';
@@ -345,6 +346,7 @@ async function builderEnv(rt: ProjectRuntime, base: { env: Record<string, string
   return {
     ...mcpEnv({ home: p.home, mcpDirs: dirs, builderConfig: cfgPath, uv, envFile: base.envFile, pathSep: isWindows() ? ';' : ':' }),
     ...computerUseEnv({ home: p.home, pid: hostPid(), projectDir: rt.projectDir, agentBrowser: cu.browser ? pinnedToolPath(p.home, 'agent-browser') : null, chrome }),
+    ...searchEnv(useSettings.getState().settings.searchUrl),
   };
 }
 
@@ -493,6 +495,26 @@ async function setInstructions(on: boolean): Promise<'done' | 'cancelled'> {
   await useSettings.getState().update((cur) => ({ genUi: { ...cur.genUi, instructions: on } }));
   await log(`agents: generated-interface instructions ${on ? 'on' : 'off'}`);
   await restartAllRuntimes(`instructions ${on ? 'on' : 'off'}`);
+  return 'done';
+}
+
+/**
+ * Settings, Web search (milestone 19): saves the SearXNG address and restarts the runtimes, whose
+ * `dad-mcp web-search` reads DAD_SEARCH_URL at start. Asks first while a turn runs anywhere.
+ */
+async function setSearchUrl(url: string): Promise<'done' | 'cancelled'> {
+  if (anyTurnRunning()) {
+    const ok = await confirmAction({
+      title: 'Restart the runtimes?',
+      body: 'Changing the web search address restarts the runtime of every open folder. A turn is still running; restarting stops it.',
+      confirmLabel: 'Change and restart',
+      destructive: true,
+    });
+    if (!ok) return 'cancelled';
+  }
+  await useSettings.getState().update(() => ({ searchUrl: url }));
+  await log(`settings: web search ${url ? `address ${url}` : 'off'}`);
+  await restartAllRuntimes('search url');
   return 'done';
 }
 
@@ -765,6 +787,7 @@ async function main(): Promise<void> {
     onOpenSetup: () => void openSetup(),
     onCloseSetup: () => ui().set({ setupOpen: false }),
     onSaveProviders: saveProviders,
+    onSaveSearchUrl: setSearchUrl,
   };
   function Root() {
     const phase = useStartup((s) => s.phase);
