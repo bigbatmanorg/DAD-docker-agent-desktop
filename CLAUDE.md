@@ -72,7 +72,10 @@ Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/R
 9. **No automatic approval.** A tool call runs only after the user approved it, unless the user
    switched auto-approve on for that chat. One exception, decided by the user on 2026-12-03: the
    built-in agents save to and update their shared memory (`add_memory`, `update_memory`) without
-   asking (roadmap 0.5 milestone 4). Deleting a memory still asks.
+   asking (roadmap 0.5 milestone 4). Deleting a memory still asks. A second exception, decided by the user on
+   2026-12-04: the built-in `builder` agent's own tools (`dad-bridge agent-tools`) run without
+   asking, because they only read or stage; staged changes reach agent files, skills or `.env`
+   only through the Apply card the user clicks (roadmap milestone 16).
 10. **The old project is read-only.** `/home/toor/projects/docker-agent-desktop/` is a reference.
     Copy from it as `docs/PORTING.md` says; never edit it, never import from it.
 11. **docker-agent is pinned.** Use the version in `src/runtime.lock.json`. Check behaviour in the

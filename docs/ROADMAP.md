@@ -948,9 +948,10 @@ Design (update architecture sections 3, 5, 8 and 10 in the first commit):
   reloads agents the way the YAML editor does today (restart, the usual "a turn is running"
   question; if the restarted runtime rejects a file, the previous files are written back).
   Discard empties `pending/`. Nothing in a layer changes without Apply.
-- **Approvals (rule 9).** Every builder tool asks like any other tool unless the chat is in
-  auto-approve. Whether its read and stage tools may run without asking (they change nothing
-  until Apply) is the user's decision; until the user decides, they ask.
+- **Approvals (rule 9).** Decided by the user on 2026-12-04: the builder's tools run without
+  asking (`permissions: { allow: [...] }` in `builder.yaml`, every permission mode), because
+  none of them changes an agent, skill or secret: they read, or write to `pending/`. The Apply
+  card is the approval; nothing reaches a layer or `.env` without it.
 - **Agents screen as an overview.** The list shows each agent as a short card: name, layer
   label, description, model (or "default"), default-agent marker. The detail shows, read-only
   and compact:
