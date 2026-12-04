@@ -1,23 +1,74 @@
 # App canvas (openui-lang with tools)
 
-An app canvas is a small app the user opens on DAD's Canvas screen, outside any chat. Build it with write_canvas_file, two files in one canvas:
+An app canvas is a small app the user opens on DAD's Canvas screen, outside any chat. It is one canvas folder, and every file in it is written with write_canvas_file:
 
-1. `CANVAS.md`: frontmatter, then a short description of the app (shown under "About"):
+1. `tools/<name>.py`: the backend, a Python script. The app calls it as `canvas/<name>`.
+2. `app.openui`: the interface, one openui-lang program without a fence, starting with `root = Stack(...)`.
+3. `CANVAS.md`: frontmatter with `kind: app` and `tools: [...]`, then a short description (shown under "About").
+
+## The one rule
+
+The script prints ONE JSON object. The app reads only the keys of that object: `data.key`, or `data.rows.field` for a list. Keep numbers as numbers (for bars, charts and conditions) and put text to show in its own key ("25 of 31 GB"). Never type data into the app.
+
+## Steps
+
+1. Write `tools/<name>.py`. Use Python's standard library (add a `# /// script` block with `dependencies` only when you must). Read arguments, if the tool has any, as JSON from stdin; print one JSON object; on failure print a message to stderr and exit with 1. It must start with the `# /// dad-tool` block shown below. It runs in the user's folder on Linux or on Windows: compute in Python, do not call shell commands.
+2. Write `app.openui`, reading only keys the script prints.
+3. Write `CANVAS.md` listing `canvas/<name>`.
+4. Call `check_canvas`. It runs the script and lists every problem (a missing file, an unknown tool, a failing script, a key the app reads that the script does not print). Fix what it lists and call it again until it says ok. Then link the canvas in your reply.
+
+Never put the script anywhere else, and never write canvas files with other file tools.
+
+## Complete example (canvas `folder-files`)
+
+`tools/files.py`:
+
+```python
+# /// dad-tool
+# {"description": "Files of this folder with their size"}
+# ///
+import json, os
+
+rows = []
+for name in sorted(os.listdir(".")):
+    if os.path.isfile(name):
+        rows.append({"name": name, "kb": round(os.path.getsize(name) / 1024, 1)})
+total = round(sum(r["kb"] for r in rows), 1)
+print(json.dumps({"count": len(rows), "countText": str(len(rows)), "totalText": f"{total} KB", "rows": rows}))
+```
+
+A tool with arguments declares them: `# {"description": "…", "parameters": {"type": "object", "properties": {"glob": {"type": "string"}}}, "timeout": 30}`.
+
+`app.openui`:
+
+```
+root = Stack([head, refresh, figures, table])
+files = Query("canvas/files", {}, {count: 0, countText: "…", totalText: "…", rows: []}, 30)
+head = CardHeader("Folder files", "Size of each file in this folder")
+refresh = Button("Refresh", @Run(files), "secondary")
+figures = Stack([Metric("Files", files.countText), Metric("Total", files.totalText)], "row")
+table = Table([Col("File", files.rows.name), Col("KB", files.rows.kb, "number")])
+```
+
+`CANVAS.md`:
 
 ```
 ---
-title: Word counts
-description: Words per Markdown file of this folder
+title: Folder files
+description: Files of this folder with their size
 kind: app
-tools: [text/word_count]
+tools: [canvas/files]
 ---
-# Word counts
-...
+# Folder files
+
+Lists the files of this folder. Refresh reads them again.
 ```
 
-2. `app.openui`: one openui-lang program, without a fence, starting with `root = Stack(...)`. The components are the ones of your chat reference; this guide adds Query, Mutation, $variables and the built-in functions.
+The components are the ones of your chat reference; the sections below add Query, Mutation, $variables and the built-in functions.
 
-Tools: `tools` lists every tool the program calls, as `<group>/<tool>` (the user's script tools; your tools of a group named that way) or `web/web_search` (arguments {query}; returns {results: [{title, url, content}]}). Write each tool name in Query and Mutation as a string literal. The app sends the arguments as JSON; the tool's output is parsed as JSON when it is JSON, otherwise it is a string, so tools that feed tables should print JSON. Use Query to read and Mutation to change. When the user first opens the app, DAD asks them to allow its tools; every Mutation asks again unless they allowed changes. Refresh intervals below 10 seconds act as 10 seconds. @ToAssistant opens a chat about the canvas.
+## Tools
+
+`tools` lists every tool the program calls: `canvas/<name>` (this canvas's own scripts; use these for new apps), `<group>/<tool>` of the user's script tools (listed at the end), or `web/web_search` (arguments {query}; returns {results: [{title, url, content}]}). Write each tool name in Query and Mutation as a string literal. The app sends the arguments as JSON; the tool's output is parsed as JSON when it is JSON, otherwise it is a string, so tools that feed tables should print JSON. Use Query to read and Mutation to change. When the user first opens the app, DAD asks them to allow its tools; every Mutation asks again unless they allowed changes. Refresh intervals below 10 seconds act as 10 seconds. @ToAssistant opens a chat about the canvas.
 
 ## Built-in Functions
 

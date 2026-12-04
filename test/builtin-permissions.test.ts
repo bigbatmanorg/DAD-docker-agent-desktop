@@ -21,7 +21,8 @@ const NEVER = /click|fill|type|press|open|launch|close|clipboard|eval|cookie|sto
 describe.each(['assistant.yaml', 'team.yaml'])('%s', (file) => {
   test('allows memory saving, web search, staging a rule and exactly the look-only tools', () => {
     const { allow } = rules(file);
-    expect(allow).toEqual(['add_memory', 'update_memory', 'web_search', 'stage_instruction', ...LOOK_ONLY_TOOLS]);
+    // check_canvas: milestone 25, decided by the user on 2026-12-04 (it runs only a canvas's own Query scripts).
+    expect(allow).toEqual(['add_memory', 'update_memory', 'web_search', 'stage_instruction', 'check_canvas', ...LOOK_ONLY_TOOLS]);
     for (const name of allow) {
       expect(name).not.toMatch(/[*?[]/);
       expect(name).not.toMatch(NEVER);
@@ -41,10 +42,10 @@ test('the builder file allows nothing of the browser or the desktop', () => {
   expect(readFileSync('resources/agents/builder.yaml', 'utf8')).not.toMatch(/agent_browser_|desktop_/);
 });
 
-test('the builder has the canvas tools (milestone 21), and canvas writes and deletes still ask', () => {
+test('the builder has the canvas tools (milestone 21); canvas writes and deletes still ask, check_canvas does not (milestone 25)', () => {
   const text = readFileSync('resources/agents/builder.yaml', 'utf8');
   expect(text).toMatch(/- type: mcp\n {8}command: dad-mcp\n {8}args: \[canvas-tools\]\n/);
-  expect(rules('builder.yaml').allow.filter((t) => /canvas/.test(t))).toEqual([]);
+  expect(rules('builder.yaml').allow.filter((t) => /canvas/.test(t))).toEqual(['check_canvas']);
 });
 
 describe.each(['assistant.yaml', 'team.yaml'])('%s browser and desktop entries', (file) => {

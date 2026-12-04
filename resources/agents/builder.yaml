@@ -51,3 +51,4 @@ permissions:
     - stage_group
     - stage_tool
     - delete_tool
+    - check_canvas

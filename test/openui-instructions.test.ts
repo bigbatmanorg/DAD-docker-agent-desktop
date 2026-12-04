@@ -15,6 +15,7 @@ import { splitResponse } from '../src/client/openui-split.ts';
 import { estimateTokens, EXAMPLES, openuiAppsPrompt, openuiPrompt } from '../src/openui/prompt.ts';
 import { ACTIONS, COMPONENT_NAMES } from '../src/openui/registry.ts';
 import { DAD_FILES, PLAIN_POLICY, stageAgents, type StageOps } from '../src/runtime/staging.ts';
+import { sourceProblems } from '../src/runtime/app-canvas.ts';
 
 const dad = (name: string) => readFileSync(resolve('resources/agents/_dad', name), 'utf8');
 
@@ -27,8 +28,25 @@ describe('openui-lang.md', () => {
   test('the app canvas guide (bridge/canvasapp.md, milestone 21) equals a fresh generation and has only the tool sections', () => {
     const guide = readFileSync(resolve('bridge/canvasapp.md'), 'utf8');
     expect(guide, 'bridge/canvasapp.md is stale: run npm run gen:openui').toBe(openuiAppsPrompt());
-    expect(guide.split('\n').filter((l) => l.startsWith('## '))).toEqual(['## Built-in Functions', '## Query — Live Data Fetching', '## Mutation — Write Operations', '## Action — Button Behavior']);
-    expect(estimateTokens(guide)).toBeLessThanOrEqual(2000);
+    // Milestone 25: the glue rule, the steps and one complete example come before OpenUI's tool sections.
+    expect(guide.split('\n').filter((l) => l.startsWith('## '))).toEqual([
+      '## The one rule', '## Steps', '## Complete example (canvas `folder-files`)', '## Tools',
+      '## Built-in Functions', '## Query — Live Data Fetching', '## Mutation — Write Operations', '## Action — Button Behavior',
+    ]);
+    expect(estimateTokens(guide)).toBeLessThanOrEqual(2500);
+  });
+
+  test('milestone 25: the guide\'s example program parses with no problems and reads only keys its script prints', () => {
+    const guide = readFileSync(resolve('bridge/canvasapp.md'), 'utf8');
+    const blocks = [...guide.matchAll(/```(\w*)\n([\s\S]*?)```/g)].map((m) => m[2]!);
+    const script = blocks.find((b) => b.includes('# /// dad-tool'))!;
+    const program = blocks.find((b) => b.startsWith('root = '))!;
+    const parsed = parseBlock(program);
+    expect(sourceProblems(parsed)).toEqual([]);
+    const printed = /json\.dumps\(\{(.*)\}\)\)/.exec(script)![1]!.match(/"(\w+)":/g)!.map((k) => k.slice(1, -2));
+    const read = [...program.matchAll(/\bfiles\.(\w+)/g)].map((m) => m[1]!);
+    for (const k of read) expect(printed, k).toContain(k);
+    expect(guide).toContain('tools: [canvas/files]');
   });
 
   test.each(['assistant.md', 'team-lead.md'])('%s sends live data to an app canvas through the app_canvas_guide tool (GUI finding, milestone 21)', (file) => {

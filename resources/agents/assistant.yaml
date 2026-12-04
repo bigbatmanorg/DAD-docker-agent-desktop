@@ -101,7 +101,8 @@ agents:
         command: dad-mcp
         args: [web-search]
       # Canvas (roadmap 0.8 milestone 20): DAD's server for lasting documents in
-      # DAD_HOME/canvas and <folder>/.dad/canvas. Reading runs without asking; writing asks.
+      # DAD_HOME/canvas and <folder>/.dad/canvas. Reading runs without asking; writing asks;
+      # check_canvas runs without asking (milestone 25, decided by the user on 2026-12-04).
       - type: mcp
         command: dad-mcp
         args: [canvas-tools]
@@ -144,6 +145,7 @@ permissions:
     - update_memory
     - web_search
     - stage_instruction
+    - check_canvas
     - agent_browser_snapshot
     - agent_browser_read
     - agent_browser_get_text
