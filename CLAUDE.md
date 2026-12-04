@@ -12,7 +12,9 @@ overview, uv script tools served by DAD's own MCP server, browser and computer u
 Labs' agent-browser and agent-desktop, web search through the user's SearXNG, document and app
 canvas in `.dad/canvas/`, interface polish and an accent colour setting, every docker-agent
 provider in a searchable gallery, and instruction files). The real checks of milestones 23 and 24
-are still open and need the user. "After 0.6"
+are still open and need the user. Milestones 25 (self-contained, checked app canvas) and 26 (canvas
+agent team) were planned on 2026-12-04 after a failed real app canvas build; they are not yet
+approved for building, and milestone 25 has an open decision for the user. "After 0.6"
 in `docs/ROADMAP.md` lists further candidates, to be planned with the user. Finished plans are also in
 `docs/ROADMAP-0.2.md`, `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 

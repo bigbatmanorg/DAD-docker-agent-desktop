@@ -1995,6 +1995,176 @@ the folder (`add_prompt_files_depth`), project-scoped memory (decided against on
 
 Milestone 24 ends with a commit and a push; then milestone 22, then the 0.8.0 release.
 
+## After 0.8.0 (app canvas that even a weak model can build)
+
+Asked for by the user on 2026-12-04, after a failed real build of an app canvas with the dev
+model in the installed 0.8.0:
+
+> Canvas writing should be very simple. AI is good at writing Python scripts. There should be
+> simple glue and a simple interface, so it isn't hard for even stupid agents to create a canvas.
+> One sub-agent writes the backend script, another the front end; the team is a sub-agent of the
+> assistant and the coding team, which send it a specification.
+
+Planned on 2026-12-04 ("Yes, add both"). Not yet approved for building or releasing; the version
+is decided with the user.
+
+**What went wrong (the user's two chats, read 2026-12-04).** Request: "an app I can refresh any
+time to see RAM and processor use". The assistant (dev model) spent about 50k input tokens, with
+single reasoning steps of 10–24k characters, and:
+
+1. Ran a heredoc through the `shell` tool, which runs the user's login shell (fish there), and
+   failed; later `F=…` failed the same way.
+2. Wrote the data script to `/tmp/monitor.py`, then `~/sysmon.py`, and the canvas files into
+   `<folder>/System Monitor/` with the plain file tool, because a canvas has no place for its
+   own backend.
+3. Was refused by `write_canvas_file` twice (name with spaces, project layer off), then wrote
+   `global/system-monitor`.
+4. Wrote `Query("shell/shell", {cmd: "python3 ~/sysmon.py"})` and `tools: [shell/shell]`. An app
+   may only call script tools (`DAD_HOME/tools/<group>/<tool>.py`) or `web/web_search`; the
+   assistant cannot create a script tool (only the builder has `stage_tool`); `app_canvas_guide`
+   does not say how to get one; nothing refused the unknown tool before the user opened the app
+   and saw "there is no script tool shell/shell".
+5. A second chat ("Fix the app canvas") looked in `~/.claude/canvas`, ran `find /` and grepped
+   the docker-agent binary; it could not fix the app because it cannot stage a tool.
+
+The cause is DAD's design more than the model: the backend has no home, the agent asked to build
+the app cannot create one, and no check tells it whether the parts fit before the user sees the
+error. Milestone 25 fixes that; milestone 26 adds the team on top.
+
+| Milestone | Version | Status |
+|---|---|---|
+| 25. Self-contained, checked app canvas | to be decided | planned 2026-12-04 |
+| 26. Canvas agent team | to be decided | planned 2026-12-04 |
+
+### Milestone 25 — Self-contained, checked app canvas
+
+Goal: an app canvas carries its own Python backend in its own folder, the contract between
+backend and interface is one rule, and one tool tells the agent exactly what does not fit, so a
+weak model can loop "write, check, fix" until it is done.
+
+Design (update architecture sections 3, 6 and 9, and milestone 21's text in
+`docs/GENERATIVE-UI.md`, in the first commit):
+
+- **Canvas tools.** A canvas folder may hold `tools/<name>.py`: a script tool in milestone 17's
+  format (uv `# /// script` block, `# /// dad-tool` block, JSON arguments on stdin, `env`,
+  timeout, output cut), written with `write_canvas_file` like any canvas file (asks, with the
+  diff). The program and the frontmatter name it `canvas/<name>`; `canvas` becomes a reserved
+  group name (`stage_group` refuses it). `dad-bridge canvas-call` runs `canvas/<name>` from the
+  canvas's own `tools/` folder with milestone 17's runner; no other path changes.
+- **Grant.** The grant hash (`appHash`) also covers the text of every `tools/*.py` of the canvas,
+  so a changed script asks again (rule 9).
+- **The glue rule.** A canvas tool prints one JSON object; the program reads only that object's
+  keys (`data.key`, `data.rows.field`). The guide states this first, with one complete worked
+  example (a script of about 20 lines and an `app.openui` of about 15) before the reference.
+- **`check_canvas(canvas, layer)`** in `dad-mcp canvas-tools` (Go), answering either
+  `ok` with each Query tool's real output (cut to 4 KB), or a numbered list of exact problems:
+  frontmatter missing `kind: app` or `tools`; a listed tool that does not exist or whose
+  `dad-tool` block is broken; a tool used in the program but not listed; a Query tool that fails,
+  times out or does not print a JSON object (with its stderr tail); a statement that uses an
+  undefined name; a `<query>.<key>` the program reads that the tool's real output lacks. It runs
+  the Query tools of the canvas with the literal arguments in the program (a `$binding` takes its
+  declared default) and never runs a tool used only by a Mutation. The full grammar check stays
+  in the window (approval card, Fix with agent), as in milestone 21.
+- **Refusals at write time.** `write_canvas_file` refuses a `CANVAS.md` whose `tools` names a
+  tool that is neither a script tool group's tool, `web/web_search`, nor `canvas/<name>` (the file
+  may be written later in the same canvas: `canvas/<name>` is checked by `check_canvas`, not
+  here). The refusal says what is allowed.
+- **Shell.** The step 1 fact check settles which shell docker-agent's `shell` tool runs on Linux
+  and Windows; if it follows the user's login shell, DAD's runtime start sets it to `/bin/sh` on
+  Linux (a POSIX shell is what models write for), and the environment text names the shell on
+  both systems.
+
+Steps:
+
+1. **Fact check** with **[run]**: the `shell` tool's shell (`pkg/tools/builtin/shell`, a run
+   with `SHELL=/usr/bin/fish`); milestone 17's runner with a script path outside
+   `DAD_HOME/tools`. Trimmed samples as fixtures; `docs/DOCKER-AGENT-FACTS.md` updated.
+2. `canvas-call` for `canvas/<name>`, the reserved group, `check_canvas` and the write-time
+   refusal, with Go tests: each problem of the list above with its exact message, a passing
+   canvas, a Mutation-only tool not run, timeout, output cut, a path leaving the canvas refused.
+3. `appHash` with tool texts; unit tests (a changed script asks again).
+4. Guide and instruction text (`bridge/canvasapp.md`, `_dad/assistant.md`, `_dad/builder.md`):
+   the glue rule and worked example first; "write the script with `write_canvas_file` as
+   `tools/<name>.py`, then run `check_canvas` until it says ok"; never write canvas files with the
+   file tools. A test pins the lines.
+
+Done when:
+
+- [ ] Go, unit and component tests above; `npm run typecheck`, `npm test`.
+- [ ] Integration test (real runtime, scripted mock model, test home under `.work/`): the mock
+      writes `tools/stats.py`, `CANVAS.md` and `app.openui` with one wrong key; `check_canvas`
+      names that key; after the fix it answers ok with the output; opening the app shows the
+      data after the grant; editing the script asks again.
+- [ ] Real check with the dev model: the user's request ("an app I can refresh any time to see
+      RAM and processor use") gives a working app; no file is written outside the canvas folder;
+      `check_canvas` says ok before the reply.
+- [ ] Linux GUI check: the app with data, the grant card listing `canvas/<name>`, a refused
+      write's message, a failing script's error on the block.
+
+Check on Windows: a canvas tool in a global canvas and in a project folder with spaces; CRLF
+scripts; `check_canvas` with a script that times out; layout not verified on Windows.
+
+Decision needed from the user: whether `check_canvas` runs without asking. It runs only scripts
+the user has already approved on a write card; if it asks, every build loop stops for a click.
+Recommended: runs without asking (a new rule 9 exception, recorded with its date).
+
+### Milestone 26 — Canvas agent team
+
+Goal: a built-in `canvas` agent with two specialists turns a plain-words request into a checked
+app canvas, and `assistant` and the `team` lead hand canvas work to it instead of building apps
+themselves.
+
+Design:
+
+- **`canvas` (lead).** Writes a short spec: what to show, refresh interval, actions, and a sample
+  JSON object (the contract). Picks the canvas name and layer, hands the spec to
+  `canvas-backend`, then the real output to `canvas-frontend`, runs `check_canvas`, and replies
+  with the `canvas:` link. Tools: canvas tools only (no `filesystem`, no `shell`), so it cannot
+  scatter files. It writes `CANVAS.md` itself.
+- **`canvas-backend`.** Gets the spec and the sample; writes `tools/<name>.py` and stops when
+  `check_canvas` shows output with the sample's keys. Instructions: the script contract only
+  (stdin arguments, print one JSON object, the standard library first, numbers as numbers and
+  display text as separate keys). Tools: canvas tools only.
+- **`canvas-frontend`.** Gets the spec and the real output; writes `app.openui` and stops when
+  `check_canvas` says ok. Instructions: `_dad/openui-lang.md` and the app guide only. Tools:
+  canvas tools only.
+- **Wiring.** The three agents are entries in `assistant.yaml` and `team.yaml` (docker-agent
+  `sub_agents` name agents of the same file), generated from one source with their `_dad/` texts
+  (`canvas-lead.md`, `canvas-backend.md`, `canvas-frontend.md`). `assistant` and the `team` lead
+  get `canvas` as a sub-agent; their instruction line becomes "for an app canvas, transfer the
+  request to `canvas` with what the user wants; do not build it yourself". The builder keeps its
+  own app canvas line, changed to `canvas/<name>` tools. "Fix with agent" on a broken app opens
+  the chat with `canvas` as the target.
+
+Steps:
+
+1. **Fact check** with **[run]**: a `transfer_task` to a sub-agent and back with the pinned
+   runtime; what the sub-agent sees of the parent's conversation; that a sub-agent's toolsets are
+   its own. Trimmed samples as fixtures.
+2. The `_dad/` texts and the agent entries; a test pins the entries and that the three canvas
+   agents have no `filesystem` or `shell` toolset.
+3. "Fix with agent" target change; component test.
+
+Done when:
+
+- [ ] Unit and component tests above; `npm run typecheck`, `npm test`.
+- [ ] Integration test (scripted mock model): the assistant transfers to `canvas`; `canvas`
+      transfers to `canvas-backend` and `canvas-frontend` in turn; the request each specialist
+      received carries the spec (and the real output for the frontend); the canvas folder holds
+      the three files and nothing else was written.
+- [ ] Real check with the dev model, the same request as milestone 25, through `assistant` and
+      through the `team` lead: a working app; turns and tokens recorded and compared with
+      milestone 25's single-agent run. If the team is not better there, the lead writes both
+      files itself and calls the specialists only when `check_canvas` fails; record the choice.
+- [ ] Linux GUI check: the transfer shown in the activity view, the write cards of each
+      specialist, the finished app.
+
+Check on Windows: the same request through `assistant` with a built copy; layout not verified on
+Windows.
+
+Out of scope: a separate "glue" agent (`check_canvas` is the glue), canvas tools calling the
+user's other MCP servers (still an "After" candidate), apps with more than one page.
+
 ## After 0.6
 
 Candidates, to be planned after real use:
