@@ -7,7 +7,7 @@ import { addRecentFolder, parseSettings } from '../src/stores/settings.ts';
 describe('settings', () => {
   test('missing or broken file gives defaults', () => {
     for (const t of [null, '', 'not json', '[1]']) {
-      expect(parseSettings(t)).toEqual({ schemaVersion: 1, providers: [], defaultModel: null, agentModels: {}, defaultAgent: 'assistant', recentFolders: [], theme: 'system', workspace: { folders: [], collapsed: [] } });
+      expect(parseSettings(t)).toEqual({ schemaVersion: 1, providers: [], defaultModel: null, agentModels: {}, defaultAgent: 'assistant', recentFolders: [], theme: 'system', workspace: { folders: [], collapsed: [] }, chatView: { mode: 'compact', collapse: true, foldTurns: false } });
     }
   });
   test('unknown fields are kept, invalid ones replaced', () => {
@@ -186,5 +186,17 @@ describe('settings update inside the lock (B3)', () => {
     // A valid file keeps its other fields.
     const ok = await updateSettingsFile(io, dir, { theme: 'dark' });
     expect(ok.theme).toBe('dark');
+  });
+});
+
+describe('chatView (0.5 milestone 13)', () => {
+  test('defaults, invalid values fall back, a 0.6.0 settings.json loads unchanged', () => {
+    expect(parseSettings(null).chatView).toEqual({ mode: 'compact', collapse: true, foldTurns: false });
+    expect(parseSettings('{"chatView":{"mode":"tiles","collapse":"yes","foldTurns":1}}').chatView).toEqual({ mode: 'compact', collapse: true, foldTurns: false });
+    expect(parseSettings('{"chatView":[1]}').chatView).toEqual({ mode: 'compact', collapse: true, foldTurns: false });
+    expect(parseSettings('{"chatView":{"mode":"detailed","collapse":false,"foldTurns":true}}').chatView).toEqual({ mode: 'detailed', collapse: false, foldTurns: true });
+    const old = '{"schemaVersion":1,"providers":[],"defaultModel":null,"agentModels":{},"defaultAgent":"assistant","recentFolders":["/p"],"theme":"dark","workspace":{"folders":["/p"],"collapsed":[]},"custom":7}';
+    const s = parseSettings(old);
+    expect({ ...s, chatView: undefined }).toEqual({ ...JSON.parse(old), chatView: undefined });
   });
 });

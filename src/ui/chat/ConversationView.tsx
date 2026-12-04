@@ -23,6 +23,10 @@ import { ChangedFiles, ExportButton } from './ChatTools.tsx';
 import { TodoChip } from './TodoChip.tsx';
 import { IterationLimitPanel } from './IterationLimitPanel.tsx';
 import { groupDelegations, TimelineRow } from './TimelineItems.tsx';
+import { ActivityProvider, CompactRow, rowKeys, ViewMenu } from './ActivityView.tsx';
+import { foldTurns, itemKey, projectActivity, rowItemIds, type Row } from '../../client/activity.ts';
+import { useSettings } from '../../stores/settings.ts';
+import { useActivityView } from '../../stores/activity-view.ts';
 
 const STATUS_LABEL: Record<string, { text: string; variant: 'default' | 'primary' | 'success' | 'warning' | 'destructive' | 'outline' }> = {
   idle: { text: 'idle', variant: 'outline' },
@@ -48,12 +52,53 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
   const loadHistory = useConversations((s) => s.loadHistory);
   const all = useMemo(() => (entry ? visibleItems(entry) : []), [entry]);
   const { top: items, children } = useMemo(() => groupDelegations(all), [all]);
+  const view = useSettings((s) => s.settings.chatView);
+  const turnActive = !!entry?.turn?.active;
+  // Compact view (0.5 milestone 13): activity groups between messages; detailed: one row per item.
+  const stoppedUsers = useMemo(() => {
+    const out = new Set<string>();
+    for (const st of entry?.pastStates ?? []) {
+      const u = st.status === 'cancelled' ? st.items.find((i) => i.kind === 'user') : undefined;
+      if (u) out.add(itemKey(u));
+    }
+    return out;
+  }, [entry?.pastStates]);
+  const rows: Row[] = useMemo(() => {
+    if (view.mode === 'detailed') return items.map((item) => ({ kind: 'item' as const, key: item.id, item }));
+    const projected = projectActivity(items, { active: turnActive });
+    return view.foldTurns ? foldTurns(projected, { active: turnActive, stoppedUsers }) : projected;
+  }, [items, view.mode, view.foldTurns, turnActive, stoppedUsers]);
   const parentRef = useRef<HTMLDivElement>(null);
   const [follow, setFollow] = useState(true);
-  const v = useVirtualizer({ count: items.length, getScrollElement: () => parentRef.current, estimateSize: () => 80, overscan: 8, getItemKey: (i) => items[i]!.id });
+  const v = useVirtualizer({ count: rows.length, getScrollElement: () => parentRef.current, estimateSize: () => 80, overscan: 8, getItemKey: (i) => rows[i]!.key });
+  // A row above the viewport that grows or shrinks (a group opening, a live group settling) keeps
+  // what the reader sees in place; rows that span the top edge do not shift it (spec 4.12).
+  v.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, inst) => item.end <= (inst.scrollOffset ?? 0) && inst.scrollDirection !== 'backward';
   useEffect(() => {
-    if (follow && items.length) v.scrollToIndex(items.length - 1, { align: 'end' });
-  }, [items, follow, v]);
+    if (follow && rows.length) v.scrollToIndex(rows.length - 1, { align: 'end' });
+  }, [rows, follow, v]);
+  // Switching compact <-> detailed keeps the item at the top of the view on screen (spec 4.11).
+  const anchor = useRef<{ mode: string; id: string | null }>({ mode: view.mode, id: null });
+  const first = v.getVirtualItems().find((vi) => vi.end > (v.scrollOffset ?? 0));
+  if (anchor.current.mode === view.mode && first && rows[first.index]) anchor.current.id = rowItemIds(rows[first.index]!)[0] ?? null;
+  useEffect(() => {
+    if (anchor.current.mode === view.mode) return;
+    anchor.current.mode = view.mode;
+    if (follow || !anchor.current.id) return;
+    const idx = rows.findIndex((r) => rowItemIds(r).includes(anchor.current.id!));
+    if (idx >= 0) v.scrollToIndex(idx, { align: 'start' });
+  }, [view.mode, rows, follow, v]);
+  // The fold of a turn that just ended stays open when the user opened something in it (spec 4.8).
+  const wasActive = useRef(turnActive);
+  useEffect(() => {
+    const ended = wasActive.current && !turnActive;
+    wasActive.current = turnActive;
+    if (!ended || view.mode !== 'compact' || !view.foldTurns) return;
+    const fold = [...rows].reverse().find((r) => r.kind === 'fold');
+    if (!fold || fold.kind !== 'fold') return;
+    const opened = useActivityView.getState().expanded[sessionId] ?? {};
+    if (rowKeys(fold.turn.rows).some((k) => opened[k] === true)) useActivityView.getState().set(sessionId, [fold.key], true);
+  }, [turnActive, rows, view.mode, view.foldTurns, sessionId]);
   // Subscribing to chatAgents re-renders when the agent is chosen. All hooks run before the early
   // return below (review U9).
   useConversations((s) => (entry ? s.folders[entry.folder]?.chats[sessionId]?.agent : undefined));
@@ -97,6 +142,7 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
             ) : null}
             {state && state.transport === 'error' ? <Badge variant="destructive">transport error</Badge> : null}
             <ExportButton entry={entry} title={title || 'Untitled chat'} />
+            <ViewMenu />
             <Button
               size="icon-sm"
               variant="ghost"
@@ -159,18 +205,23 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
             <div className="flex h-full items-center justify-center">
               <Spinner />
             </div>
-          ) : items.length === 0 ? (
+          ) : rows.length === 0 ? (
             <EmptyState icon={<MessagesSquare />} title="No messages yet">
               Write a message below to start a turn{agent ? ` with ${agent}` : ''}.
             </EmptyState>
           ) : (
-            <div style={{ height: v.getTotalSize(), position: 'relative' }} className="mx-auto max-w-4xl">
-              {v.getVirtualItems().map((vi) => (
-                <div key={vi.key} data-index={vi.index} ref={v.measureElement} className="absolute left-0 right-0 px-3 py-1.5" style={{ transform: `translateY(${vi.start}px)` }}>
-                  <TimelineRow item={items[vi.index]!} sessionId={sessionId} groups={children} />
-                </div>
-              ))}
-            </div>
+            <ActivityProvider value={{ chatId: sessionId, groups: children, active: turnActive, collapse: view.collapse }}>
+              <div style={{ height: v.getTotalSize(), position: 'relative' }} className="mx-auto max-w-4xl">
+                {v.getVirtualItems().map((vi) => {
+                  const row = rows[vi.index]!;
+                  return (
+                    <div key={vi.key} data-index={vi.index} ref={v.measureElement} className="absolute left-0 right-0 px-3 py-1.5" style={{ transform: `translateY(${vi.start}px)` }}>
+                      {view.mode === 'detailed' && row.kind === 'item' ? <TimelineRow item={row.item} sessionId={sessionId} groups={children} /> : <CompactRow row={row} />}
+                    </div>
+                  );
+                })}
+              </div>
+            </ActivityProvider>
           )}
           {entry.pending.length ? (
             <div className="mx-auto flex max-w-4xl flex-col gap-1 px-3 pb-2" aria-label="Pending messages">

@@ -4,6 +4,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { itemKey, projectActivity, rowItemIds, type ActivityGroup } from '../../src/client/activity.ts';
+import { exportMarkdown } from '../../src/client/export.ts';
 import { historyToItems } from '../../src/client/history.ts';
 import type { TimelineItem } from '../../src/client/reducer.ts';
 import { TurnController } from '../../src/client/turn.ts';
@@ -108,5 +110,38 @@ describe.skipIf(!haveRuntime)('activity scenario', () => {
     expect(user.receivedAt % 1000).toBe(0);
     expect(batch.map((e) => e.type)).toEqual(['tool_call', 'tool_call', 'tool_call', 'tool_call_response', 'tool_call_response', 'tool_call_response']);
     expect(batch.slice(0, 3).map((e) => e.name).sort()).toEqual(['list_directory', 'read_file', 'search_files_content']);
+  });
+
+  /** The top-level items as the chat shows them (delegated children go under their delegation). */
+  const top = (items: TimelineItem[]) => {
+    const children = new Set(items.flatMap((i) => (i.kind === 'delegation' ? [i.childSessionId] : [])));
+    return items.filter((i) => !(i.sessionId && children.has(i.sessionId)));
+  };
+  const rootGroups = (items: TimelineItem[]) =>
+    projectActivity(top(items), { active: false }).flatMap((r) => (r.kind === 'activity' && r.group.agent === 'root' ? [r.group] : [])) as ActivityGroup[];
+
+  it('compact rows: few groups, every item once; the same group keys after Reload history', async () => {
+    const live = top(t.state.items);
+    const rows = projectActivity(live, { active: false });
+    const ids = rows.flatMap(rowItemIds);
+    for (const i of live) expect(ids).toContain(i.id);
+    console.log('[activity rows]', JSON.stringify({ items: live.length, rows: rows.length, labels: rows.map((r) => (r.kind === 'activity' ? r.group.label : r.kind === 'item' ? `item:${r.item.kind}:${(r.item as { eventType?: string }).eventType ?? ''}:${r.item.agent}` : r.kind)) }));
+    expect(rows.length).toBeLessThan(live.length / 2);
+    const failedShell = rootGroups(t.state.items).find((g) => g.entries.some((a) => a.kind === 'tool' && a.item.name === 'shell'));
+    expect(failedShell?.failed).toBeGreaterThanOrEqual(1);
+    const history = historyToItems(t.sessionId, (await h.api.getSession(t.sessionId)).messages);
+    const liveKeys = rootGroups(t.state.items).map((g) => g.key);
+    const histKeys = rootGroups(history).map((g) => g.key);
+    expect(histKeys).toEqual(liveKeys);
+    // Tool keys of the root session agree too (so open tool cards stay open after a reload).
+    const toolKeys = (items: TimelineItem[]) => items.filter((i) => i.kind === 'tool' && i.agent === 'root').map(itemKey);
+    expect(toolKeys(history)).toEqual(toolKeys(live).filter((k) => toolKeys(history).includes(k)));
+    expect(toolKeys(history).length).toBe(toolKeys(live).length);
+  });
+
+  it('export and search read the items, not the view: every call is in the export', async () => {
+    const history = historyToItems(t.sessionId, (await h.api.getSession(t.sessionId)).messages);
+    const md = exportMarkdown('activity', history);
+    for (const name of ['read_file', 'search_files_content', 'list_directory', 'edit_file', 'write_file', 'shell', 'no_such_tool', 'transfer_task']) expect(md).toContain(name);
   });
 });

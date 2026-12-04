@@ -199,7 +199,7 @@ describe('projectActivity (spec 4.3–4.5)', () => {
     expect(groups(rows)).toHaveLength(2);
   });
   test('(27) malformed arguments and unknown fields', () => {
-    const t = { ...tool('edit_file', undefined, 'done', { argsText: 'not json', argsValid: false }), extra: { weird: true } } as TimelineItem;
+    const t = { ...tool('edit_file', undefined, 'done', { argsText: 'not json', argsValid: false }), extra: { weird: true } } as unknown as TimelineItem;
     expect(groups(project([user(), t]))[0]!.label).toBe('Edited 1 file');
     const odd = tool('read_file', 'a string', 'done');
     expect(groups(project([user(), odd]))[0]!.label).toBe('Read 1 file');

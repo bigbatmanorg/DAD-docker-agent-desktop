@@ -11,6 +11,20 @@ export type { ProviderEntry } from '../runtime/providers.ts';
 /** The window's folders in sidebar order, and those whose chats are folded away (0.4). */
 export interface Workspace { folders: string[]; collapsed: string[] }
 
+/** How chats show the agent's work (0.5 milestone 13, docs/ACTIVITY-VIEW.md 4.11). */
+export interface ChatView { mode: 'compact' | 'detailed'; collapse: boolean; foldTurns: boolean }
+
+export const DEFAULT_CHAT_VIEW: ChatView = { mode: 'compact', collapse: true, foldTurns: false };
+
+export function parseChatView(v: unknown): ChatView {
+  const o = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  return {
+    mode: o.mode === 'detailed' ? 'detailed' : 'compact',
+    collapse: typeof o.collapse === 'boolean' ? o.collapse : DEFAULT_CHAT_VIEW.collapse,
+    foldTurns: typeof o.foldTurns === 'boolean' ? o.foldTurns : DEFAULT_CHAT_VIEW.foldTurns,
+  };
+}
+
 export interface Settings {
   schemaVersion: 1;
   /** The providers (0.5); they replace 0.4's single `provider`, which is read once and dropped. */
@@ -23,6 +37,7 @@ export interface Settings {
   recentFolders: string[];
   theme: 'system' | 'light' | 'dark';
   workspace: Workspace;
+  chatView: ChatView;
   [unknown: string]: unknown;
 }
 
@@ -35,6 +50,7 @@ export const DEFAULT_SETTINGS: Settings = {
   recentFolders: [],
   theme: 'system',
   workspace: { folders: [], collapsed: [] },
+  chatView: DEFAULT_CHAT_VIEW,
 };
 
 const MAX_RECENT = 10;
@@ -64,6 +80,7 @@ export function parseSettings(text: string | null): Settings {
     recentFolders: Array.isArray(raw.recentFolders) ? raw.recentFolders.filter((x): x is string => typeof x === 'string').slice(0, MAX_RECENT) : [],
     theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : 'system',
     workspace: parseWorkspace(raw.workspace),
+    chatView: parseChatView(raw.chatView),
   };
 }
 

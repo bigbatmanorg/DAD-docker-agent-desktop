@@ -26,6 +26,16 @@ export function linkClicked(href: string): void {
 type ItemOf<K extends TimelineItem['kind']> = Extract<TimelineItem, { kind: K }>;
 const MAX_INLINE = 20_000;
 
+/**
+ * A disclosure that is local state, or controlled by the compact view's store (open / onOpen given:
+ * the state survives remounts there, spec docs/ACTIVITY-VIEW.md 4.5).
+ */
+export interface Disclosure { open?: boolean; onOpen?(open: boolean): void }
+function useDisclosure(initial: boolean, d: Disclosure): [boolean, (open: boolean) => void] {
+  const [local, setLocal] = useState(initial);
+  return d.onOpen ? [d.open ?? initial, d.onOpen] : [local, setLocal];
+}
+
 function AttributionBadge({ item }: { item: TimelineItem }) {
   if (item.attribution === 'explicit') return null;
   return item.attribution === 'inferred' ? (
@@ -65,7 +75,7 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
   );
 }
 
-function Bounded({ text, mono = true }: { text: string; mono?: boolean }) {
+export function Bounded({ text, mono = true }: { text: string; mono?: boolean }) {
   const [all, setAll] = useState(false);
   const shown = all || text.length <= MAX_INLINE ? text : text.slice(0, MAX_INLINE);
   return (
@@ -161,12 +171,12 @@ const UserItem = memo(function UserItem({ item, chatId }: { item: ItemOf<'user'>
   );
 });
 
-const AssistantItem = memo(function AssistantItem({ item }: { item: ItemOf<'assistant'> }) {
+const AssistantItem = memo(function AssistantItem({ item, textOnly = false }: { item: ItemOf<'assistant'>; textOnly?: boolean }) {
   const [showReasoning, setShowReasoning] = useState(false);
   return (
     <div className="px-1">
       <Meta item={item} label="Assistant" icon={<Bot />} />
-      {item.reasoning ? (
+      {item.reasoning && !textOnly ? (
         <div className="mb-1.5">
           <button className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground" onClick={() => setShowReasoning((v) => !v)} aria-expanded={showReasoning}>
             {showReasoning ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
@@ -275,15 +285,24 @@ export function DiffView({ oldText, newText }: { oldText: string; newText: strin
   );
 }
 
-const ToolItem = memo(function ToolItem({ item }: { item: ItemOf<'tool'> }) {
-  const [open, setOpen] = useState(item.status === 'awaiting-approval' || item.status === 'error');
+export const ToolStatusBadge = ({ item, className }: { item: ItemOf<'tool'>; className?: string }) => {
+  const s = statusView[item.status];
+  return (
+    <Badge variant={s.variant} className={className}>
+      {s.icon} {s.label}
+    </Badge>
+  );
+};
+
+export const ToolItem = memo(function ToolItem({ item, ...d }: { item: ItemOf<'tool'> } & Disclosure) {
+  const [open, setOpen] = useDisclosure(item.status === 'awaiting-approval' || item.status === 'error', d);
   const s = statusView[item.status];
   const annotations = item.definition?.annotations;
   // Memory calls are one compact line ("Remembered: …"), so nothing is stored unseen.
   const memory = item.argsValid ? memorySummary(item.name, item.args) : null;
   return (
     <div className={cn('rounded-lg border', item.status === 'awaiting-approval' && 'border-warning')}>
-      <button className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+      <button className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
         {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         {item.category === 'shell' ? <Terminal className="size-3.5" /> : memory ? <Brain className="size-3.5" /> : <Wrench className="size-3.5" />}
         {memory ? (
@@ -299,7 +318,14 @@ const ToolItem = memo(function ToolItem({ item }: { item: ItemOf<'tool'> }) {
           {s.icon} {s.label}
         </Badge>
       </button>
-      {open ? (
+      {open ? <ToolBody item={item} /> : null}
+    </div>
+  );
+});
+
+/** The details of a tool call: arguments, blocked message, live output, result. */
+export function ToolBody({ item }: { item: ItemOf<'tool'> }) {
+  return (
         <div className="flex flex-col gap-2 border-t px-2.5 py-2">
           <div>
             <div className="mb-1 text-[11px] font-medium text-muted-foreground">Arguments</div>
@@ -324,10 +350,8 @@ const ToolItem = memo(function ToolItem({ item }: { item: ItemOf<'tool'> }) {
             </div>
           ) : null}
         </div>
-      ) : null}
-    </div>
   );
-});
+}
 
 function NoticeItem({ item }: { item: ItemOf<'notice'> }) {
   const Icon = item.level === 'error' ? CircleX : item.level === 'warning' ? AlertTriangle : Info;
@@ -359,12 +383,16 @@ export function groupDelegations(items: TimelineItem[]): { top: TimelineItem[]; 
   return { top, children };
 }
 
-function DelegationItem({ item, sessionId, groups }: { item: ItemOf<'delegation'>; sessionId: string; groups?: Map<string, TimelineItem[]> }) {
-  const [open, setOpen] = useState(true);
+export function DelegationItem({ item, sessionId, groups, renderChildren, ...d }: {
+  item: ItemOf<'delegation'>; sessionId: string; groups?: Map<string, TimelineItem[]>;
+  /** The compact view renders the child's items as its own activity rows. */
+  renderChildren?(items: TimelineItem[]): React.ReactNode;
+} & Disclosure) {
+  const [open, setOpen] = useDisclosure(true, d);
   const inner = groups?.get(item.childSessionId) ?? [];
   return (
     <div className="rounded-md border border-dashed">
-      <button className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+      <button className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs" onClick={() => setOpen(!open)} aria-expanded={open}>
         {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         <GitBranch className="size-3.5" />
         Delegated to <span className="font-medium">{item.childAgent}</span>
@@ -375,9 +403,9 @@ function DelegationItem({ item, sessionId, groups }: { item: ItemOf<'delegation'
       </button>
       {open && inner.length ? (
         <div className="flex flex-col gap-1.5 border-t py-1.5 pl-4 pr-1.5">
-          {inner.map((it) => (
-            <TimelineRow key={it.id} item={it} sessionId={sessionId} {...(groups ? { groups } : {})} />
-          ))}
+          {renderChildren
+            ? renderChildren(inner)
+            : inner.map((it) => <TimelineRow key={it.id} item={it} sessionId={sessionId} {...(groups ? { groups } : {})} />)}
         </div>
       ) : null}
     </div>
@@ -401,11 +429,11 @@ function ShellItem({ item }: { item: ItemOf<'shell'> }) {
   );
 }
 
-function UnknownItem({ item }: { item: ItemOf<'unknown'> }) {
-  const [open, setOpen] = useState(false);
+function UnknownItem({ item, ...d }: { item: ItemOf<'unknown'> } & Disclosure) {
+  const [open, setOpen] = useDisclosure(false, d);
   return (
     <div className="rounded-md border border-dashed px-2.5 py-1.5 text-xs">
-      <button className="flex w-full items-center gap-2 text-left" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+      <button className="flex w-full items-center gap-2 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
         <HelpCircle className="size-3.5" />
         Unrecognised event <span className="font-mono">{item.eventType}</span>
         <span className="text-muted-foreground">— {item.reason}</span>
@@ -425,7 +453,7 @@ function GapItem({ item }: { item: ItemOf<'gap'> }) {
 }
 
 /** One timeline row; a rendering error stays inside the row (review U4). */
-export const TimelineRow = memo(function TimelineRow(props: { item: TimelineItem; sessionId: string; groups?: Map<string, TimelineItem[]> }) {
+export const TimelineRow = memo(function TimelineRow(props: { item: TimelineItem; sessionId: string; groups?: Map<string, TimelineItem[]>; textOnly?: boolean }) {
   return (
     <RowErrorBoundary>
       <TimelineRowInner {...props} />
@@ -433,12 +461,12 @@ export const TimelineRow = memo(function TimelineRow(props: { item: TimelineItem
   );
 });
 
-function TimelineRowInner({ item, sessionId, groups }: { item: TimelineItem; sessionId: string; groups?: Map<string, TimelineItem[]> }) {
+function TimelineRowInner({ item, sessionId, groups, textOnly }: { item: TimelineItem; sessionId: string; groups?: Map<string, TimelineItem[]>; textOnly?: boolean }) {
   switch (item.kind) {
     case 'user':
       return <UserItem item={item} chatId={sessionId} />;
     case 'assistant':
-      return <AssistantItem item={item} />;
+      return <AssistantItem item={item} textOnly={!!textOnly} />;
     case 'tool':
       return <ToolItem item={item} />;
     case 'notice':
