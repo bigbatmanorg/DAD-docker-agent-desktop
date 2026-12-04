@@ -83,8 +83,13 @@ agents:
           `output_path` to `desktop_screenshot`.
     add_environment_info: true
     add_date: true
-    add_prompt_files:
-      - AGENTS.md
+    # Instruction files (roadmap 0.8 milestone 24): DAD resolves the stack (Settings, Instructions)
+    # at every start; this hook reads those files again on every turn.
+    hooks:
+      turn_start:
+        - type: command
+          command: dad-mcp instructions
+          timeout: 10
     toolsets:
       - type: filesystem
       - type: shell
@@ -100,6 +105,11 @@ agents:
       - type: mcp
         command: dad-mcp
         args: [canvas-tools]
+      # Standing rules (roadmap 0.8 milestone 24): stage_instruction only stages; the user applies
+      # the rule with the Apply card.
+      - type: mcp
+        command: dad-mcp
+        args: [instruction-tools]
       - type: memory
         path: ${env.DAD_MEMORY_DB}
       # Browser use (roadmap 0.8 milestone 18): Vercel Labs' agent-browser, pinned and put first on
@@ -128,11 +138,14 @@ agents:
 # docker-agent matches as the text "<nil>": `[^<]*` leaves those calls alone.
 # web_search (the user's SearXNG) runs without asking (decided by the user on 2026-12-04, roadmap
 # milestone 19); fetch still asks.
+# stage_instruction only stages a rule for the Apply card (roadmap milestone 24, as the builder's
+# own tools, decided by the user on 2026-12-04).
 permissions:
   allow:
     - add_memory
     - update_memory
     - web_search
+    - stage_instruction
     - agent_browser_snapshot
     - agent_browser_read
     - agent_browser_get_text

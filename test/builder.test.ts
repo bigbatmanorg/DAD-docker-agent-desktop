@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { applyItems, builderConfig, builderFoldersToRemove, clearPending, hasToolGroups, lineDiff, mcpEnv, parseManifest, readPending, targetOf, type BuilderFs, type BuilderPlaces } from '../src/runtime/builder.ts';
+import { applyItems, builderConfig, builderFoldersToRemove, clearPending, hasToolGroups, lineDiff, mcpEnv, parseManifest, readPending, setRuleLayer, targetOf, type BuilderFs, type BuilderPlaces } from '../src/runtime/builder.ts';
 import { prunableMcpDirs } from '../src/provision/tools.ts';
 
 const fs: BuilderFs = {
@@ -158,4 +158,60 @@ test('folders of gone windows and old dad-mcp builds are removed', () => {
   expect(prunableMcpDirs([
     { name: 'mcp-aaaaaaaaaaaa', modifiedAt: 0 }, { name: 'mcp-bbbbbbbbbbbb', modifiedAt: now }, { name: 'mcp-cccccccccccc', modifiedAt: 0 }, { name: 'dad-bridge-x', modifiedAt: 0 },
   ], 'mcp-cccccccccccc', now)).toEqual(['mcp-aaaaaaaaaaaa']);
+});
+
+describe('staged rules (milestone 24)', () => {
+  const rulePlaces = (root: string): BuilderPlaces => ({
+    ...places(root),
+    instructionTargets: { 'dad-project': join(root, 'proj', '.dad', 'AGENTS.md'), project: join(root, 'proj', 'AGENTS.md'), dad: join(root, 'home', 'AGENTS.md'), everywhere: null },
+  });
+  const stageRules = (pending: string, rules: { name: string; layer: string; text: string }[]) => {
+    mkdirSync(join(pending, 'files'), { recursive: true });
+    for (const r of rules) writeFileSync(join(pending, 'files', `${r.name}.txt`), `${r.text}\n`);
+    writeFileSync(join(pending, 'manifest.json'), JSON.stringify({ changes: rules.map((r) => ({ kind: 'instruction', name: r.name, layer: r.layer, file: `${r.name}.txt`, summary: 'why' })), secrets: [] }));
+  };
+
+  test('targetOf uses the layer\'s file; unknown layers, names and missing files are refused', () => {
+    const p = rulePlaces('/r');
+    expect(targetOf({ kind: 'instruction', name: 'rule-0a1b2c3d', layer: 'dad-project' }, p)).toBe(join('/r', 'proj', '.dad', 'AGENTS.md'));
+    expect(targetOf({ kind: 'instruction', name: 'rule-0a1b2c3d', layer: 'everywhere' }, p)).toEqual({ error: 'rule rule-0a1b2c3d: no instruction file for “everywhere”' });
+    expect(targetOf({ kind: 'instruction', name: 'rule-0a1b2c3d', layer: 'system' }, p)).toEqual({ error: 'rule rule-0a1b2c3d: no instruction file for “system”' });
+    expect(targetOf({ kind: 'instruction', name: '../x', layer: 'dad' }, p)).toEqual({ error: 'rule name “../x” is not valid' });
+  });
+
+  test('rules are appended (two to one file build on each other), shared files get the DAD mark, Apply writes them', async () => {
+    const root = tmp();
+    const pending = join(root, 'pending');
+    mkdirSync(join(root, 'proj'), { recursive: true });
+    writeFileSync(join(root, 'proj', 'AGENTS.md'), '# Team\r\n- Use tabs.\r\n');
+    stageRules(pending, [
+      { name: 'rule-00000001', layer: 'dad-project', text: 'Answer in English.' },
+      { name: 'rule-00000002', layer: 'dad-project', text: 'Run the tests.' },
+      { name: 'rule-00000003', layer: 'project', text: 'No force pushes.' },
+    ]);
+    const s = await readPending(pending, rulePlaces(root), fs);
+    expect(s.problems).toEqual([]);
+    expect(s.items.map((i) => [i.before, i.after])).toEqual([
+      [null, 'Answer in English.\n'],
+      ['Answer in English.\n', 'Answer in English.\n\nRun the tests.\n'],
+      ['# Team\r\n- Use tabs.\r\n', '# Team\r\n- Use tabs.\r\n\r\n<!-- added by DAD -->\r\nNo force pushes.\r\n'],
+    ]);
+    const undo = await applyItems(s.items, fs);
+    expect(readFileSync(join(root, 'proj', '.dad', 'AGENTS.md'), 'utf8')).toBe('Answer in English.\n\nRun the tests.\n');
+    expect(readFileSync(join(root, 'proj', 'AGENTS.md'), 'utf8')).toContain('<!-- added by DAD -->\r\nNo force pushes.');
+    await undo();
+    expect(existsSync(join(root, 'proj', '.dad', 'AGENTS.md'))).toBe(false);
+    expect(readFileSync(join(root, 'proj', 'AGENTS.md'), 'utf8')).toBe('# Team\r\n- Use tabs.\r\n');
+  });
+
+  test('setRuleLayer moves a rule to another layer; unknown rules and layers change nothing', async () => {
+    const root = tmp();
+    const pending = join(root, 'pending');
+    stageRules(pending, [{ name: 'rule-00000001', layer: 'dad-project', text: 'Be brief.' }]);
+    expect(await setRuleLayer(pending, 'rule-00000001', 'dad', fs)).toBe(true);
+    expect(await setRuleLayer(pending, 'rule-00000001', 'system', fs)).toBe(false);
+    expect(await setRuleLayer(pending, 'rule-99999999', 'dad', fs)).toBe(false);
+    const s = await readPending(pending, rulePlaces(root), fs);
+    expect(s.items.map((i) => [i.change.layer, i.target])).toEqual([['dad', join(root, 'home', 'AGENTS.md')]]);
+  });
 });

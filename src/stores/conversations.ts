@@ -536,8 +536,9 @@ export const useConversations = create<ConversationsStore>((set, get) => {
           // Messages this turn did not pick up are gone, except a follow-up queued while idle (U6).
           patch(id, { pending: (get().open[id]?.pending ?? []).filter((p) => p.idle) });
           void get().refreshChanges(folder);
-          // A builder turn may have staged changes: the Apply card shows them (0.8 milestone 16).
-          if (agent === 'builder') void useBuilder.getState().refresh(folder);
+          // A turn may have staged changes: the builder's (0.8 milestone 16) or a rule from any built-in
+          // agent (milestone 24). The Apply card shows them.
+          void useBuilder.getState().refresh(folder);
           bump(id);
           await writeChat(folder, id, { updated: new Date().toISOString(), ...(turn.state.title ? { title: turn.state.title } : {}) }).catch(() => {});
           await get().refreshSessions(folder);

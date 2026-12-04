@@ -12,6 +12,11 @@ import { writeEngineConfig } from './runtime/engine-config.ts';
 import { layerAgentNames, stageAgents, stagedAgentsDir, stagedFoldersToRemove, type StagedAgent } from './runtime/staging.ts';
 import { builderConfig, builderDir, builderFoldersToRemove, hasToolGroups, mcpEnv, pendingDirOf, writeBuilderConfig } from './runtime/builder.ts';
 import { useBuilder } from './stores/builder.ts';
+import { findCandidates, instructionList, LAYERS, parseLoadedRecord, resolveStack, targetFor, type InstructionFs, type StackEntry } from './runtime/instructions.ts';
+import { useInstructions, type InstructionsDeps } from './stores/instructions.ts';
+import { exists, fileSize, mkdirp, readText, writeText } from './platform/fs.ts';
+import { dirname } from './platform/paths.ts';
+import { openWithSystem } from './runtime/agent-ops.ts';
 import { assetOf, ensureMcpCommand, ensurePinnedTool, installBrowser, pinnedToolDir, pinnedToolPath, pruneOldMcpDirs } from './provision/tools.ts';
 import { browserHome, computerUseEnv } from './runtime/computer-use.ts';
 import { searchEnv } from './runtime/websearch.ts';
@@ -149,15 +154,19 @@ async function provision(focus: string | null): Promise<void> {
       async where(folder) {
         const rt = runtimes.get(folder);
         if (!rt) return null;
+        const userHome = await getEnv(isWindows() ? 'USERPROFILE' : 'HOME');
+        const stack = lastStacks.get(folder) ?? [];
+        const instructionTargets = Object.fromEntries(LAYERS.map((l) => [l.id, targetFor(l.id, stack, { userHome, dadHome: home, folder })]));
         return {
           pendingDir: pendingDirOf(builderDir(rt.projectDir, hostPid())),
-          places: { home, folder, userHome: await getEnv(isWindows() ? 'USERPROFILE' : 'HOME'), staged: lastStaged.get(folder)?.staged ?? [] },
+          places: { home, folder, userHome, staged: lastStaged.get(folder)?.staged ?? [], instructionTargets },
         };
       },
       saveKeys: (keys) => updateKeys(bridge, home, keys, []),
       restart: (folder, reason) => restartRuntime(folder, reason),
       toolsPublished: async () => void (await ensurePinnedTool(home, bridge, 'uv')),
     });
+    useInstructions.getState().setDeps(instructionDeps(bridge));
     useAgents.setState({ app: { home, bridge, runtime: runtime.path }, setInstructions });
     useEndpointModels.getState().setRunner(helperListModels(bridge), helperProviderCheck(bridge));
     useMemory.getState().setup(memoryDbPath(home), helperMemory(bridge));
@@ -343,6 +352,12 @@ async function builderEnv(rt: ProjectRuntime, base: { env: Record<string, string
     staged: last?.staged ?? [], runtime: p.runtime, envFile: base.envFile, env: base.env, uv, uvAsset: assetOf('uv'),
   });
   const cfgPath = await writeBuilderConfig(dir, cfg);
+  // Instruction files (milestone 24): the folder's stack, read by `dad-mcp instructions` every turn.
+  const stack = await instructionStack(rt.folder);
+  lastStacks.set(rt.folder, stack);
+  const instructionsPath = join(rt.projectDir, 'instructions.json');
+  await writeText(instructionsPath, JSON.stringify(instructionList(stack, join(rt.projectDir, 'instructions-loaded.json')), null, 2) + '\n');
+  await log(`instructions: ${stack.filter((e) => e.state === 'loaded').map((e) => e.id).join(',') || 'none'}`);
   const cu = await ensureComputerUse(p.home, p.bridge);
   const dirs = [p.mcpDir, ...(cu.browser ? [pinnedToolDir(p.home, 'agent-browser')] : []), ...(cu.desktop ? [pinnedToolDir(p.home, 'agent-desktop')] : [])];
   return {
@@ -350,6 +365,65 @@ async function builderEnv(rt: ProjectRuntime, base: { env: Record<string, string
     ...computerUseEnv({ home: p.home, pid: hostPid(), projectDir: rt.projectDir, agentBrowser: cu.browser ? pinnedToolPath(p.home, 'agent-browser') : null, chrome }),
     ...searchEnv(useSettings.getState().settings.searchUrl),
     ...canvasEnv(p.home, rt.folder, projectAgents),
+    DAD_INSTRUCTIONS: instructionsPath,
+  };
+}
+
+/** The last resolved instruction stack of each folder (for the Apply card's targets). */
+const lastStacks = new Map<string, StackEntry[]>();
+
+const instructionFs: InstructionFs = {
+  size: async (path) => ((await exists(path)) && !(await isDirectory(path)) ? fileSize(path) : null),
+  readText,
+};
+
+/** The instruction stack of a folder (null: layers 1 and 2 only), with the saved switches. */
+async function instructionStack(folder: string | null): Promise<StackEntry[]> {
+  const userHome = await getEnv(isWindows() ? 'USERPROFILE' : 'HOME');
+  const cands = await findCandidates({ userHome, dadHome: provisioned!.home, folder }, instructionFs);
+  return resolveStack(cands, useSettings.getState().settings.instructionSources, instructionFs);
+}
+
+/** Asks before restarting while a turn runs; true when it may go on. */
+async function mayRestart(what: string): Promise<boolean> {
+  if (!anyTurnRunning()) return true;
+  return confirmAction({
+    title: 'Restart the runtimes?',
+    body: `${what} restarts the runtime of every open folder. A turn is still running; restarting stops it.`,
+    confirmLabel: 'Change and restart',
+    destructive: true,
+  });
+}
+
+/** Settings, Instructions (milestone 24). */
+function instructionDeps(bridge: string): InstructionsDeps {
+  return {
+    async load(folder) {
+      const stack = await instructionStack(folder);
+      const rt = folder ? runtimes.get(folder) : undefined;
+      const recPath = rt ? join(rt.projectDir, 'instructions-loaded.json') : null;
+      const record = recPath && (await exists(recPath)) ? parseLoadedRecord(await readText(recPath)) : null;
+      return { stack, record };
+    },
+    open: (path) => openWithSystem(bridge, path),
+    read: async (path) => ((await exists(path)) ? readText(path) : ''),
+    async write(path, text) {
+      const isNew = !(await exists(path));
+      // A loaded file's edits reach the next turn by themselves; a new file joins the stack at a restart.
+      if (isNew && !(await mayRestart('Creating an instruction file'))) return 'cancelled';
+      await mkdirp(dirname(path));
+      await writeText(path, text);
+      await log(`instructions: saved ${path}`);
+      if (isNew) await restartAllRuntimes('a new instruction file');
+      return 'done';
+    },
+    async setSwitches(next) {
+      if (!(await mayRestart('Changing the instruction files'))) return 'cancelled';
+      await useSettings.getState().update(() => ({ instructionSources: next }));
+      await log(`instructions: switched off ${Object.keys(next).filter((k) => next[k] === false).join(',') || 'none'}`);
+      await restartAllRuntimes('instruction sources');
+      return 'done';
+    },
   };
 }
 

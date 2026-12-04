@@ -38,8 +38,11 @@ export function agentTemplate(name: string, description: string, kind: AgentKind
       - Use the shell that the environment information names; do not assume bash.
       - Finish with a short summary of what changed.
     add_environment_info: true
-    add_prompt_files:
-      - AGENTS.md
+    hooks:
+      turn_start:
+        - type: command
+          command: dad-mcp instructions
+          timeout: 10
     toolsets:
       - type: filesystem
       - type: shell
@@ -62,8 +65,11 @@ export function agentTemplate(name: string, description: string, kind: AgentKind
       - worker
       - reviewer
     add_environment_info: true
-    add_prompt_files:
-      - AGENTS.md
+    hooks:
+      turn_start:
+        - type: command
+          command: dad-mcp instructions
+          timeout: 10
     toolsets:
       - type: filesystem
       - type: shell

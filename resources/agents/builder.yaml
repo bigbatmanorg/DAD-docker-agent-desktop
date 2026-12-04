@@ -10,6 +10,12 @@ agents:
     description: Builds and maintains your agents, teams, skills, MCP servers and script tools
     instruction_file: [_dad/builder.md]
     add_date: true
+    # Instruction files (roadmap 0.8 milestone 24), as for the other built-in agents.
+    hooks:
+      turn_start:
+        - type: command
+          command: dad-mcp instructions
+          timeout: 10
     toolsets:
       - type: mcp
         command: dad-mcp
@@ -38,6 +44,7 @@ permissions:
     - list_chats
     - read_chat
     - need_secret
+    - stage_instruction
     - list_tool_groups
     - read_tool
     - read_script

@@ -3,7 +3,7 @@
 // src/runtime/builder.ts; main.tsx provides how a folder is restarted and where its files are.
 import { create } from 'zustand';
 import { log } from '../log.ts';
-import { applyItems, clearPending, readPending, type BuilderPlaces, type PendingState } from '../runtime/builder.ts';
+import { applyItems, clearPending, readPending, setRuleLayer, type BuilderPlaces, type PendingState } from '../runtime/builder.ts';
 
 export interface BuilderDeps {
   /** The builder folder's pending/ and the places targets are computed from, or null. */
@@ -24,6 +24,8 @@ interface BuilderStore {
   refresh(folder: string): Promise<void>;
   apply(folder: string, keys: Record<string, string>): Promise<string>;
   discard(folder: string): Promise<void>;
+  /** Moves a staged rule to another instruction layer (milestone 24). */
+  setRuleLayer(folder: string, name: string, layer: string): Promise<void>;
 }
 
 const EMPTY: PendingState = { items: [], secrets: [], problems: [] };
@@ -69,6 +71,11 @@ export const useBuilder = create<BuilderStore>((set, get) => ({
     } finally {
       set({ busy: { ...get().busy, [folder]: false } });
     }
+  },
+  async setRuleLayer(folder, name, layer) {
+    const w = await get().deps?.where(folder);
+    if (!w || !(await setRuleLayer(w.pendingDir, name, layer))) return;
+    await get().refresh(folder);
   },
   async discard(folder) {
     const w = await get().deps?.where(folder);

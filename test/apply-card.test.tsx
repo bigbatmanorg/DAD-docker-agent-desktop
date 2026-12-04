@@ -66,7 +66,7 @@ async function show() {
 describe('ApplyCard', () => {
   test('lists the changes with a diff and asks for the key', async () => {
     await show();
-    expect(screen.getByText('The builder prepared 2 changes')).toBeTruthy();
+    expect(screen.getByText('2 staged changes')).toBeTruthy();
     expect(screen.getByText('Agent notes')).toBeTruthy();
     expect(screen.getByText('change')).toBeTruthy();
     expect(screen.getByText('new')).toBeTruthy();

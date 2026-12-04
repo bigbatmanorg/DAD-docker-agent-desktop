@@ -114,9 +114,10 @@ describe('settings genUi (section 12)', () => {
   test('a 0.6.1 settings.json without genUi loads unchanged otherwise', () => {
     const old = { schemaVersion: 1, providers: [], defaultModel: null, agentModels: {}, defaultAgent: 'team', recentFolders: ['/a'], theme: 'dark', workspace: { folders: ['/a'], collapsed: [] }, chatView: { mode: 'detailed', collapse: false, foldTurns: true }, extra: 7 };
     const s = parseSettings(JSON.stringify(old));
-    const { genUi, searchUrl, ...rest } = s;
+    const { genUi, searchUrl, instructionSources, ...rest } = s;
     expect(genUi).toEqual(DEFAULT_GEN_UI);
     expect(searchUrl).toBe('');
+    expect(instructionSources).toEqual({});
     expect(rest).toEqual(old);
   });
 });

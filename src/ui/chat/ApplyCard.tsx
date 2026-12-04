@@ -4,19 +4,21 @@
 import { ChevronDown, ChevronRight, Wand2 } from 'lucide-react';
 import { useState } from 'react';
 import { lineDiff, type PendingItem } from '../../runtime/builder.ts';
+import { LAYERS } from '../../runtime/instructions.ts';
 import { useBuilder, usePending } from '../../stores/builder.ts';
 import { useToasts } from '../../stores/toasts.ts';
 import { Badge } from '../kit/badge.tsx';
 import { Button } from '../kit/button.tsx';
 import { Input } from '../kit/input.tsx';
 
-const KIND: Record<PendingItem['change']['kind'], string> = { agent: 'Agent', skill: 'Skill', tool: 'Tool', group: 'Tool group' };
+const KIND: Record<PendingItem['change']['kind'], string> = { agent: 'Agent', skill: 'Skill', tool: 'Tool', group: 'Tool group', instruction: 'Rule' };
 
 function where(it: PendingItem): string {
   const c = it.change;
   if (c.kind === 'agent') return c.layer === 'project' ? 'this folder' : 'all folders';
   if (c.kind === 'skill') return c.layer === 'user' ? 'all folders' : 'this folder';
   if (c.kind === 'tool') return `group ${c.group}`;
+  if (c.kind === 'instruction') return it.target;
   return 'tools';
 }
 
@@ -38,10 +40,10 @@ function Diff({ it }: { it: PendingItem }) {
   );
 }
 
-function Item({ it }: { it: PendingItem }) {
+function Item({ it, folder }: { it: PendingItem; folder: string }) {
   const [open, setOpen] = useState(false);
   const v = verb(it);
-  const label = `${KIND[it.change.kind]} ${it.change.name}`;
+  const label = it.change.kind === 'instruction' ? KIND.instruction : `${KIND[it.change.kind]} ${it.change.name}`;
   return (
     <li className="flex flex-col gap-1">
       <button type="button" className="flex items-center gap-1.5 text-left text-[13px]" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -51,6 +53,15 @@ function Item({ it }: { it: PendingItem }) {
         <span className="text-muted-foreground">· {where(it)}</span>
         {it.change.summary ? <span className="min-w-0 truncate text-muted-foreground">— {it.change.summary}</span> : null}
       </button>
+      {it.change.kind === 'instruction' ? (
+        <label className="ml-5 flex items-center gap-1.5 text-xs text-muted-foreground">
+          Save in
+          <select aria-label={`Where to save ${it.change.name}`} className="h-7 rounded-md border border-input bg-background px-1.5 text-xs text-foreground"
+            value={it.change.layer} onChange={(e) => void useBuilder.getState().setRuleLayer(folder, it.change.name, e.target.value)}>
+            {LAYERS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+          </select>
+        </label>
+      ) : null}
       {open ? <Diff it={it} /> : null}
     </li>
   );
@@ -67,7 +78,7 @@ export function ApplyCard({ folder }: { folder: string }) {
     try {
       const done = await useBuilder.getState().apply(folder, keys);
       setKeys({});
-      useToasts.getState().push({ level: 'info', title: 'Builder changes applied', body: done });
+      useToasts.getState().push({ level: 'info', title: 'Changes applied', body: done });
     } catch (e) {
       setProblem(e instanceof Error ? e.message : String(e));
     }
@@ -82,11 +93,11 @@ export function ApplyCard({ folder }: { folder: string }) {
     <section aria-label="Staged changes" className="mx-3 mb-2 max-h-[55vh] shrink-0 overflow-auto rounded-lg border-2 border-primary/50 bg-card p-3 shadow-sm">
       <div className="mb-2 flex items-center gap-2 text-[13px] font-semibold">
         <Wand2 className="size-4 text-primary" />
-        {n ? `The builder prepared ${n} change${n === 1 ? '' : 's'}` : 'The builder needs keys'}
+        {n ? `${n} staged change${n === 1 ? '' : 's'}` : 'Keys needed'}
         <span className="text-[11px] font-normal text-muted-foreground">Nothing changes until you apply.</span>
       </div>
       <ul className="mb-2 flex flex-col gap-1.5">
-        {pending.items.map((it) => <Item key={`${it.change.kind}|${it.change.group ?? ''}|${it.change.name}`} it={it} />)}
+        {pending.items.map((it) => <Item key={`${it.change.kind}|${it.change.group ?? ''}|${it.change.name}`} it={it} folder={folder} />)}
       </ul>
       {pending.secrets.length ? (
         <div className="mb-2 flex flex-col gap-1.5" role="group" aria-label="Keys">

@@ -4,10 +4,29 @@
 // here from kind, layer and name; nothing in the manifest is used as a path.
 import { exists, isDirectory, list, mkdirp, readText, remove, writeText } from '../platform/fs.ts';
 import { join } from '../platform/paths.ts';
+import { appendRule, LAYERS, type LayerId } from './instructions.ts';
 import type { AgentSource, StagedAgent } from './staging.ts';
 
+const isLayer = (l: unknown): l is LayerId => LAYERS.some((x) => x.id === l);
+const RULE = /^rule-[0-9a-f]{8}$/;
+
+/**
+ * Moves a staged rule to another layer (the Apply card's choice, milestone 24): rewrites its entry
+ * in manifest.json. Returns false when the rule or the layer is unknown.
+ */
+export async function setRuleLayer(pendingDir: string, name: string, layer: string, fs: BuilderFs = platformBuilderFs): Promise<boolean> {
+  const mf = join(pendingDir, 'manifest.json');
+  if (!isLayer(layer) || !(await fs.exists(mf))) return false;
+  const raw = JSON.parse(await fs.readText(mf)) as { changes?: { kind?: string; name?: string; layer?: string }[] };
+  const c = raw.changes?.find((x) => x.kind === 'instruction' && x.name === name);
+  if (!c) return false;
+  c.layer = layer;
+  await fs.writeText(mf, JSON.stringify(raw, null, 2));
+  return true;
+}
+
 export interface PendingChange {
-  kind: 'agent' | 'skill' | 'tool' | 'group';
+  kind: 'agent' | 'skill' | 'tool' | 'group' | 'instruction';
   name: string;
   layer?: string;
   group?: string;
@@ -62,6 +81,8 @@ export interface BuilderPlaces {
   userHome: string;
   /** The staged agents with the layer and file they came from. */
   staged: Pick<StagedAgent, 'name' | 'source' | 'path'>[];
+  /** The file a rule of each instruction layer is appended to (milestone 24), from the folder's stack. */
+  instructionTargets?: Partial<Record<LayerId, string | null>>;
 }
 
 /** The file a change writes or deletes, or an error text when the change is not acceptable. */
@@ -85,6 +106,11 @@ export function targetOf(c: PendingChange, p: BuilderPlaces): string | { error: 
     case 'group':
       if (!GROUP_NAME.test(c.name)) return { error: `group name “${c.name}” is not valid` };
       return join(toolsDirOf(p.home), c.name, 'group.json');
+    case 'instruction': {
+      if (!RULE.test(c.name)) return { error: `rule name “${c.name}” is not valid` };
+      const t = isLayer(c.layer) ? p.instructionTargets?.[c.layer] : undefined;
+      return t ? t : { error: `rule ${c.name}: no instruction file for “${c.layer ?? ''}”` };
+    }
   }
   return { error: 'unknown kind of change' };
 }
@@ -100,7 +126,7 @@ export function parseManifest(text: string): PendingManifest {
   const o = (raw ?? {}) as { changes?: unknown; secrets?: unknown };
   const changes = Array.isArray(o.changes) ? o.changes.filter((c): c is PendingChange => {
     const x = c as PendingChange;
-    return !!x && ['agent', 'skill', 'tool', 'group'].includes(x.kind) && typeof x.name === 'string' && (x.file === undefined || /^[A-Za-z0-9_.-]+$/.test(x.file));
+    return !!x && ['agent', 'skill', 'tool', 'group', 'instruction'].includes(x.kind) && typeof x.name === 'string' && (x.file === undefined || /^[A-Za-z0-9_.-]+$/.test(x.file));
   }) : [];
   const secrets = Array.isArray(o.secrets) ? o.secrets.filter((s): s is PendingSecret => {
     const x = s as PendingSecret;
@@ -116,13 +142,15 @@ export async function readPending(pendingDir: string, places: BuilderPlaces, fs:
   const m = parseManifest(await fs.readText(mf));
   const items: PendingItem[] = [];
   const problems: string[] = [];
+  // Rules appended to one file build on each other: the next one starts from the previous result.
+  const appended = new Map<string, string>();
   for (const change of m.changes) {
     const target = targetOf(change, places);
     if (typeof target !== 'string') {
       problems.push(target.error);
       continue;
     }
-    const before = (await fs.exists(target)) ? await fs.readText(target) : null;
+    const before = appended.has(target) ? appended.get(target)! : (await fs.exists(target)) ? await fs.readText(target) : null;
     let after: string | null = null;
     if (!change.delete) {
       if (!change.file || !(await fs.exists(join(pendingDir, 'files', change.file)))) {
@@ -130,6 +158,10 @@ export async function readPending(pendingDir: string, places: BuilderPlaces, fs:
         continue;
       }
       after = await fs.readText(join(pendingDir, 'files', change.file));
+      if (change.kind === 'instruction') {
+        after = appendRule(before, after, change.layer as LayerId);
+        appended.set(target, after);
+      }
     }
     if (change.delete && before === null) continue; // already gone
     items.push({ change, target, before, after });

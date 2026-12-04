@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogTitle } from '../kit/dialog.tsx';
 import { TooltipProvider } from '../kit/menu.tsx';
 import { EmptyState } from '../kit/misc.tsx';
 import { Providers } from '../setup/Providers.tsx';
+import { Instructions } from '../setup/Instructions.tsx';
 import { WebSearch } from '../setup/WebSearch.tsx';
 import { ConversationView } from './ConversationView.tsx';
 import { ProjectTree } from './ProjectTree.tsx';
@@ -87,7 +88,7 @@ export function ChatScreen(props: ChatScreenProps) {
         <DialogContent wide>
           <DialogTitle className="sr-only">Settings</DialogTitle>
           <Providers settings={settings} savedKeys={savedKeys} onSave={props.onSaveProviders} onCancel={props.onCloseSetup}
-            more={<WebSearch onSave={props.onSaveSearchUrl} />} />
+            more={<div className="flex flex-col gap-4"><WebSearch onSave={props.onSaveSearchUrl} /><div className="border-t pt-4"><Instructions folder={selected?.folder ?? null} /></div></div>} />
         </DialogContent>
       </Dialog>
     </TooltipProvider>

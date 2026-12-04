@@ -20,7 +20,7 @@ const NEVER = /click|fill|type|press|open|launch|close|clipboard|eval|cookie|sto
 describe.each(['assistant.yaml', 'team.yaml'])('%s', (file) => {
   test('allows memory saving and exactly the look-only tools', () => {
     const { allow } = rules(file);
-    expect(allow).toEqual(['add_memory', 'update_memory', 'web_search', ...LOOK_ONLY_TOOLS]);
+    expect(allow).toEqual(['add_memory', 'update_memory', 'web_search', 'stage_instruction', ...LOOK_ONLY_TOOLS]);
     for (const name of allow) {
       expect(name).not.toMatch(/[*?[]/);
       expect(name).not.toMatch(NEVER);
