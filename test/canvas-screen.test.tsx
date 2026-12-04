@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Roadmap 0.8 milestone 20: the Canvases screen — list, main page, a link to the second document,
+// Roadmap 0.8 milestone 20: the Canvas screen — list, main page, a link to the second document,
 // back, a refused link that leaves the canvas, an inline image, and Change with agent.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -43,11 +43,11 @@ vi.mock('@neutralinojs/lib', () => {
 });
 
 import { useAgents } from '../src/stores/agents.ts';
-import { useCanvasView } from '../src/stores/canvases.ts';
+import { useCanvasView } from '../src/stores/canvas.ts';
 import { useConversations } from '../src/stores/conversations.ts';
 import { useRuntime } from '../src/stores/runtime.ts';
-import { CanvasesScreen } from '../src/ui/canvases/CanvasesScreen.tsx';
-import { openCanvasHref } from '../src/ui/canvases/open.ts';
+import { CanvasScreen } from '../src/ui/canvas/CanvasScreen.tsx';
+import { openCanvasHref } from '../src/ui/canvas/open.ts';
 import { ConfirmHost } from '../src/ui/kit/confirm.tsx';
 
 const MAIN = '---\ntitle: Onboarding\ndescription: How to start\n---\n# Onboarding\n\nRead [Setup](docs/setup.md), see ![arch](img/a.png), or [escape](../other/CANVAS.md).\n';
@@ -55,18 +55,18 @@ const MAIN = '---\ntitle: Onboarding\ndescription: How to start\n---\n# Onboardi
 beforeEach(() => {
   files.clear();
   reads.length = 0;
-  files.set('/h/canvases/onboarding/CANVAS.md', MAIN);
-  files.set('/h/canvases/onboarding/docs/setup.md', '# Setup\r\n\r\nBack to [main](../CANVAS.md#onboarding).\r\n');
-  files.set('/h/canvases/onboarding/img/a.png', new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
-  files.set('/f/.dad/canvases/notes/CANVAS.md', '# Notes');
+  files.set('/h/canvas/onboarding/CANVAS.md', MAIN);
+  files.set('/h/canvas/onboarding/docs/setup.md', '# Setup\r\n\r\nBack to [main](../CANVAS.md#onboarding).\r\n');
+  files.set('/h/canvas/onboarding/img/a.png', new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+  files.set('/f/.dad/canvas/notes/CANVAS.md', '# Notes');
   useRuntime.setState({ folder: '/f', projects: { '/f': { state: 'running', api: {} as never, agents: [{ name: 'assistant', source: 'built-in', path: 'a', description: '' }], projectDir: '/p', stopped: null } } });
-  useAgents.setState({ view: 'canvases', folder: '/f', app: { bridge: 'b', home: '/h' } as never, controls: { '/f': { home: '/h', folder: '/f', projectDir: '/p', bridge: 'b', runtime: 'r', restart: async () => null } }, projectAgents: {} });
+  useAgents.setState({ view: 'canvas', folder: '/f', app: { bridge: 'b', home: '/h' } as never, controls: { '/f': { home: '/h', folder: '/f', projectDir: '/p', bridge: 'b', runtime: 'r', restart: async () => null } }, projectAgents: {} });
   useCanvasView.getState().close();
 });
 afterEach(cleanup);
 
 test('lists both layers, opens a canvas, follows a link, goes back, refuses a link out, shows the image', async () => {
-  render(<><CanvasesScreen /><ConfirmHost /></>);
+  render(<><CanvasScreen /><ConfirmHost /></>);
   const list = await screen.findByRole('navigation', { name: 'Canvas list' });
   await waitFor(() => expect(within(list).getAllByRole('button')).toHaveLength(2));
   expect(list.textContent).toMatch(/notes.*this folder/);
@@ -93,9 +93,9 @@ test('lists both layers, opens a canvas, follows a link, goes back, refuses a li
 });
 
 test('a link written as canvas:<name>/<doc> (no layer, no extension) opens that document', async () => {
-  files.set('/h/canvases/onboarding/CANVAS.md', '# Onboarding\n\nSee [setup](canvas:onboarding/docs/setup).\n');
+  files.set('/h/canvas/onboarding/CANVAS.md', '# Onboarding\n\nSee [setup](canvas:onboarding/docs/setup).\n');
   useCanvasView.getState().go({ layer: null, name: 'onboarding', path: 'CANVAS.md', anchor: null }, true);
-  render(<CanvasesScreen />);
+  render(<CanvasScreen />);
   const main = await screen.findByLabelText('Document CANVAS.md');
   fireEvent.click(within(main).getByText('setup'));
   await screen.findByLabelText('Document docs/setup.md');
@@ -109,8 +109,8 @@ test('a canvas: link from a chat opens the screen there; Change with agent start
   useConversations.setState({ createSession, setDraft } as never);
   useAgents.setState({ view: 'chats' });
   expect(openCanvasHref('canvas:global/onboarding/docs/setup.md')).toBe(true);
-  expect(useAgents.getState().view).toBe('canvases');
-  render(<CanvasesScreen />);
+  expect(useAgents.getState().view).toBe('canvas');
+  render(<CanvasScreen />);
   await screen.findByLabelText('Document docs/setup.md');
   fireEvent.click(screen.getByRole('button', { name: /Change with agent/ }));
   await waitFor(() => expect(setDraft).toHaveBeenCalledWith('chat-1', { text: 'Change canvas `onboarding` (global layer): ', files: [] }));

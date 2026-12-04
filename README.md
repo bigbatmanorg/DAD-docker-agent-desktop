@@ -370,21 +370,21 @@ http://localhost:3000 and tell me what the login page says" or "which windows ar
 - Searching runs without asking; the query goes only to your SearXNG. Reading a page with `fetch`
   still asks. Your own agents get search through the builder.
 
-### Canvases
+### Canvas
 
 Ask `assistant` or `team` for a lasting document, for example “write an onboarding guide for
 this project as a canvas”, and it writes a **canvas**: a main page with further documents linked
-from it, which you read on the **Canvases** screen (the canvas button at the top of the sidebar).
+from it, which you read on the **Canvas** screen (the canvas button at the top of the sidebar).
 
-- Canvases live in `~/.dad/canvases/<name>/` (every folder) or in `<folder>/.dad/canvases/<name>/`
+- Each canvas lives in `~/.dad/canvas/<name>/` (every folder) or in `<folder>/.dad/canvas/<name>/`
   (this folder; only while you allow the folder's own agents on the Agents screen). Each holds
   `CANVAS.md` and any other files: plain Markdown you can edit or keep in Git.
 - Click through the documents; links that would leave the canvas folder are refused. Images
   inside the canvas show inline. A `canvas:` link in a reply opens the canvas.
-- The agent reads canvases without asking; every write and delete asks, with a diff.
+- The agent reads a canvas without asking; every write and delete asks, with a diff.
 - **Change with agent** opens a chat about the canvas; **Open in editor**, **Reveal folder** and
   **Delete** are next to it. The view reloads when the files change.
-- **App canvases** show live data: ask for “a canvas that shows …” and the agent writes a small
+- An **app canvas** shows live data: ask for “a canvas that shows …” and the agent writes a small
   OpenUI program (`app.openui`) that calls tools you list (`web/web_search` and your own tool
   groups). Nothing runs until you click **Allow these tools for this canvas**; the grant covers
   that program and that tool list, and a change to either asks again. Reads then run without
@@ -416,7 +416,7 @@ shows in the chat as **Remembered: …**. Deleting a memory from a chat asks fir
   settings.json                 providers, default model, default agent, folders, SearXNG address
   .env                          API keys
   agents/                       your global agents
-  canvases/                     your global canvases
+  canvas/                     your global canvas
   bin/dad-bridge-<hash>         helper builds, one per DAD version (old ones removed after 7 days)
   bin/mcp-<hash>/dad-mcp        a copy of the helper that serves DAD's own MCP tools
   tools/<group>/                your script tools

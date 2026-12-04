@@ -7,7 +7,7 @@ import { openUrl } from '../runtime/agent-ops.ts';
 import { checkLink, TrustedHosts } from '../runtime/links.ts';
 import { useAgents } from '../stores/agents.ts';
 import { useToasts } from '../stores/toasts.ts';
-import { openCanvasHref } from './canvases/open.ts';
+import { openCanvasHref } from './canvas/open.ts';
 import { confirmAction } from './kit/confirm.tsx';
 
 const trusted = new TrustedHosts();

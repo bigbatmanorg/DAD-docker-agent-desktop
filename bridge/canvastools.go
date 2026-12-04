@@ -1,14 +1,14 @@
 package main
 
-// Canvases (roadmap 0.8 milestone 20): folders of Markdown documents with a main page CANVAS.md,
-// global in DAD_HOME/canvases/<name>/ and per project in <folder>/.dad/canvases/<name>/.
+// Canvas (roadmap 0.8 milestone 20): folders of Markdown documents with a main page CANVAS.md,
+// global in DAD_HOME/canvas/<name>/ and per project in <folder>/.dad/canvas/<name>/.
 //
-// `dad-mcp canvas-tools` is a stdio MCP server for the agents: list_canvases and read_canvas_file
+// `dad-mcp canvas-tools` is a stdio MCP server for the agents: list_canvas and read_canvas_file
 // are read-only (they run without asking); write_canvas_file and delete_canvas_file ask (rule 9).
 // DAD_CANVAS_DIRS is a JSON object {"global": "...", "project": "..."}; "project" is empty while
 // the folder's own agents are not allowed (the same trust as project agents).
 //
-// `dad-bridge canvas-read` serves the Canvases screen: one JSON line {"root","path","max"} on
+// `dad-bridge canvas-read` serves the Canvas screen: one JSON line {"root","path","max"} on
 // stdin, then {"event":"done","base64":"…","size":N}. Both refuse a path that leaves the canvas:
 // "..", an absolute path, or any symbolic link below the layer folder.
 
@@ -86,7 +86,7 @@ func noLinks(base, rel string) error {
 			return err
 		}
 		if fi.Mode()&os.ModeSymlink != 0 {
-			return errors.New("the path goes through a symbolic link, which canvases do not follow")
+			return errors.New("the path goes through a symbolic link, which canvas does not follow")
 		}
 	}
 	return nil
@@ -185,7 +185,7 @@ func (c *canvasTools) layerDir(layer string) (string, error) {
 		return c.Global, nil
 	case "project":
 		if c.Project == "" {
-			return "", errors.New("this folder's canvases are off: they follow the folder's own agents, which the user has not allowed (Agents screen); use layer global")
+			return "", errors.New("this folder's canvas is off: it follows the folder's own agents, which the user has not allowed (Agents screen); use layer global")
 		}
 		return c.Project, nil
 	}
@@ -214,7 +214,7 @@ func (c *canvasTools) find(name, layer string) (string, string, error) {
 	}
 	switch len(found) {
 	case 0:
-		return "", "", fmt.Errorf("no canvas named %q; list_canvases shows them", name)
+		return "", "", fmt.Errorf("no canvas named %q; list_canvas shows every canvas", name)
 	case 2:
 		return "", "", fmt.Errorf("both layers have a canvas named %q: give layer project or global", name)
 	}
@@ -240,7 +240,7 @@ func (c *canvasTools) tools() []mcpTool {
 		return out
 	}
 	return []mcpTool{
-		{Name: "list_canvases", ReadOnly: true, Description: "List the user's canvases (global and this folder's) with title, description and files.", Schema: schema(nil), Call: c.list},
+		{Name: "list_canvas", ReadOnly: true, Description: "List every canvas of the user (global and this folder's) with title, description and files.", Schema: schema(nil), Call: c.list},
 		{Name: "read_canvas_file", ReadOnly: true, Description: "Read a text file of a canvas, for example CANVAS.md (the main page).", Schema: schema(with(layer, map[string][2]string{
 			"canvas": {"string", "canvas name"}, "path": {"string", "file path inside the canvas, such as CANVAS.md or docs/setup.md"},
 		}), "canvas", "path"), Call: c.read},
@@ -280,7 +280,7 @@ func (c *canvasTools) list(json.RawMessage) (string, error) {
 		dir, err := c.layerDir(l)
 		if err != nil {
 			if l == "project" {
-				b.WriteString("This folder's canvases are off (the user has not allowed the folder's own agents); use layer global.\n")
+				b.WriteString("This folder's canvas is off (the user has not allowed the folder's own agents); use layer global.\n")
 			}
 			continue
 		}
@@ -298,7 +298,7 @@ func (c *canvasTools) list(json.RawMessage) (string, error) {
 		}
 	}
 	if !strings.Contains(b.String(), "- ") {
-		b.WriteString("No canvases yet.\n")
+		b.WriteString("No canvas yet.\n")
 	}
 	return b.String(), nil
 }
@@ -451,7 +451,7 @@ func runCanvasTools(stdin io.Reader, stdout io.Writer) int {
 	return 0
 }
 
-// runCanvasRead implements `dad-bridge canvas-read` for the Canvases screen.
+// runCanvasRead implements `dad-bridge canvas-read` for the Canvas screen.
 func runCanvasRead(stdin io.Reader, out *emitter) int {
 	var req struct {
 		Root string `json:"root"`

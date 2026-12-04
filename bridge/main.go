@@ -18,7 +18,7 @@
 //	dad-bridge canvas-tools                MCP server: canvas files under DAD_CANVAS_DIRS (stdio)
 //	dad-bridge instructions                turn_start hook: the instruction files DAD_INSTRUCTIONS lists
 //	dad-bridge instruction-tools           MCP server: stage_instruction alone (config in DAD_BUILDER_CONFIG)
-//	dad-bridge canvas-read                 one canvas file as base64 for the Canvases screen
+//	dad-bridge canvas-read                 one canvas file as base64 for the Canvas screen
 //	dad-bridge canvas-call                 one tool call of an app canvas
 //	dad-bridge search-test                 one SearXNG query for the Settings Test button
 //	dad-bridge version                     print {"version":"..."}

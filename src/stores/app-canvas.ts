@@ -1,11 +1,11 @@
-// The files behind app canvases (roadmap 0.8 milestone 21): the grants in DAD_HOME/canvas-grants.json
+// The files behind app canvas (roadmap 0.8 milestone 21): the grants in DAD_HOME/canvas-grants.json
 // and each app's kept form and $state values in DAD_HOME/engine/canvas-state/<hash of path>.json,
 // plus what `dad-bridge canvas-call` needs to run a tool.
 import { exists, mkdirp, readText, writeText } from '../platform/fs.ts';
 import { join } from '../platform/paths.ts';
 import { pinnedToolPath } from '../provision/tools.ts';
 import { APP_FILE, parseGrants, savedAppMain, sha256, type CanvasGrant, type CanvasGrants } from '../runtime/app-canvas.ts';
-import { CANVAS_MAIN, isCanvasName } from '../runtime/canvases.ts';
+import { CANVAS_MAIN, isCanvasName } from '../runtime/canvas.ts';
 import type { CanvasCallBase } from '../runtime/agent-ops.ts';
 import { toolsDirOf } from '../runtime/builder.ts';
 import { envPath } from '../runtime/secrets.ts';

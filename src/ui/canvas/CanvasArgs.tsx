@@ -5,7 +5,7 @@ import { diffHunks, lineDiff } from '../../client/line-diff.ts';
 import { parseBlock } from '../../client/openui-text.ts';
 import { canvasRead } from '../../runtime/agent-ops.ts';
 import { sourceProblems } from '../../runtime/app-canvas.ts';
-import { globalCanvasDir, isCanvasName, projectCanvasDir } from '../../runtime/canvases.ts';
+import { globalCanvasDir, isCanvasName, projectCanvasDir } from '../../runtime/canvas.ts';
 import { decodeText, TEXT_MAX } from '../../runtime/files.ts';
 import { useAgents } from '../../stores/agents.ts';
 import { useConversations } from '../../stores/conversations.ts';

@@ -69,14 +69,14 @@ Available toolsets (use only what the job needs):
     args: [web-search]
   ```
   `web_search` only reads, so the user may let it run without asking: `permissions: { allow: [web_search] }`, as in the built-in agents. `fetch` still asks.
-- Canvases: DAD's server lets an agent write lasting documents (a main page `CANVAS.md` and linked documents) that the user reads on the Canvases screen. To give an agent canvases, stage this entry and the instruction to link a canvas as `[title](canvas:<layer>/<name>)`:
+- Canvas: DAD's server lets an agent write lasting documents (a main page `CANVAS.md` and linked documents) that the user reads on the Canvas screen. To give an agent the canvas tools, stage this entry and the instruction to link a canvas as `[title](canvas:<layer>/<name>)`:
   ```yaml
   - type: mcp
     command: dad-mcp
     args: [canvas-tools]
   ```
-  Reading canvases runs without asking; writing and deleting ask the user every time.
-- App canvases: you have the canvas tools yourself. When the user wants a small app that shows or changes data with a script tool, stage the tool, then read `app_canvas_guide` and write the canvas (`CANVAS.md` with `kind: app` and `tools: [<group>/<tool>]`, and `app.openui`). The canvas write asks the user on its own card; the app gets data once the tool is applied.
+  Reading a canvas runs without asking; writing and deleting ask the user every time.
+- App canvas: you have the canvas tools yourself. When the user wants a small app that shows or changes data with a script tool, stage the tool, then read `app_canvas_guide` and write the canvas (`CANVAS.md` with `kind: app` and `tools: [<group>/<tool>]`, and `app.openui`). The canvas write asks the user on its own card; the app gets data once the tool is applied.
 - After staging an agent with a new MCP server, call `list_toolsets` with `staged: true` to see that it starts and which tools it has; report the tool names. A server that needs a key the user has not saved yet cannot start before Apply: say that its tools are checked after Apply.
 
 ## Script tools

@@ -1,4 +1,4 @@
-// Roadmap milestone 21 step 3: the pure part of app canvases (src/runtime/app-canvas.ts).
+// Roadmap milestone 21 step 3: the pure part of app canvas (src/runtime/app-canvas.ts).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';

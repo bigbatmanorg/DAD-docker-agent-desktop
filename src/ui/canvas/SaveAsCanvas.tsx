@@ -2,7 +2,7 @@
 // a layer and writes a new app canvas (CANVAS.md with `kind: app`, no tools, and app.openui).
 import { useState } from 'react';
 import { log } from '../../log.ts';
-import { globalCanvasDir, isCanvasName, projectCanvasDir, type CanvasLayer } from '../../runtime/canvases.ts';
+import { globalCanvasDir, isCanvasName, projectCanvasDir, type CanvasLayer } from '../../runtime/canvas.ts';
 import { saveAppCanvas } from '../../stores/app-canvas.ts';
 import { useAgents, useProjectAgents } from '../../stores/agents.ts';
 import { errText } from '../../stores/conversations.ts';
@@ -28,8 +28,8 @@ export function SaveAsCanvasDialog({ source, folder, onClose }: { source: string
     setBusy(true);
     try {
       await saveAppCanvas(layerDir, finalName, title.trim(), source);
-      await log(`canvases: saved a chat block as ${layer}/${finalName}`);
-      useToasts.getState().push({ level: 'info', title: 'Saved as a canvas', body: `${title.trim() || finalName} is on the Canvases screen.` });
+      await log(`canvas: saved a chat block as ${layer}/${finalName}`);
+      useToasts.getState().push({ level: 'info', title: 'Saved as a canvas', body: `${title.trim() || finalName} is on the Canvas screen.` });
       onClose();
       openCanvas(layer, finalName);
     } catch (e) {

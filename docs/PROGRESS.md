@@ -2348,14 +2348,14 @@ with `https://github.com/docker/docker-agent/releases` after one `web_search` ca
 
 Not verified yet: the "Check on Windows" list (with the 0.8.0 candidate; layout not verified on Windows).
 
-## Milestone 20 — Document canvases (2026-12-04, ships in 0.8.0)
+## Milestone 20 — Document canvas (2026-12-04, ships in 0.8.0)
 
-Done: `dad-mcp canvas-tools` (`bridge/canvastools.go`) with `list_canvases` and
+Done: `dad-mcp canvas-tools` (`bridge/canvastools.go`) with `list_canvas` and
 `read_canvas_file` (read-only, no card) and `write_canvas_file` and `delete_canvas_file` (ask);
 `dad-bridge canvas-read` for the screen, with the same path checks (no `..` out, no absolute path
 or drive letter, no symbolic link below the layer folder). Every runtime start sets
 `DAD_CANVAS_DIRS`; the project layer is empty while the folder's own agents are not allowed.
-The Canvases screen (the sidebar's canvas button): both layers, a document view with back,
+The Canvas screen (the sidebar's canvas button): both layers, a document view with back,
 forward, breadcrumb, a file tree, images, `openui-lang` blocks without data actions, refused
 links with a note, Change with agent, Open in editor, Reveal folder, Delete, and a 2 s poll.
 `canvas:` links in replies open the screen; react-markdown's URL transform and the sanitizer's
@@ -2390,15 +2390,15 @@ runtime were stopped by executable path under `.work/`.
 
 Not verified yet: the "Check on Windows" list (with the 0.8.0 candidate; layout not verified on Windows).
 
-## Milestone 21 — App canvases (2026-12-04, ships in 0.8.0)
+## Milestone 21 — App canvas (2026-12-04, ships in 0.8.0)
 
 Done: `dad-bridge canvas-call` (`bridge/canvascall.go`) runs one tool of a script-tool group
 with the milestone 17 runner, or `web/web_search` through the user's SearXNG, and prints
 `{"event":"done","output":…}`. `src/runtime/app-canvas.ts` reads which tools an app uses from
 the parse result, hashes the tool list and source, and builds OpenUI's tool provider: unlisted
 tools refused, reads throttled, changes asked. `src/stores/app-canvas.ts` keeps grants in
-`DAD_HOME/canvas-grants.json` and state in `DAD_HOME/engine/canvas-state/`. The Canvases screen
-shows `kind: app` canvases in an App tab (grant card, problem list with Fix with agent) and an
+`DAD_HOME/canvas-grants.json` and state in `DAD_HOME/engine/canvas-state/`. The Canvas screen
+shows a `kind: app` canvas in an App tab (grant card, problem list with Fix with agent) and an
 About tab. OpenUI blocks in replies have a Save as canvas button. The app canvas guide is
 generated from OpenUI's prompt sections (`npm run gen:openui` writes `bridge/canvasapp.md`).
 
@@ -2430,6 +2430,16 @@ Evidence: see the milestone's "Evidence" paragraph in `docs/ROADMAP.md`.
 
 Not verified yet: a Mutation dialog in the GUI with a real model (covered by the integration
 test); the "Check on Windows" list (with the 0.8.0 candidate; layout not verified on Windows).
+
+## Canvas, not canvases (2026-12-04, ships in 0.8.0)
+
+The user asked before the release to stop using the plural. Renamed everywhere: the folders
+(`DAD_HOME/canvas/`, `<folder>/.dad/canvas/`), the tool `list_canvas`, the screen and its button,
+the files (`src/runtime/canvas.ts`, `src/stores/canvas.ts`, `src/ui/canvas/CanvasScreen.tsx` and
+the tests), log lines, agent files and docs; sentences were reworded where a verb followed the
+plural. No migration: the plural names were never released. Evidence: `go test ./...` ok,
+`npm run typecheck` clean, the canvas unit tests 48/48 in 5 files, the canvas integration tests
+5/5 in 3 files on the real runtime; the full gate runs with milestone 22.
 
 ## Milestone 23 — Every provider, easy to choose and set up (2026-12-04, ships in 0.8.0)
 

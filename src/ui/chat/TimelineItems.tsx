@@ -20,7 +20,7 @@ import { CodeBlock, Markdown } from '../Markdown.tsx';
 import { ResponseText } from './ResponseText.tsx';
 import { cn, formatTime } from '../utils.ts';
 import { ElicitationCard } from './ElicitationCard.tsx';
-import { CANVAS_TOOLS, CanvasArgs } from '../canvases/CanvasArgs.tsx';
+import { CANVAS_TOOLS, CanvasArgs } from '../canvas/CanvasArgs.tsx';
 
 /** Links in model output open in the system browser (src/ui/links.tsx). */
 export function linkClicked(href: string): void {

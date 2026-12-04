@@ -20,7 +20,7 @@ import { openWithSystem } from './runtime/agent-ops.ts';
 import { assetOf, ensureMcpCommand, ensurePinnedTool, installBrowser, pinnedToolDir, pinnedToolPath, pruneOldMcpDirs } from './provision/tools.ts';
 import { browserHome, computerUseEnv } from './runtime/computer-use.ts';
 import { searchEnv } from './runtime/websearch.ts';
-import { canvasEnv } from './runtime/canvases.ts';
+import { canvasEnv } from './runtime/canvas.ts';
 import { runningPids } from './platform/proc.ts';
 import { getEnv, hostPid } from './platform/env.ts';
 import { startPerfProbe } from './ui/perf.ts';

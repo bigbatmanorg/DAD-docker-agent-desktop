@@ -52,9 +52,9 @@ vi.mock('@neutralinojs/lib', () => {
   return { filesystem: fail, os: fail, app: fail, events: fail, init: () => {}, window: fail, computer: fail, clipboard: fail };
 });
 
-import { parseCanvasFront } from '../../src/runtime/canvases.ts';
-import type { CanvasInfo } from '../../src/stores/canvases.ts';
-import { AppView } from '../../src/ui/canvases/AppView.tsx';
+import { parseCanvasFront } from '../../src/runtime/canvas.ts';
+import type { CanvasInfo } from '../../src/stores/canvas.ts';
+import { AppView } from '../../src/ui/canvas/AppView.tsx';
 import { ConfirmHost } from '../../src/ui/kit/confirm.tsx';
 
 let uv = '';
@@ -64,7 +64,7 @@ try {
   uv = '';
 }
 
-describe.skipIf(!process.env.DAD_BRIDGE || !uv)('app canvases: the app with the real helper and uv', () => {
+describe.skipIf(!process.env.DAD_BRIDGE || !uv)('app canvas: the app with the real helper and uv', () => {
   let root = '';
   let home = '';
   let folder = '';
@@ -74,7 +74,7 @@ describe.skipIf(!process.env.DAD_BRIDGE || !uv)('app canvases: the app with the 
     root = mkdtempSync(join(resolve('.work'), 'it-appview-'));
     home = join(root, 'home');
     folder = join(root, 'proj with space');
-    const dir = join(home, 'canvases', 'words');
+    const dir = join(home, 'canvas', 'words');
     mkdirSync(dir, { recursive: true });
     mkdirSync(join(home, 'tools', 'text'), { recursive: true });
     mkdirSync(folder);

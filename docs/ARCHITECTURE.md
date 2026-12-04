@@ -391,15 +391,15 @@ stdin, then `{"event":"done","count":N}` or an error event with the same message
 
 A canvas is a folder `<layer folder>/<name>/` (`<name>` matches `[a-z0-9][a-z0-9-]*`, at most 64
 characters) with a main page `CANVAS.md` and any other files in subfolders. The global layer is
-`DAD_HOME/canvases/`, the project layer `<folder>/.dad/canvases/`. `CANVAS.md` may start with
+`DAD_HOME/canvas/`, the project layer `<folder>/.dad/canvas/`. `CANVAS.md` may start with
 `---` frontmatter of `key: value` lines: `title`, `description`, `kind` (`document`, or `app` for
 milestone 21); other keys are kept as written.
 
 `dad-mcp canvas-tools` (`bridge/canvastools.go`) is a stdio MCP server. It reads
 `DAD_CANVAS_DIRS`, a JSON object `{"global": …, "project": …}` that every runtime start sets
-(`src/runtime/canvases.ts`); `project` is empty while the folder's own agents are not allowed
+(`src/runtime/canvas.ts`); `project` is empty while the folder's own agents are not allowed
 (the same trust, project.json `projectAgents`), and a write to that layer is then refused with a
-message saying so. Tools: `list_canvases` and `read_canvas_file(canvas, path, layer?)`
+message saying so. Tools: `list_canvas` and `read_canvas_file(canvas, path, layer?)`
 (read-only: they run without asking), `write_canvas_file(canvas, layer, path, text)` (creates the
 canvas; at most 1 MB; written through a temporary file and a rename) and
 `delete_canvas_file(canvas, path, layer?)`; the last two ask. Every path is relative to the
@@ -407,7 +407,7 @@ canvas; `..` that leaves it, an absolute path, a drive letter and any symbolic l
 layer folder are refused. Without `layer`, a canvas is looked up in the project layer, then the
 global one; a name in both needs the layer.
 
-`dad-bridge canvas-read` reads one canvas file for the Canvases screen with the same checks: one
+`dad-bridge canvas-read` reads one canvas file for the Canvas screen with the same checks: one
 JSON line `{"root","path","max"}`, then `{"event":"done","base64":…,"size":N}`.
 
 `app_canvas_guide` (read-only) returns the app canvas guide, `bridge/canvasapp.md`, embedded at
@@ -421,7 +421,7 @@ One tool call of an app canvas: one JSON line `{"tool","args","cwd","toolsDir","
 "uvCache","uvPython","searchUrl"}`, then `{"event":"done","output":…}` or an error event. `tool`
 is `<group>/<tool>` of the user's script tools, run with milestone 17's runner (arguments as JSON
 on stdin, only the keys the tool declares, its timeout, output cut at 100 KB, secrets redacted)
-in `cwd` (the folder the Canvases screen works on), or `web/web_search`, which answers SearXNG's
+in `cwd` (the folder the Canvas screen works on), or `web/web_search`, which answers SearXNG's
 JSON (at most 10 results). Anything else, `..`, a missing or broken tool and arguments that are
 not a JSON object are refused (`bridge/canvascall.go`).
 
@@ -661,13 +661,13 @@ order of the files and say where to save what: a fact goes to memory, a standing
 `stage_instruction` for the narrowest layer. The user's own agent files are not changed; one
 that still names `add_prompt_files` keeps docker-agent's own loading.
 
-**Canvases (0.8 milestone 20).** `assistant` and the `team` lead have `- type: mcp` with
+**Canvas (0.8 milestone 20).** `assistant` and the `team` lead have `- type: mcp` with
 `command: dad-mcp` and `args: [canvas-tools]` (section 3.4l), and one instruction line: a lasting
 document, report, plan or guide the user asks for goes into a canvas, linked in the reply as
 `[title](canvas:<layer>/<name>)`; a long answer stays in chat unless the user asks. The builder's
 guide gives the entry for the user's own agents.
 
-The **Canvases** screen (a fourth main view, the sidebar's canvas button) lists the canvases of
+The **Canvas** screen (a fourth main view, the sidebar's canvas button) lists every canvas of
 the global layer and of the folder it works on (its folder picker, as on the Agents screen) with
 title, description, layer and last change. A canvas opens on its main page, rendered with the
 reply renderer (sanitized Markdown, heading ids for `#anchor` links, and `openui-lang` blocks
@@ -686,10 +686,10 @@ transform and the sanitizer's protocol list are both extended by `canvas` only. 
 card of `write_canvas_file` shows layer, canvas and path and a line diff against the file as it
 is now.
 
-**App canvases (0.8 milestone 21).** A canvas whose frontmatter has `kind: app` and
+**App canvas (0.8 milestone 21).** A canvas whose frontmatter has `kind: app` and
 `tools: [<group>/<tool>, …]` shows its `app.openui` (one openui-lang program, milestone 14's
 components plus `Query`, `Mutation`, `$variables` and the built-in functions) under an **App**
-tab and `CANVAS.md` under **About** (`src/ui/canvases/AppView.tsx`). The program goes to
+tab and `CANVAS.md` under **About** (`src/ui/canvas/AppView.tsx`). The program goes to
 OpenUI's `<Renderer>` with a `toolProvider` built by `appToolProvider`
 (`src/runtime/app-canvas.ts`): a function map with one entry per listed tool, each calling
 `dad-bridge canvas-call` (section 3.4m); an unlisted tool fails on the block as
@@ -1134,9 +1134,9 @@ Screens:
   DAD reads only the files listed in section 4 and only those switched on.
 - Canvas documents are model output: rendered as sanitized Markdown and DAD's OpenUI components
   without data actions; links never leave the canvas folder except to web pages (which open as in
-  chat) and other canvases. Reading canvases runs without asking; writing and deleting ask, with a
+  chat) and another canvas. Reading a canvas runs without asking; writing and deleting ask, with a
   diff. The project layer is written only while the folder's own agents are allowed.
-- App canvases run only DAD's own tools (the user's script tools and `web_search`), only those
+- An app canvas runs only DAD's own tools (the user's script tools and `web_search`), only those
   the canvas lists, and only after the user allowed that list for that exact program; each
   changing call asks unless the user allowed changes for that grant.
 - Both tokens exist only in memory. docker-agent's token is visible in the process list to other
@@ -1154,9 +1154,9 @@ switching, session cost history, PDF and binary attachments, macOS, ARM. For sev
 docker-agent shared by several folders, stopping idle runtimes, drag-and-drop ordering of folders,
 message search in folders whose runtime is stopped. Browser and computer use (0.8): macOS,
 physical (`--headed`) input, attaching to the user's Chrome, cloud browsers, agent-browser's auth
-vault and recording, agent-desktop's `sandbox exec`, installing system libraries. Canvases (0.8):
-Mermaid or other diagrams, editing a canvas inside DAD, sharing or exporting canvases; app
-canvases calling other MCP servers of the user's agents (they need an MCP client in DAD).
+vault and recording, agent-desktop's `sandbox exec`, installing system libraries. Canvas (0.8):
+Mermaid or other diagrams, editing a canvas inside DAD, sharing or exporting a canvas; an app
+canvas calling other MCP servers of the user's agents (they need an MCP client in DAD).
 
 v0.4 added (roadmap `docs/ROADMAP-0.4.md`): the fixes of `docs/REVIEW-0.3.md`, one `ProjectRuntime`
 per folder, and several folders in one window (section 2).

@@ -1,4 +1,4 @@
-// App canvases (roadmap 0.8 milestone 21, architecture section 5 "App canvases"): a canvas with
+// App canvas (roadmap 0.8 milestone 21, architecture section 5 "App canvas"): a canvas with
 // `kind: app` whose `app.openui` reads and changes data through DAD's own tools. This module is
 // pure: the tool list of the frontmatter, which tools a program reads with and which it changes
 // with, the hash a grant is bound to, the grants file, and the tool provider handed to OpenUI's

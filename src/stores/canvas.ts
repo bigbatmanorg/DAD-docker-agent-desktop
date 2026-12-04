@@ -1,9 +1,9 @@
-// The Canvases screen's data (roadmap 0.8 milestone 20): the canvases of both layers, their files,
+// The Canvas screen's data (roadmap 0.8 milestone 20): every canvas of both layers, their files,
 // and what the screen shows. Files are read through `dad-bridge canvas-read` (no `..`, no symbolic
-// link); folders are listed with the platform's file system. `listCanvases` takes its I/O as an
+// link); folders are listed with the platform's file system. `listCanvas` takes its I/O as an
 // argument so that it runs in plain Node in tests.
 import { create } from 'zustand';
-import { CANVAS_MAIN, isCanvasName, parseCanvasFront, type CanvasLayer } from '../runtime/canvases.ts';
+import { CANVAS_MAIN, isCanvasName, parseCanvasFront, type CanvasLayer } from '../runtime/canvas.ts';
 import { join } from '../platform/paths.ts';
 
 export interface CanvasInfo {
@@ -51,8 +51,8 @@ export async function canvasFiles(io: CanvasIo, dir: string): Promise<{ files: s
   return { files: files.sort(), modified };
 }
 
-/** The canvases of one layer folder, newest first. A folder without a valid name is skipped. */
-export async function listCanvases(io: CanvasIo, layer: CanvasLayer, layerDir: string): Promise<CanvasInfo[]> {
+/** Every canvas in one layer folder, newest first. A folder without a valid name is skipped. */
+export async function listCanvas(io: CanvasIo, layer: CanvasLayer, layerDir: string): Promise<CanvasInfo[]> {
   const entries = await io.list(layerDir).catch(() => []);
   const out: CanvasInfo[] = [];
   for (const e of entries) {

@@ -714,7 +714,7 @@ Checked against SearXNG from its official repository (commit `44427d4`, 2026-12-
 ## Canvas links and Markdown (0.8 milestone 20)
 
 Checked on 2026-12-04 with the pinned react-markdown 10.1.0 and rehype-sanitize 6.0.0
-(`test/canvases-screen.test.tsx`, `test/canvases.test.ts`):
+(`test/canvas-screen.test.tsx`, `test/canvas.test.ts`):
 
 - A link `[x](canvas:global/a)` loses its `href` twice: react-markdown's `defaultUrlTransform`
   keeps only http, https, irc, ircs, mailto, xmpp and relative URLs, and rehype-sanitize's
@@ -725,8 +725,8 @@ Checked on 2026-12-04 with the pinned react-markdown 10.1.0 and rehype-sanitize 
 - CRLF Markdown (Windows editors) renders the same; frontmatter is found with `\r\n` line ends
   and a byte order mark.
 - docker-agent runs `dad-mcp canvas-tools` like DAD's other servers (bare name on `PATH`,
-  milestone 16); tools with `readOnlyHint` (`list_canvases`, `read_canvas_file`) run without an
-  approval in the default mode, and `write_canvas_file` asks (`test/integration/canvases.test.ts`).
+  milestone 16); tools with `readOnlyHint` (`list_canvas`, `read_canvas_file`) run without an
+  approval in the default mode, and `write_canvas_file` asks (`test/integration/canvas.test.ts`).
 
 ## OpenUI tool calls (0.8 milestone 21)
 

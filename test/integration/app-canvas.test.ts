@@ -1,6 +1,6 @@
 // Roadmap 0.8 milestone 21: the assistant builds an app canvas through the real docker-agent and
 // `dad-mcp canvas-tools`. The mock model reads `app_canvas_guide` (runs without a card), then
-// writes CANVAS.md and app.openui (each write asks); the Canvases screen's listing finds an app
+// writes CANVAS.md and app.openui (each write asks); the Canvas screen's listing finds an app
 // canvas with the two files. app-canvas-view.test.ts opens the same app with the real helper.
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
@@ -8,13 +8,13 @@ import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TurnController } from '../../src/client/turn.ts';
 import { parseToolList } from '../../src/runtime/app-canvas.ts';
-import { canvasEnv, globalCanvasDir } from '../../src/runtime/canvases.ts';
-import { listCanvases, type CanvasIo } from '../../src/stores/canvases.ts';
+import { canvasEnv, globalCanvasDir } from '../../src/runtime/canvas.ts';
+import { listCanvas, type CanvasIo } from '../../src/stores/canvas.ts';
 import { APP, MAIN } from './fixtures/app-canvas.ts';
 import { haveRuntime, startHarness, waitFor, type Harness } from './harness.ts';
 import { startMockModelServer, type MockModelServer } from './mock-model-server.ts';
 
-describe.skipIf(!haveRuntime)('app canvases: built by the assistant', () => {
+describe.skipIf(!haveRuntime)('app canvas: built by the assistant', () => {
   let model: MockModelServer;
   let h: Harness;
   let fixtures = '';
@@ -78,7 +78,7 @@ describe.skipIf(!haveRuntime)('app canvases: built by the assistant', () => {
       modifiedAt: async (p) => statSync(p).mtimeMs,
       readText: async (d, p) => readFileSync(join(d, ...p.split('/')), 'utf8'),
     };
-    const [c] = await listCanvases(io, 'global', globalCanvasDir(h.home));
+    const [c] = await listCanvas(io, 'global', globalCanvasDir(h.home));
     expect(c).toMatchObject({ name: 'words', kind: 'app', files: ['CANVAS.md', 'app.openui'] });
     expect(parseToolList(c!.fields.tools)).toEqual({ tools: ['text/word_count', 'text/save_note'], problems: [] });
   }, 300_000);

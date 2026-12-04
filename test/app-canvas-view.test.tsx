@@ -38,12 +38,12 @@ vi.mock('@neutralinojs/lib', () => {
   return { filesystem: fail, os: fail, app: fail, events: fail, init: () => {}, window: fail, computer: fail, clipboard: fail };
 });
 
-import type { CanvasInfo } from '../src/stores/canvases.ts';
-import { AppView } from '../src/ui/canvases/AppView.tsx';
+import type { CanvasInfo } from '../src/stores/canvas.ts';
+import { AppView } from '../src/ui/canvas/AppView.tsx';
 import { ConfirmHost } from '../src/ui/kit/confirm.tsx';
 
 const app = readFileSync(join(__dirname, 'fixtures', 'openui', 'app.openui'), 'utf8').replace(', 1)', ')');
-const DIR = '/h/canvases/words';
+const DIR = '/h/canvas/words';
 const canvas = (tools = '[text/word_count, text/save_note]', modified = 1): CanvasInfo => ({
   layer: 'global', name: 'words', dir: DIR, title: 'Word counts', description: '', kind: 'app', fields: { kind: 'app', tools }, modified, files: ['CANVAS.md', 'app.openui'],
 });
@@ -161,7 +161,7 @@ test('Save as canvas on a chat block writes an app canvas without tools and open
   const { ReplyContext } = await import('../src/openui/Renderer.tsx');
   const { TooltipProvider } = await import('../src/ui/kit/menu.tsx');
   const { useAgents } = await import('../src/stores/agents.ts');
-  const { useCanvasView } = await import('../src/stores/canvases.ts');
+  const { useCanvasView } = await import('../src/stores/canvas.ts');
   const { useConversations } = await import('../src/stores/conversations.ts');
   useAgents.setState({ view: 'chats', app: { bridge: 'b', home: '/h' } as never, projectAgents: {} });
   useConversations.setState({ open: { chat1: { folder: '/f' } as never } });
@@ -179,18 +179,18 @@ test('Save as canvas on a chat block writes an app canvas without tools and open
   expect((within(dlg).getByRole('radio', { name: 'This folder' }) as HTMLInputElement).disabled).toBe(true);
   fireEvent.change(within(dlg).getByLabelText('Title'), { target: { value: 'My Hello App' } });
   fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
-  await waitFor(() => expect(files.get('/h/canvases/my-hello-app/app.openui')).toBe(`${block}\n`));
-  expect(files.get('/h/canvases/my-hello-app/CANVAS.md')).toContain('kind: app\ntools: []\n');
-  expect(useAgents.getState().view).toBe('canvases');
+  await waitFor(() => expect(files.get('/h/canvas/my-hello-app/app.openui')).toBe(`${block}\n`));
+  expect(files.get('/h/canvas/my-hello-app/CANVAS.md')).toContain('kind: app\ntools: []\n');
+  expect(useAgents.getState().view).toBe('canvas');
   expect(useCanvasView.getState().place).toMatchObject({ layer: 'global', name: 'my-hello-app' });
   // Again with the same title: refused, nothing overwritten.
-  files.set('/h/canvases/my-hello-app/app.openui', 'kept');
+  files.set('/h/canvas/my-hello-app/app.openui', 'kept');
   fireEvent.click(screen.getByRole('button', { name: 'Save as canvas' }));
   const again = await screen.findByRole('dialog');
   fireEvent.change(within(again).getByLabelText('Title'), { target: { value: 'My Hello App' } });
   fireEvent.click(within(again).getByRole('button', { name: 'Save' }));
   expect((await within(again).findByRole('alert')).textContent).toContain('There is already a canvas named “my-hello-app” there.');
-  expect(files.get('/h/canvases/my-hello-app/app.openui')).toBe('kept');
+  expect(files.get('/h/canvas/my-hello-app/app.openui')).toBe('kept');
 });
 
 test('form and $state values are kept per canvas and come back as the initial state', async () => {

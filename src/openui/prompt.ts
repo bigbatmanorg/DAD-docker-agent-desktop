@@ -60,9 +60,9 @@ export function openuiPrompt(): string {
   return `${specLibrary.prompt({ preamble: PREAMBLE, examples: EXAMPLES, additionalRules: RULES }).trimEnd()}\n`;
 }
 
-const APP_PREAMBLE = `# App canvases (openui-lang with tools)
+const APP_PREAMBLE = `# App canvas (openui-lang with tools)
 
-An app canvas is a small app the user opens on DAD's Canvases screen, outside any chat. Build it with write_canvas_file, two files in one canvas:
+An app canvas is a small app the user opens on DAD's Canvas screen, outside any chat. Build it with write_canvas_file, two files in one canvas:
 
 1. \`CANVAS.md\`: frontmatter, then a short description of the app (shown under "About"):
 

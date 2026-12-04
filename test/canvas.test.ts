@@ -1,8 +1,8 @@
 // Roadmap 0.8 milestone 20: canvas names, frontmatter (unknown keys kept), links inside a canvas,
 // `canvas:` links, the runtime environment, the file tree and the listing.
 import { describe, expect, test } from 'vitest';
-import { canvasEnv, canvasJoin, canvasTree, headingSlug, isCanvasName, parseCanvasFront, parseCanvasHref, resolveCanvasLink } from '../src/runtime/canvases.ts';
-import { listCanvases, useCanvasView, type CanvasIo } from '../src/stores/canvases.ts';
+import { canvasEnv, canvasJoin, canvasTree, headingSlug, isCanvasName, parseCanvasFront, parseCanvasHref, resolveCanvasLink } from '../src/runtime/canvas.ts';
+import { listCanvas, useCanvasView, type CanvasIo } from '../src/stores/canvas.ts';
 
 test('names', () => {
   for (const n of ['a', 'onboarding', 'q3-plan', '2026']) expect(isCanvasName(n)).toBe(true);
@@ -50,8 +50,8 @@ test('canvas: hrefs', () => {
 
 test('canvasEnv sets the project folder only when its agents are allowed', () => {
   const on = JSON.parse(canvasEnv('/h', '/p', 'allow').DAD_CANVAS_DIRS!);
-  expect(on.global.replace(/\\/g, '/')).toBe('/h/canvases');
-  expect(on.project.replace(/\\/g, '/')).toBe('/p/.dad/canvases');
+  expect(on.global.replace(/\\/g, '/')).toBe('/h/canvas');
+  expect(on.project.replace(/\\/g, '/')).toBe('/p/.dad/canvas');
   expect(JSON.parse(canvasEnv('/h', '/p', null).DAD_CANVAS_DIRS!).project).toBe('');
   expect(JSON.parse(canvasEnv('/h', '/p', 'deny').DAD_CANVAS_DIRS!).project).toBe('');
 });
@@ -67,7 +67,7 @@ test('canvasTree puts folders first and the main page on top', () => {
   expect(t[0]!.children!.map((n) => n.path)).toEqual(['docs/a.md', 'docs/z.md']);
 });
 
-test('listCanvases reads both the frontmatter and the files, newest first', async () => {
+test('listCanvas reads both the frontmatter and the files, newest first', async () => {
   const tree: Record<string, string[]> = {
     '/c': ['onboarding/', 'old/', 'Bad Name/', 'file.txt'],
     '/c/onboarding': ['CANVAS.md', 'docs/', '.canvas-x.tmp'],
@@ -79,7 +79,7 @@ test('listCanvases reads both the frontmatter and the files, newest first', asyn
     modifiedAt: async (p) => (p.replace(/\\/g, '/').includes('/old/') ? 1 : 5),
     readText: async (dir) => (dir.replace(/\\/g, '/').endsWith('onboarding') ? '---\ntitle: Onboarding\nteam: core\n---\n# x' : '# old'),
   };
-  const list = await listCanvases(io, 'project', '/c');
+  const list = await listCanvas(io, 'project', '/c');
   expect(list.map((c) => [c.name, c.title, c.files])).toEqual([
     ['onboarding', 'Onboarding', ['CANVAS.md', 'docs/setup.md']],
     ['old', 'old', ['CANVAS.md']],

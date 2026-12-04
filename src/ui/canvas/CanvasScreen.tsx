@@ -1,4 +1,4 @@
-// The Canvases screen (roadmap 0.8 milestone 20): the canvases of the global layer and of the folder,
+// The Canvas screen (roadmap 0.8 milestone 20): every canvas of the global layer and of the folder,
 // and a view of one canvas: its main page CANVAS.md and the documents it links, rendered with the
 // reply renderer (sanitized Markdown and DAD's OpenUI components, without data actions). Links stay
 // inside the canvas; files are read through `dad-bridge canvas-read`. While a canvas is open its
@@ -14,10 +14,10 @@ import { effectiveDefault } from '../../runtime/agent-files.ts';
 import { canvasRead, openInFolder } from '../../runtime/agent-ops.ts';
 import {
   CANVAS_MAIN, canvasChangePrompt, canvasTree, globalCanvasDir, headingSlug, parseCanvasFront, projectCanvasDir, resolveCanvasLink, type CanvasLayer, type CanvasTreeNode,
-} from '../../runtime/canvases.ts';
+} from '../../runtime/canvas.ts';
 import { bytesToBase64, decodeText, formatBytes, highlightLang, IMAGE_MAX, imageMime, isBinary, TEXT_MAX } from '../../runtime/files.ts';
 import { useAgentControl, useAgents, useFolderDefault } from '../../stores/agents.ts';
-import { canvasFiles, listCanvases, useCanvasView, type CanvasInfo, type CanvasIo, type CanvasPlace } from '../../stores/canvases.ts';
+import { canvasFiles, listCanvas, useCanvasView, type CanvasInfo, type CanvasIo, type CanvasPlace } from '../../stores/canvas.ts';
 import { errText, useConversations } from '../../stores/conversations.ts';
 import { useFolderAgents } from '../../stores/runtime.ts';
 import { useSettings } from '../../stores/settings.ts';
@@ -44,51 +44,51 @@ function canvasIo(bridge: string): CanvasIo {
   };
 }
 
-/** The canvases of both layers for the folder the screen works on. */
-function useCanvasList(rev: number): { canvases: CanvasInfo[] | null; error: string | null; reload(): void } {
+/** The canvas of both layers for the folder the screen works on. */
+function useCanvasList(rev: number): { items: CanvasInfo[] | null; error: string | null; reload(): void } {
   const control = useAgentControl();
   const bridge = useAgents((s) => s.app?.bridge);
-  const [canvases, setCanvases] = useState<CanvasInfo[] | null>(null);
+  const [items, setItems] = useState<CanvasInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [n, setN] = useState(0);
   useEffect(() => {
     if (!control || !bridge) return;
     let live = true;
     const io = canvasIo(bridge);
-    void Promise.all([listCanvases(io, 'project', projectCanvasDir(control.folder)), listCanvases(io, 'global', globalCanvasDir(control.home))]).then(
-      ([p, g]) => live && (setCanvases([...p, ...g]), setError(null)),
-      (e) => live && (setError(errText(e)), setCanvases([])),
+    void Promise.all([listCanvas(io, 'project', projectCanvasDir(control.folder)), listCanvas(io, 'global', globalCanvasDir(control.home))]).then(
+      ([p, g]) => live && (setItems([...p, ...g]), setError(null)),
+      (e) => live && (setError(errText(e)), setItems([])),
     );
     return () => {
       live = false;
     };
   }, [control, bridge, rev, n]);
-  return { canvases, error, reload: () => setN((x) => x + 1) };
+  return { items, error, reload: () => setN((x) => x + 1) };
 }
 
 const layerLabel = (l: CanvasLayer) => (l === 'global' ? 'global' : 'this folder');
 
-export function CanvasesScreen() {
+export function CanvasScreen() {
   const control = useAgentControl();
   const place = useCanvasView((s) => s.place);
   const [rev, setRev] = useState(0);
-  const { canvases, error, reload } = useCanvasList(rev);
-  const current = place && canvases ? canvases.find((c) => (place.layer === null || c.layer === place.layer) && c.name === place.name) ?? null : null;
+  const { items, error, reload } = useCanvasList(rev);
+  const current = place && items ? items.find((c) => (place.layer === null || c.layer === place.layer) && c.name === place.name) ?? null : null;
   return (
     <div className="flex h-full min-h-0">
       <div className="flex w-60 shrink-0 flex-col gap-1 border-r p-2">
-        <FolderPicker label="Canvases of folder" />
+        <FolderPicker label="Canvas of folder" />
         <div className="flex items-center justify-between px-1">
-          <h2 className="text-[13px] font-semibold">Canvases</h2>
-          <Button size="icon-sm" variant="ghost" aria-label="Reload the canvases" onClick={reload}>
+          <h2 className="text-[13px] font-semibold">Canvas</h2>
+          <Button size="icon-sm" variant="ghost" aria-label="Reload the canvas" onClick={reload}>
             <RefreshCw />
           </Button>
         </div>
         {error ? <div role="alert" className="rounded bg-destructive/10 px-2 py-1 text-xs text-destructive">{error}</div> : null}
         <nav aria-label="Canvas list" className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
-          {canvases === null ? <Spinner /> : !canvases.length ? (
-            <p className="px-1 text-[12px] text-muted-foreground">No canvases yet. Ask an agent for a lasting document, for example “write an onboarding guide for this project as a canvas”.</p>
-          ) : canvases.map((c) => (
+          {items === null ? <Spinner /> : !items.length ? (
+            <p className="px-1 text-[12px] text-muted-foreground">No canvas yet. Ask an agent for a lasting document, for example “write an onboarding guide for this project as a canvas”.</p>
+          ) : items.map((c) => (
             <button
               key={`${c.layer}/${c.name}`}
               className={cn('flex flex-col items-start rounded-md px-2 py-1.5 text-left hover:bg-accent', current === c && 'bg-accent')}
@@ -107,9 +107,9 @@ export function CanvasesScreen() {
         </nav>
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        {!control ? <EmptyState icon={<LayoutTemplate />} title="No folder">Add a folder to see its canvases.</EmptyState>
+        {!control ? <EmptyState icon={<LayoutTemplate />} title="No folder">Add a folder to see its canvas.</EmptyState>
           : place && current ? <CanvasView key={`${current.layer}/${current.name}`} canvas={current} place={place} onChanged={() => setRev((r) => r + 1)} />
-            : place && canvases ? <EmptyState icon={<LayoutTemplate />} title="Canvas not found">There is no canvas “{place.name}”{place.layer ? ` in the ${layerLabel(place.layer)} layer` : ''}.</EmptyState>
+            : place && items ? <EmptyState icon={<LayoutTemplate />} title="Canvas not found">There is no canvas “{place.name}”{place.layer ? ` in the ${layerLabel(place.layer)} layer` : ''}.</EmptyState>
               : <EmptyState icon={<LayoutTemplate />} title="No canvas selected">Choose a canvas on the left.</EmptyState>}
       </div>
     </div>
@@ -165,7 +165,7 @@ function CanvasView({ canvas, place, onChanged }: { canvas: CanvasInfo; place: C
       return;
     }
     conv.setDraft(id, { text, files: [] });
-    await log(`canvases: chat ${id} for ${canvas.layer}/${canvas.name}`);
+    await log(`canvas: chat ${id} for ${canvas.layer}/${canvas.name}`);
     useAgents.getState().setView('chats');
   };
   const open = async (path: string, what: string) => {
@@ -181,7 +181,7 @@ function CanvasView({ canvas, place, onChanged }: { canvas: CanvasInfo; place: C
     if (!ok) return;
     try {
       await remove(canvas.dir);
-      await log(`canvases: deleted ${canvas.layer}/${canvas.name}`);
+      await log(`canvas: deleted ${canvas.layer}/${canvas.name}`);
       useCanvasView.getState().close();
       onChanged();
     } catch (e) {
@@ -302,7 +302,7 @@ function Doc({ canvas, place, bridge }: { canvas: CanvasInfo; place: CanvasPlace
       case 'file':
         return useCanvasView.getState().go({ ...place, path: l.path, anchor: null });
       case 'refused':
-        void log(`canvases: refused a link in ${canvas.layer}/${canvas.name}/${place.path}`);
+        void log(`canvas: refused a link in ${canvas.layer}/${canvas.name}/${place.path}`);
         return setRefused(l.reason);
     }
   }, [canvas.layer, canvas.name, place]);

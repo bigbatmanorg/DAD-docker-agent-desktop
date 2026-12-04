@@ -14,7 +14,7 @@ import { canvasCall, canvasRead } from '../../runtime/agent-ops.ts';
 import { APP_FILE, appHash, appToolProvider, appToolUse, grantFor, parseToolList, sourceProblems, type CanvasGrant } from '../../runtime/app-canvas.ts';
 import { decodeText } from '../../runtime/files.ts';
 import { canvasCallBase, loadAppState, loadGrants, saveAppState, saveGrant } from '../../stores/app-canvas.ts';
-import type { CanvasInfo } from '../../stores/canvases.ts';
+import type { CanvasInfo } from '../../stores/canvas.ts';
 import { errText } from '../../stores/conversations.ts';
 import { useSettings } from '../../stores/settings.ts';
 import { Button } from '../kit/button.tsx';
@@ -45,7 +45,7 @@ export interface AppViewProps {
   canvas: CanvasInfo;
   bridge: string;
   home: string;
-  /** The folder tools run in (the Canvases screen's folder). */
+  /** The folder tools run in (the Canvas screen's folder). */
   folder: string;
   /** Opens a chat in the folder with this text in the message box. */
   onChat(text: string): void;
@@ -121,7 +121,7 @@ function AppBody({ canvas, bridge, home, folder, onChat, source }: AppViewProps 
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onStateUpdate = useCallback((state: Record<string, unknown>) => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => void saveAppState(home, canvas.dir, state).catch((e) => log(`canvases: could not keep the app state ${errText(e)}`)), 500);
+    saveTimer.current = setTimeout(() => void saveAppState(home, canvas.dir, state).catch((e) => log(`canvas: could not keep the app state ${errText(e)}`)), 500);
   }, [home, canvas.dir]);
   useEffect(() => () => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -158,7 +158,7 @@ function AppBody({ canvas, bridge, home, folder, onChat, source }: AppViewProps 
         ),
         confirmLabel: 'Run',
       }).then(async (ok) => {
-        await log(`canvases: ${ok ? 'ran' : 'refused'} ${tool} for ${canvas.layer}/${canvas.name}`);
+        await log(`canvas: ${ok ? 'ran' : 'refused'} ${tool} for ${canvas.layer}/${canvas.name}`);
         return ok;
       }),
       now: () => Date.now(),
@@ -171,7 +171,7 @@ function AppBody({ canvas, bridge, home, folder, onChat, source }: AppViewProps 
     const g: CanvasGrant = { hash, tools: listed.tools, allowChanges, at: new Date().toISOString() };
     try {
       await saveGrant(home, canvas.dir, g);
-      await log(`canvases: allowed ${listed.tools.join(', ')} for ${canvas.layer}/${canvas.name}${allowChanges ? ' (changes too)' : ''}`);
+      await log(`canvas: allowed ${listed.tools.join(', ')} for ${canvas.layer}/${canvas.name}${allowChanges ? ' (changes too)' : ''}`);
       setGrant(g);
     } catch (e) {
       setRenderErrors((r) => [...r, `could not save the grant: ${errText(e)}`]);

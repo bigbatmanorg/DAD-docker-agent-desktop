@@ -18,7 +18,7 @@ import { memo, type ReactNode } from 'react';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
-import { headingSlug } from '../runtime/canvases.ts';
+import { headingSlug } from '../runtime/canvas.ts';
 
 for (const [n, l] of Object.entries({ bash, sh: bash, shell: bash, go, javascript, js: javascript, json, markdown, md: markdown, python, py: python, typescript, ts: typescript, yaml, yml: yaml, diff, xml, html: xml, powershell, ps1: powershell })) hljs.registerLanguage(n, l);
 
@@ -89,9 +89,9 @@ function textOf(children: ReactNode): string {
 export interface MarkdownProps {
   text: string;
   onLink?: (href: string) => void;
-  /** Renders an image (canvases show their own images); without it images are not loaded. */
+  /** Renders an image (a canvas shows its own images); without it images are not loaded. */
   image?: (src: string, alt: string) => ReactNode;
-  /** Headings get ids from their text (`#heading` links in canvases), with this prefix. */
+  /** Headings get ids from their text (`#heading` links in canvas), with this prefix. */
   anchorPrefix?: string;
 }
 

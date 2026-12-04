@@ -2,8 +2,8 @@
 import { Bot, LayoutTemplate, MessagesSquare, Settings as Gear } from 'lucide-react';
 import { useAgents } from '../../stores/agents.ts';
 import { AgentsScreen } from '../agents/AgentsScreen.tsx';
-import { CanvasesScreen } from '../canvases/CanvasesScreen.tsx';
-import { showCanvases } from '../canvases/open.ts';
+import { CanvasScreen } from '../canvas/CanvasScreen.tsx';
+import { showCanvas } from '../canvas/open.ts';
 import { UpdateButton } from './UpdateButton.tsx';
 import { AboutButton } from '../AboutDialog.tsx';
 import { useConversations } from '../../stores/conversations.ts';
@@ -55,8 +55,8 @@ export function ChatScreen(props: ChatScreenProps) {
             <Button size="icon-sm" variant={view === 'agents' ? 'secondary' : 'ghost'} aria-label="Agents" title="Agents" aria-pressed={view === 'agents'} onClick={toggleAgents}>
               <Bot />
             </Button>
-            <Button size="icon-sm" variant={view === 'canvases' ? 'secondary' : 'ghost'} aria-label="Canvases" title="Canvases" aria-pressed={view === 'canvases'}
-              onClick={() => (view === 'canvases' ? setView('chats') : showCanvases())}>
+            <Button size="icon-sm" variant={view === 'canvas' ? 'secondary' : 'ghost'} aria-label="Canvas" title="Canvas" aria-pressed={view === 'canvas'}
+              onClick={() => (view === 'canvas' ? setView('chats') : showCanvas())}>
               <LayoutTemplate />
             </Button>
             <Button size="icon-sm" variant="ghost" aria-label="Settings" title="Providers" onClick={props.onOpenSetup}>
@@ -72,8 +72,8 @@ export function ChatScreen(props: ChatScreenProps) {
           <div className="min-h-0 flex-1">
           {view === 'agents' ? (
             <AgentsScreen />
-          ) : view === 'canvases' ? (
-            <CanvasesScreen />
+          ) : view === 'canvas' ? (
+            <CanvasScreen />
           ) : selected ? (
             <ConversationView key={selected.sessionId} sessionId={selected.sessionId} />
           ) : (

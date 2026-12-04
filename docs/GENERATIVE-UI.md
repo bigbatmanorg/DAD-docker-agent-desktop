@@ -27,9 +27,9 @@ compatibility; settings; checks on Linux and Windows and with local models.
 Out of scope (recorded in section 14 as later extensions of the same foundation): persistent
 artifacts, dashboards and their editing, generated applications, live data bindings and refresh
 (`Query`, `Mutation`, `@Run`), MCP tools called from components, scripting, any extra service.
-Roadmap 0.8 milestone 21 adds the first of these outside conversations: app canvases, persistent
+Roadmap 0.8 milestone 21 adds the first of these outside conversations: app canvas, persistent
 programs with `Query` and `Mutation` on DAD's own tools behind a grant (ARCHITECTURE section 5,
-"App canvases"). Blocks in chat stay as described here, without tools.
+"App canvas"). Blocks in chat stay as described here, without tools.
 
 Two independent switches, never mixed up:
 - **Rendering capability** (the app): any assistant message from any agent that contains an
@@ -451,7 +451,7 @@ milestone 13 is done first).
 ## 14. Later extensions (not in milestone 14)
 
 Persistent artifacts and dashboards rendered by the same registry and `OpenUIBlock` (done for
-canvases in 0.8 milestone 21); editable generated interfaces; data-connected components through
+canvas in 0.8 milestone 21); editable generated interfaces; data-connected components through
 a reviewed `toolProvider` (done in milestone 21 for DAD's own tools through `dad-bridge
 canvas-call` and a grant, not through docker-agent: its HTTP API has no route that calls a tool
 without a model turn; other MCP servers stay a later extension); specialised DAD components (git history,

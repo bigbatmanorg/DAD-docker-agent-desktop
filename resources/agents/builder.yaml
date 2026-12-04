@@ -20,7 +20,7 @@ agents:
       - type: mcp
         command: dad-mcp
         args: [agent-tools]
-      # App canvases that use a staged script tool (milestone 21). Canvas writes ask the user.
+      # An app canvas that uses a staged script tool (milestone 21). Canvas writes ask the user.
       - type: mcp
         command: dad-mcp
         args: [canvas-tools]

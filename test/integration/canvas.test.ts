@@ -1,5 +1,5 @@
-// Roadmap 0.8 milestone 20: canvases through the built-in `assistant` file with the real
-// docker-agent and `dad-mcp canvas-tools`. The mock model lists the canvases (runs without asking),
+// Roadmap 0.8 milestone 20: canvas through the built-in `assistant` file with the real
+// docker-agent and `dad-mcp canvas-tools`. The mock model lists the canvas (runs without asking),
 // writes a two-document canvas (each write asks), and replies with a `canvas:` link. The files are
 // on disk, the screen's listing finds the canvas, and the main page's link resolves to the second
 // document. With the folder's own agents not allowed, a write to the project layer is refused.
@@ -8,8 +8,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TurnController } from '../../src/client/turn.ts';
-import { canvasEnv, globalCanvasDir, parseCanvasHref, resolveCanvasLink } from '../../src/runtime/canvases.ts';
-import { listCanvases, type CanvasIo } from '../../src/stores/canvases.ts';
+import { canvasEnv, globalCanvasDir, parseCanvasHref, resolveCanvasLink } from '../../src/runtime/canvas.ts';
+import { listCanvas, type CanvasIo } from '../../src/stores/canvas.ts';
 import { haveRuntime, startHarness, waitFor, type Harness } from './harness.ts';
 import { startMockModelServer, type MockModelServer } from './mock-model-server.ts';
 
@@ -25,7 +25,7 @@ const MAIN = '---\ntitle: Onboarding\ndescription: How to start here\n---\n# Onb
 const SETUP = '# Setup\n\nRun `npm install`.\n';
 type ToolRow = { name: string; status: string; response: string | null; isError: boolean };
 
-describe.skipIf(!haveRuntime)('canvases', () => {
+describe.skipIf(!haveRuntime)('canvas', () => {
   let model: MockModelServer;
   let h: Harness;
   let fixtures = '';
@@ -34,7 +34,7 @@ describe.skipIf(!haveRuntime)('canvases', () => {
     model = await startMockModelServer({
       scenarios: {
         canvas: { steps: [
-          { kind: 'tools', calls: [{ name: 'list_canvases', args: {} }] },
+          { kind: 'tools', calls: [{ name: 'list_canvas', args: {} }] },
           { kind: 'tools', calls: [{ name: 'write_canvas_file', args: { canvas: 'onboarding', layer: 'global', path: 'CANVAS.md', text: MAIN } }] },
           { kind: 'tools', calls: [{ name: 'write_canvas_file', args: { canvas: 'onboarding', layer: 'global', path: 'docs/setup.md', text: SETUP } }] },
           { kind: 'text', chunks: ['Done: [Onboarding](canvas:global/onboarding).'] },
@@ -86,7 +86,7 @@ describe.skipIf(!haveRuntime)('canvases', () => {
 
   it('writes a two-document canvas after approval, links it, and the screen finds both documents', async () => {
     const { rows, asked, reply } = await turn('[[canvas]] write an onboarding guide as a canvas', 'approve');
-    expect(rows.map((r) => r.name)).toEqual(['list_canvases', 'write_canvas_file', 'write_canvas_file']);
+    expect(rows.map((r) => r.name)).toEqual(['list_canvas', 'write_canvas_file', 'write_canvas_file']);
     expect(asked).toEqual(['write_canvas_file', 'write_canvas_file']); // listing runs without asking
     expect(rows.every((r) => !r.isError)).toBe(true);
     const dir = join(globalCanvasDir(h.home), 'onboarding');
@@ -100,7 +100,7 @@ describe.skipIf(!haveRuntime)('canvases', () => {
       modifiedAt: async (p) => statSync(p).mtimeMs,
       readText: async (d, p) => readFileSync(join(d, ...p.split('/')), 'utf8'),
     };
-    const [c] = await listCanvases(io, 'global', globalCanvasDir(h.home));
+    const [c] = await listCanvas(io, 'global', globalCanvasDir(h.home));
     expect(c).toMatchObject({ name: 'onboarding', title: 'Onboarding', description: 'How to start here', files: ['CANVAS.md', 'docs/setup.md'] });
     // The main page's link opens the second document.
     expect(resolveCanvasLink('CANVAS.md', 'docs/setup.md')).toEqual({ kind: 'doc', path: 'docs/setup.md', anchor: null });
@@ -132,7 +132,7 @@ describe.skipIf(!haveRuntime)('canvases', () => {
     const { rows, asked } = await turn('[[projectoff]] write a project canvas', 'approve');
     expect(asked).toEqual(['write_canvas_file']);
     expect(rows[0]!.isError).toBe(true);
-    expect(rows[0]!.response).toContain('canvases are off');
+    expect(rows[0]!.response).toContain('canvas is off');
     expect(existsSync(join(h.project, '.dad'))).toBe(false);
     const rejected = await turn('[[projectoff]] again', 'reject');
     expect(rejected.asked).toEqual(['write_canvas_file']);

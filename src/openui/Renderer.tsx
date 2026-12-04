@@ -13,7 +13,7 @@ import { useConversations } from '../stores/conversations.ts';
 import { useOpenUIState } from '../stores/openui-state.ts';
 import { useToasts } from '../stores/toasts.ts';
 import { Button } from '../ui/kit/button.tsx';
-import { SaveAsCanvasDialog } from '../ui/canvases/SaveAsCanvas.tsx';
+import { SaveAsCanvasDialog } from '../ui/canvas/SaveAsCanvas.tsx';
 import { openLink } from '../ui/links.tsx';
 import { CodeBlock } from '../ui/Markdown.tsx';
 import { BlockActionsContext, dadLibrary } from './components.tsx';

@@ -1,5 +1,5 @@
-// Canvases (roadmap 0.8 milestone 20): folders of Markdown documents with a main page CANVAS.md,
-// global in DAD_HOME/canvases/<name>/ and per folder in <folder>/.dad/canvases/<name>/. This module
+// Canvas (roadmap 0.8 milestone 20): folders of Markdown documents with a main page CANVAS.md,
+// global in DAD_HOME/canvas/<name>/ and per folder in <folder>/.dad/canvas/<name>/. This module
 // is pure: names, frontmatter, link resolution inside a canvas, `canvas:` links and the runtime
 // environment of `dad-mcp canvas-tools` (bridge/canvastools.go, which applies the same rules).
 import { join } from '../platform/paths.ts';
@@ -9,8 +9,8 @@ export const CANVAS_MAIN = 'CANVAS.md';
 export const CANVAS_NAME = /^[a-z0-9][a-z0-9-]*$/;
 export const isCanvasName = (s: string): boolean => s.length <= 64 && CANVAS_NAME.test(s);
 
-export const globalCanvasDir = (home: string): string => join(home, 'canvases');
-export const projectCanvasDir = (folder: string): string => join(folder, '.dad', 'canvases');
+export const globalCanvasDir = (home: string): string => join(home, 'canvas');
+export const projectCanvasDir = (folder: string): string => join(folder, '.dad', 'canvas');
 
 /**
  * DAD_CANVAS_DIRS for a runtime start: the global folder always; the folder's own only while its

@@ -1350,11 +1350,11 @@ docker-agent release notes and give me the link" was answered with
 
 Milestone 19 ends with a commit and a push; 0.8.0 is released after milestone 22.
 
-## Also in v0.8.0 (canvases)
+## Also in v0.8.0 (canvas)
 
 Asked for by the user on 2026-12-04:
 
-> Global or project canvases in DAD's hidden folder, one subfolder each. A canvas is mainly a
+> Global or project canvas in DAD's hidden folder, one subfolder each. A canvas is mainly a
 > main Markdown file, nicely rendered, with documents I can click through. The second type is an
 > OpenUI canvas, like the blocks in the chat, a small app that can use MCP tools, so our local
 > MCP can put anything into it.
@@ -1371,23 +1371,28 @@ and not at all in DAD or in OpenUI's shipped code (checked on 2026-12-04).
 
 | Milestone | Version | Status |
 |---|---|---|
-| 20. Document canvases | 0.8.0 | built; Windows check pending |
-| 21. App canvases (OpenUI with tool data) | 0.8.0 | built; Windows check pending |
+| 20. Document canvas | 0.8.0 | built; Windows check pending |
+| 21. App canvas (OpenUI with tool data) | 0.8.0 | built; Windows check pending |
 
-### Milestone 20 — Document canvases (0.8.0)
+### Milestone 20 — Document canvas (0.8.0)
 
-Goal: agents create and update canvases, folders of Markdown documents with a main page; DAD
-shows them on a Canvases screen where the user clicks through the documents.
+Naming, decided by the user on 2026-12-04 before the release ("stop using canvases as plural,
+just canvas everywhere"): the screen, the folders (`DAD_HOME/canvas/`, `<folder>/.dad/canvas/`),
+the tool `list_canvas`, the code and the docs say "canvas", never "canvases". No migration: the
+plural names were never released.
+
+Goal: agents create and update canvas, folders of Markdown documents with a main page; DAD
+shows them on a Canvas screen where the user clicks through the documents.
 
 Design (update architecture sections 3, 5, 6, 9 and 10 in the first commit):
 
-- **Where.** Global: `DAD_HOME/canvases/<name>/`. Project: `<folder>/.dad/canvases/<name>/`
+- **Where.** Global: `DAD_HOME/canvas/<name>/`. Project: `<folder>/.dad/canvas/<name>/`
   (project-trust rules as for project agents: written only while the folder's `projectAgents`
   is `allow`). `<name>` matches `[a-z0-9][a-z0-9-]*`. A canvas folder holds `CANVAS.md` (the
   main page) and any other files in subfolders. `CANVAS.md` may start with frontmatter:
   `title`, `description`, `kind: document` (default) or `kind: app` (milestone 21). Unknown keys
   are kept.
-- **Canvases screen.** A list per layer (global, this folder) with title, description, layer
+- **Canvas screen.** A list per layer (global, this folder) with title, description, layer
   label and last change, and a view that renders `CANVAS.md` with the reply renderer
   (`src/ui/Markdown.tsx`, sanitized; rule 8). Links: a relative link to a `.md` file inside the
   same canvas opens that document in the view (back/forward and a breadcrumb; `#heading`
@@ -1404,7 +1409,7 @@ Design (update architecture sections 3, 5, 6, 9 and 10 in the first commit):
 - **`dad-mcp canvas-tools`**: a stdio MCP server (milestone 16's JSON-RPC code), command
   `dad-mcp` (docker-agent does not expand `${env.…}` in an MCP `command`; milestone 16), args
   `[canvas-tools]`; every runtime start sets `DAD_CANVAS_DIRS`
-  (global folder, and the project folder when allowed). Tools: `list_canvases`,
+  (global folder, and the project folder when allowed). Tools: `list_canvas`,
   `read_canvas_file(canvas, path)`, `write_canvas_file(canvas, layer, path, text)` (creates the
   canvas when missing; atomic write; path checks as above; 1 MB per file),
   `delete_canvas_file(canvas, path)`. Read tools run without asking. Writing and deleting ask
@@ -1412,9 +1417,9 @@ Design (update architecture sections 3, 5, 6, 9 and 10 in the first commit):
 - **Agents.** `assistant` and the `team` lead get the toolset, and one instruction line: when
   the user asks for a lasting document, report, plan or guide, put it in a canvas and link its
   main page in the reply; a long answer in chat stays in chat unless the user asks. Chat links
-  of the form `canvas:<layer>/<name>[/<path>]` open the Canvases screen there.
+  of the form `canvas:<layer>/<name>[/<path>]` open the Canvas screen there.
 - **Diagrams.** Not included: Mermaid stays "Not planned" (decided by the user on 2026-12-03)
-  unless the user changes that for canvases. Charts and tables come from OpenUI blocks.
+  unless the user changes that for canvas. Charts and tables come from OpenUI blocks.
 
 Steps:
 
@@ -1423,9 +1428,9 @@ Steps:
    sanitizer.
 2. `bridge/canvastools.go` with Go tests: each tool, path refusal (`..`, absolute, symlink out,
    other canvas), project layer refused when not allowed, size cap, atomic write.
-3. Canvas store (`src/stores/canvases.ts`) with unit tests: listing, frontmatter (unknown keys
+3. Canvas store (`src/stores/canvas.ts`) with unit tests: listing, frontmatter (unknown keys
    kept), link resolution inside a canvas.
-4. Canvases screen, document view, link navigation, file tree; component tests.
+4. Canvas screen, document view, link navigation, file tree; component tests.
 5. Built-in agent files and instruction line; runtime env; `check-agent` passes.
 
 Done when:
@@ -1447,7 +1452,7 @@ typecheck`; `npm test` (625 passed in 76 files: names, frontmatter with CRLF and
 mark, link resolution, `canvas:` links with and without a layer, the tree, the store, the
 screen with navigation, back, a refused link, an image, a link from chat, Change with agent and
 the approval diff); the Linux integration suite (103 passed in 26 files) with
-`test/integration/canvases.test.ts` on the real docker-agent and `dad-mcp`: a two-document canvas
+`test/integration/canvas.test.ts` on the real docker-agent and `dad-mcp`: a two-document canvas
 written after two approvals, the reply's `canvas:` link, both documents found by the screen's
 store; parallel writes with the whole text in each approval; a rejected write leaving nothing;
 the project layer refused while the folder's agents are not allowed. The screen's click on the
@@ -1463,10 +1468,10 @@ the header title cut off.
 
 Milestone 20 ends with a commit and a push; 0.8.0 is released after milestone 22.
 
-### Milestone 21 — App canvases: OpenUI with tool data (0.8.0)
+### Milestone 21 — App canvas: OpenUI with tool data (0.8.0)
 
 Goal: a canvas can be a small app written in OpenUI Lang that reads and changes data through
-DAD's own tools, opened from the Canvases screen without a chat. This is the "persistent
+DAD's own tools, opened from the Canvas screen without a chat. This is the "persistent
 artifacts" and "data-connected components through a reviewed `toolProvider`" extension of
 `docs/GENERATIVE-UI.md` section 14.
 
@@ -1522,9 +1527,9 @@ Steps:
 2. `dad-bridge canvas-call` with Go tests (reuse milestone 17's runner).
 3. `toolProvider`, grants store and approval card; unit and component tests (unlisted tool
    refused, changed source asks again, mutation asks).
-4. App view in the Canvases screen, state persistence, refresh rules, Save as canvas;
+4. App view in the Canvas screen, state persistence, refresh rules, Save as canvas;
    component tests.
-5. Instruction text for building app canvases (in `_dad/`, generated from the registry like
+5. Instruction text for building app canvas (in `_dad/`, generated from the registry like
    milestone 14).
 
 Done when:
@@ -1613,12 +1618,12 @@ commit; no new dependency, no theming framework):
   destructive text), 3:1 for borders of inputs, focus rings and chart series on the card. A preset
   that fails is retuned, not shipped.
 - **Code and generated UI follow.** The highlight.js colours, the diff viewer's added/removed
-  lines, OpenUI components (milestone 14) and canvases (milestones 20–21) use the tokens; added
+  lines, OpenUI components (milestone 14) and canvas (milestones 20–21) use the tokens; added
   and removed lines keep fixed green/red tints.
 - **Polish, by a written review first.** Step 1 writes `docs/UI-REVIEW.md`: a screenshot of
   every screen and state in light and dark (startup, first-run setup, provider dialogs, folder
   sidebar, chat with the compact activity view and approvals, model and agent menus, OpenUI
-  blocks, Agents overview and builder drawer, Tools, Canvases, Files and diff, Usage, Logs and
+  blocks, Agents overview and builder drawer, Tools, Canvas, Files and diff, Usage, Logs and
   doctor, Settings, About, toasts, empty and error states), each with its findings against a
   short rule set:
   - one spacing scale (4 px steps) and one type scale (four sizes, two weights) across screens;

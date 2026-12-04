@@ -13,9 +13,9 @@ import (
 func canvasFixture(t *testing.T, project bool) *canvasTools {
 	t.Helper()
 	root := t.TempDir()
-	c := &canvasTools{Global: filepath.Join(root, "home", "canvases")}
+	c := &canvasTools{Global: filepath.Join(root, "home", "canvas")}
 	if project {
-		c.Project = filepath.Join(root, "proj with space", ".dad", "canvases")
+		c.Project = filepath.Join(root, "proj with space", ".dad", "canvas")
 	}
 	return c
 }
@@ -110,11 +110,11 @@ func TestCanvasRefusals(t *testing.T) {
 func TestCanvasProjectLayerOff(t *testing.T) {
 	c := canvasFixture(t, false)
 	_, err := ccall(t, c.write, map[string]any{"canvas": "a", "layer": "project", "path": "CANVAS.md", "text": "y"})
-	if err == nil || !strings.Contains(err.Error(), "canvases are off") {
+	if err == nil || !strings.Contains(err.Error(), "canvas is off") {
 		t.Fatalf("err %v", err)
 	}
 	list, _ := ccall(t, c.list, nil)
-	if !strings.Contains(list, "canvases are off") || !strings.Contains(list, "No canvases yet.") {
+	if !strings.Contains(list, "canvas is off") || !strings.Contains(list, "No canvas yet.") {
 		t.Fatalf("list:\n%s", list)
 	}
 }
@@ -214,7 +214,7 @@ func TestCanvasToolsServer(t *testing.T) {
 	for _, tl := range msg.Result.Tools {
 		ro[tl.Name] = tl.Annotations["readOnlyHint"] == true
 	}
-	want := map[string]bool{"list_canvases": true, "read_canvas_file": true, "write_canvas_file": false, "delete_canvas_file": false, "app_canvas_guide": true}
+	want := map[string]bool{"list_canvas": true, "read_canvas_file": true, "write_canvas_file": false, "delete_canvas_file": false, "app_canvas_guide": true}
 	if len(ro) != len(want) {
 		t.Fatalf("tools %v", ro)
 	}
@@ -236,7 +236,7 @@ func TestCanvasAppGuide(t *testing.T) {
 			continue
 		}
 		out, err := tl.Call(nil)
-		if err != nil || !strings.HasPrefix(out, "# App canvases") || !strings.Contains(out, "## Query") || !strings.Contains(out, "## Mutation") {
+		if err != nil || !strings.HasPrefix(out, "# App canvas") || !strings.Contains(out, "## Query") || !strings.Contains(out, "## Mutation") {
 			t.Fatalf("guide: %v %.80q", err, out)
 		}
 		// The tools that exist now, a broken one left out.

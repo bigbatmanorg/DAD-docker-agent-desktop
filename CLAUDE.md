@@ -10,8 +10,8 @@ ChatGPT sign-in) was released on 2026-12-04 with the user's go-ahead, and 0.7.2 
 (ChatGPT models come only from the signed-in account). One real reply is still unchecked. Milestones 16–19 (0.8.0: the `builder` agent and the
 Agents overview, uv script tools served by DAD's own MCP server, browser and computer use through
 Vercel Labs' agent-browser and agent-desktop, web search through the user's SearXNG) are being
-built, to be released together as 0.8.0 (see "Releasing"), with milestones 20 and 21 (canvases:
-document and OpenUI app canvases in `.dad/canvases/`), which the user moved into 0.8.0 the same
+built, to be released together as 0.8.0 (see "Releasing"), with milestones 20 and 21 (canvas:
+document and OpenUI app canvas in `.dad/canvas/`), which the user moved into 0.8.0 the same
 day, and milestone 22 (interface polish and an accent colour setting), also moved into 0.8.0
 and built last, and milestone 23 (every docker-agent provider in a searchable gallery, set up
 and tested from Settings), moved into 0.8.0 too and built before milestone 22. Milestone 24
