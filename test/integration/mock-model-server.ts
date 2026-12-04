@@ -62,6 +62,46 @@ function activityScenario(): MockScenario {
   };
 }
 
+/** Splits text into chunks of about `n` characters (streaming of OpenUI replies, milestone 14). */
+function chunked(text: string, n = 24): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < text.length; i += n) out.push(text.slice(i, i + n));
+  return out;
+}
+
+const FENCE = '```';
+const UI_TABLE = [
+  'root = Stack([tbl])',
+  'tbl = Table([Col("Language", ["Python", "Rust", "Go"]), Col("Users (M)", [15.7, 3.2, 4.1], "number"), Col("Trend", ["stable", "rising", "stable"])])',
+].join('\n');
+const UI_FORM = [
+  'root = Stack([form])',
+  'form = Form("job", btns, [fName, fFreq])',
+  'fName = FormControl("Job name", Input("name", "nightly", "text", {required: true}))',
+  'fFreq = FormControl("Frequency", Select("freq", [SelectItem("daily", "Daily"), SelectItem("weekly", "Weekly")]))',
+  'btns = Buttons([Button("Create job", @ToAssistant("Create the backup job"), "primary")])',
+].join('\n');
+/** The [[openui]] reply: text, a table, text, a form, a closing sentence. */
+export const OPENUI_REPLY = `Here is the comparison you asked for.\n\n${FENCE}openui-lang\n${UI_TABLE}\n${FENCE}\n\nTo set up the backup, fill this in:\n\n${FENCE}openui-lang\n${UI_FORM}\n${FENCE}\n\nI will create the job when you send it.`;
+/** One reply of the 200-reply measurement chat with a block (status card, table, chart). */
+const UI_REPLY = `Status of the service:\n\n${FENCE}openui-lang\n${[
+  'root = Stack([head, kpis, tbl, chart])',
+  'head = CardHeader("Service api", "Checked just now")',
+  'kpis = Stack([m1, m2, m3], "row")',
+  'm1 = Metric("Requests", "1 204", "/s", "+4%", "good")',
+  'm2 = Metric("Errors", "0.3", "%", null, "warning")',
+  'm3 = Metric("Latency", "82", "ms", "-6%", "good")',
+  'tbl = Table([Col("Endpoint", ["/users", "/orders", "/search", "/login"]), Col("p95 (ms)", [120, 340, 95, 60], "number")])',
+  'chart = BarChart(["Mon", "Tue", "Wed", "Thu", "Fri"], [Series("Requests (k)", [98, 104, 110, 101, 120])])',
+].join('\n')}\n${FENCE}\n\nNothing needs attention.`;
+const MD_REPLY = '## Summary\n\nThe service is **healthy**. Requests rose by 4% and latency fell.\n\n| Endpoint | p95 (ms) |\n|---|---|\n| /users | 120 |\n| /orders | 340 |\n\n- Errors stay at 0.3%.\n- The cache hit rate is 91%.\n\n```ts\nconst ok = errors < 1;\n```\n';
+/** A large block for streaming measurements: a 200-row table and a line chart of 100 points. */
+const UI_BIG = `A large report:\n\n${FENCE}openui-lang\n${[
+  'root = Stack([tbl, chart])',
+  `tbl = Table([Col("Host", [${Array.from({ length: 200 }, (_, i) => `"host-${i}"`).join(', ')}]), Col("CPU %", [${Array.from({ length: 200 }, (_, i) => (i * 37) % 100).join(', ')}], "number"), Col("State", [${Array.from({ length: 200 }, (_, i) => (i % 7 ? '"ok"' : '"degraded"')).join(', ')}])])`,
+  `chart = LineChart([${Array.from({ length: 100 }, (_, i) => `"t${i}"`).join(', ')}], [Series("Load", [${Array.from({ length: 100 }, (_, i) => Math.round(50 + 30 * Math.sin(i / 8))).join(', ')}])])`,
+].join('\n')}\n${FENCE}\n\nThat is all.`;
+
 export const DEFAULT_SCENARIOS: Record<string, MockScenario> = {
   activity: activityScenario(),
   // The helper's part of [[activity]]: two reads, then its answer.
@@ -192,6 +232,26 @@ export const DEFAULT_SCENARIOS: Record<string, MockScenario> = {
   flood: { steps: [{ kind: 'text', chunks: Array.from({ length: 1000 }, (_, i) => `w${i} `), delayMs: 10 }] },
   // Longer stream: 5000 small deltas at 2 ms.
   flood5k: { steps: [{ kind: 'text', chunks: Array.from({ length: 5000 }, (_, i) => `w${i} `), delayMs: 2 }] },
+  // Milestone 14: a reply with text, a table, a form and a closing sentence, after a write_file
+  // call that needs approval (the tool call still waits while the reply has interfaces).
+  openui: {
+    steps: [
+      { kind: 'tools', calls: [{ name: 'write_file', args: { path: 'openui.txt', content: 'written after approval' } }] },
+      { kind: 'text', chunks: chunked(OPENUI_REPLY), delayMs: 15 },
+    ],
+  },
+  // A team lead that delegates (the helper answers in plain text), then replies with a block.
+  openuiteam: {
+    steps: [
+      { kind: 'tools', calls: [{ name: 'transfer_task', args: { agent: 'helper', task: '[[hello]] say hello', expected_output: 'a greeting' } }] },
+      { kind: 'text', chunks: chunked(`The helper said hello.\n\n${FENCE}openui-lang\n${UI_TABLE}\n${FENCE}\n`), delayMs: 15 },
+    ],
+  },
+  // The 200-reply measurement chat: Markdown replies and replies with a block, no delay.
+  mdreply: { steps: [{ kind: 'text', chunks: chunked(MD_REPLY, 200) }] },
+  uireply: { steps: [{ kind: 'text', chunks: chunked(UI_REPLY, 200) }] },
+  // A large table and chart streamed in small pieces (frame measurements).
+  uibig: { steps: [{ kind: 'text', chunks: chunked(UI_BIG, 40), delayMs: 10 }] },
   // Markup that must not execute: rendered as text or removed by the sanitizer.
   xss: {
     steps: [{ kind: 'text', chunks: ['Before <script>window.__dadXss = 1</script> ', 'and <img src=x onerror="window.__dadXss = 2"> ', '[link](javascript:window.__dadXss=3) after.'] }],
