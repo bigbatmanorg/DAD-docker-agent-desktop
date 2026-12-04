@@ -155,6 +155,10 @@ type canvasTools struct {
 	Project string `json:"project"`
 	// ToolsDir is DAD_TOOLS_DIR: the guide lists the script tools an app may use.
 	ToolsDir string `json:"-"`
+	// Runner and Cwd run a canvas's own tools for check_canvas (milestone 25), from the builder's
+	// configuration (DAD_BUILDER_CONFIG); nil when it is missing.
+	Runner *toolRunner `json:"-"`
+	Cwd    string      `json:"-"`
 }
 
 // guide is app_canvas_guide's answer: the generated guide and the script tools that exist now.
@@ -164,7 +168,7 @@ func (c *canvasTools) guide(json.RawMessage) (string, error) {
 	b.WriteString("\n## Tools an app can use now\n\n- web/web_search: search the web through the user's SearXNG\n")
 	entries, _ := os.ReadDir(c.ToolsDir)
 	for _, e := range entries {
-		if !e.IsDir() || !groupNameRe.MatchString(e.Name()) || c.ToolsDir == "" {
+		if !e.IsDir() || !groupNameRe.MatchString(e.Name()) || e.Name() == canvasToolGroup || c.ToolsDir == "" {
 			continue
 		}
 		for _, t := range groupTools(filepath.Join(c.ToolsDir, e.Name())) {
@@ -251,6 +255,9 @@ func (c *canvasTools) tools() []mcpTool {
 		{Name: "delete_canvas_file", Description: "Delete one file of a canvas. The user approves it.", Schema: schema(with(layer, map[string][2]string{
 			"canvas": {"string", "canvas name"}, "path": {"string", "file path inside the canvas"},
 		}), "canvas", "path"), Call: c.delete},
+		{Name: "check_canvas", Description: "Check an app canvas: runs its own Query tools (canvas/<name>) once and answers ok with their real output, or a numbered list of exact problems to fix (missing files, unknown tools, a failing script, a key the app reads that the script does not print, an undefined name). Run it after every change until it says ok.", Schema: schema(with(layer, map[string][2]string{
+			"canvas": {"string", "canvas name"},
+		}), "canvas"), Call: c.check},
 		{Name: "app_canvas_guide", ReadOnly: true, Description: "How to build an app canvas: a small app (kind: app, app.openui) that shows and changes data through the user's script tools. Read it before writing one; it also lists the tools an app can use.", Schema: schema(nil), Call: c.guide},
 	}
 }
@@ -402,6 +409,15 @@ func (c *canvasTools) write(raw json.RawMessage) (string, error) {
 	if fi, err := os.Stat(p); err == nil && fi.IsDir() {
 		return "", fmt.Errorf("%s is a folder", a.Path)
 	}
+	if rel == canvasMain {
+		// Milestone 25: refuse a tools list that names a tool DAD does not have.
+		tools, _ := canvasToolList(*a.Text)
+		for _, t := range tools {
+			if msg := c.toolProblem(t, ""); msg != "" {
+				return "", fmt.Errorf("not written: %s", msg)
+			}
+		}
+	}
 	if err := writeAtomic(p, []byte(*a.Text)); err != nil {
 		return "", fmt.Errorf("cannot write %s: %v", a.Path, shortPathErr(err))
 	}
@@ -445,6 +461,10 @@ func runCanvasTools(stdin io.Reader, stdout io.Writer) int {
 	}
 	if d := os.Getenv("DAD_TOOLS_DIR"); filepath.IsAbs(d) {
 		c.ToolsDir = d
+	}
+	if b, err := loadBuilder(os.Getenv("DAD_BUILDER_CONFIG")); err == nil {
+		c.Runner = &toolRunner{UV: b.cfg.UV, EnvFile: b.cfg.Engine.EnvFile, CacheDir: filepath.Join(b.cfg.Home, "engine", "uv-cache"), PythonDir: filepath.Join(b.cfg.Home, "engine", "uv-python"), Fetch: b.cfg.UVAsset}
+		c.Cwd = b.cfg.Folder
 	}
 	s := &mcpServer{name: "dad-canvas-tools", w: stdout, tools: c.tools}
 	s.serve(stdin)

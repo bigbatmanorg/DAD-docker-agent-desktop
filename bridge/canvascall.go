@@ -2,7 +2,7 @@ package main
 
 // `dad-bridge canvas-call` (roadmap 0.8 milestone 21, architecture section 3.4m): one tool call of
 // an app canvas. The window sends one JSON line with the tool ("<group>/<tool>" of the user's script
-// tools, or "web/web_search"), its arguments and the folders the runner needs; the helper runs the
+// tools, "canvas/<name>" of the canvas's own tools/ folder (milestone 25), or "web/web_search"), its arguments and the folders the runner needs; the helper runs the
 // tool with milestone 17's contract (arguments on stdin, declared keys only, timeout, output cut)
 // and answers {"event":"done","output":…}. No shell, no command line from data (CLAUDE.md rule 6).
 
@@ -31,6 +31,10 @@ type canvasCallReq struct {
 	UVCache   string          `json:"uvCache"`
 	UVPython  string          `json:"uvPython"`
 	SearchURL string          `json:"searchUrl"`
+	// CanvasDir is the app's canvas folder, for its own canvas/<name> tools (milestone 25).
+	CanvasDir string `json:"canvasDir"`
+	// UVAsset lets the call download the pinned uv when no tool group made the window install it.
+	UVAsset *pinnedAsset `json:"uvAsset"`
 }
 
 // canvasCall runs one call and returns the tool's output.
@@ -68,16 +72,29 @@ func canvasCall(req canvasCallReq, client *http.Client) (string, error) {
 	if !filepath.IsAbs(req.ToolsDir) || !filepath.IsAbs(req.Cwd) {
 		return "", errors.New("toolsDir and cwd must be absolute folders")
 	}
-	path := filepath.Join(req.ToolsDir, group, name+".py")
-	raw, err := os.ReadFile(path)
+	var path string
+	var raw []byte
+	var err error
+	if group == canvasToolGroup {
+		// The canvas's own tool (milestone 25): <canvasDir>/tools/<name>.py.
+		if !filepath.IsAbs(req.CanvasDir) {
+			return "", errors.New("canvasDir must be the canvas's absolute folder")
+		}
+		path, raw, err = readCanvasTool(req.CanvasDir, name)
+	} else {
+		path = filepath.Join(req.ToolsDir, group, name+".py")
+		if raw, err = os.ReadFile(path); err != nil {
+			err = fmt.Errorf("there is no script tool %s (no file %s)", req.Tool, filepath.ToSlash(filepath.Join(group, name+".py")))
+		}
+	}
 	if err != nil {
-		return "", fmt.Errorf("there is no script tool %s (no file %s)", req.Tool, filepath.ToSlash(filepath.Join(group, name+".py")))
+		return "", err
 	}
 	spec, err := parseToolScript(string(raw))
 	if err != nil {
 		return "", fmt.Errorf("the script tool %s is broken: %v", req.Tool, err)
 	}
-	r := toolRunner{UV: req.UV, EnvFile: req.EnvFile, CacheDir: req.UVCache, PythonDir: req.UVPython}
+	r := toolRunner{UV: req.UV, EnvFile: req.EnvFile, CacheDir: req.UVCache, PythonDir: req.UVPython, Fetch: req.UVAsset}
 	return r.run(path, req.Cwd, spec, args)
 }
 

@@ -476,6 +476,9 @@ func (b *builder) stageGroup(raw json.RawMessage) (string, error) {
 	if !groupNameRe.MatchString(a.Group) {
 		return "", errors.New("group: lower-case letters, digits and -, starting with a letter, at most 32 characters")
 	}
+	if a.Group == canvasToolGroup {
+		return "", errors.New("the group name canvas is reserved for an app canvas's own tools (tools/<name>.py inside the canvas)")
+	}
 	if strings.TrimSpace(a.Description) == "" {
 		return "", errors.New("a description is needed")
 	}

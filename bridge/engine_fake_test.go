@@ -85,8 +85,21 @@ func mustGetwd() string {
 //	fail   prints "bad $TOOL_KEY" to stderr and exits 2
 //	sleep  sleeps 30 s
 //	big    prints 200 KB
+//	script prints the text after "# fake-output: " in the script file (the last argument), or
+//	       fails with the text after "# fake-fail: "
 func fakeUV(mode string) {
 	switch mode {
+	case "script":
+		raw, _ := os.ReadFile(os.Args[len(os.Args)-1])
+		for _, l := range strings.Split(string(raw), "\n") {
+			if v, ok := strings.CutPrefix(l, "# fake-fail: "); ok {
+				fmt.Fprintln(os.Stderr, v)
+				os.Exit(1)
+			}
+			if v, ok := strings.CutPrefix(l, "# fake-output: "); ok {
+				fmt.Print(v)
+			}
+		}
 	case "echo":
 		in, _ := io.ReadAll(os.Stdin)
 		fmt.Printf("args=%s\nstdin=%s\nkey=%s\nleak=%v\ncwd=%s\n", strings.Join(os.Args[1:], " "), in, os.Getenv("TOOL_KEY"), os.Getenv("DAD_SECRET_LEAK") != "", mustGetwd())

@@ -214,7 +214,9 @@ func TestCanvasToolsServer(t *testing.T) {
 	for _, tl := range msg.Result.Tools {
 		ro[tl.Name] = tl.Annotations["readOnlyHint"] == true
 	}
-	want := map[string]bool{"list_canvas": true, "read_canvas_file": true, "write_canvas_file": false, "delete_canvas_file": false, "app_canvas_guide": true}
+	want := map[string]bool{"list_canvas": true, "read_canvas_file": true, "write_canvas_file": false, "delete_canvas_file": false, "app_canvas_guide": true,
+		// Milestone 25: check_canvas runs scripts, so it is not read-only; the agent files allow it by name.
+		"check_canvas": false}
 	if len(ro) != len(want) {
 		t.Fatalf("tools %v", ro)
 	}
