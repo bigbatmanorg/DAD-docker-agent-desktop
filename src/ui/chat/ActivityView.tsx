@@ -106,7 +106,7 @@ function MemberRow({ a, sub, group }: { a: Activity; sub: string; group: string 
       <button
         className="flex w-full items-center gap-1.5 rounded px-1.5 py-0.5 text-left text-xs hover:bg-accent"
         aria-expanded={open}
-        aria-label={`${a.item.name}${target ? ` ${target}` : ''}, ${a.item.status}`}
+        aria-label={`${a.item.name}${target ? ` ${target}` : ''}, ${toolFailed(a.item) && a.item.status === 'done' ? 'failed' : a.item.status}`}
         onClick={() => setOpen(!open)}
       >
         <Chevron open={open} />
@@ -114,7 +114,7 @@ function MemberRow({ a, sub, group }: { a: Activity; sub: string; group: string 
         <span className="shrink-0 font-mono font-medium">{a.item.name}</span>
         {target ? <span className="min-w-0 truncate text-muted-foreground">{target}</span> : null}
         {a.item.agent ? <span className="shrink-0 text-[11px] text-muted-foreground">· {a.item.agent}</span> : null}
-        <ToolStatusBadge item={a.item} className="ml-auto shrink-0" />
+        <ToolStatusBadge item={a.item} failed={toolFailed(a.item)} className="ml-auto shrink-0" />
       </button>
       {open ? <ToolBody item={a.item} /> : null}
     </div>

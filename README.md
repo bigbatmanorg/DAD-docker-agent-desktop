@@ -155,6 +155,31 @@ docker-agent's terminal UI; DAD says so and does not send them.
 When the agent wants to write a file or run a command, an approval panel appears: **Approve once**
 (Alt+Y), **Always allow this tool** (for this chat), or **Reject** (Alt+N, with an optional reason).
 
+## Compact and detailed view
+
+By default a chat shows the agent's work compactly. Consecutive tool calls, reasoning and
+delegations of one agent become one line, for example "Read 8 files" or "10 tools used · 1 failed",
+with the icons of the last kinds of work. While a step runs, the line shows what happens now
+("Running a command…"). When the step ends, the line keeps its last label for a moment and then
+folds. Click a line to open it: first the kinds of work ("Read 8 files", "Ran 2 commands"), then
+each call, then the call's full card with arguments and result. Nothing is hidden or removed: every
+call stays reachable, and export, search and Branch from here work as before.
+
+Failures and approvals are never folded away. A group with a failed call says "N failed" and shows
+a red mark, and opening it opens the failed call. A failing shell command counts as failed even
+though docker-agent reports it as a normal result. A call that waits for you keeps the approval
+panel under the chat. The group then says "Waiting for approval". Once you open a group or a call
+yourself, it stays as you set it while the turn continues and when you come back to the chat.
+
+The **View** button in the chat header switches between:
+
+- **Compact**, the default, and **Detailed**, which shows every call as its own card, as before.
+- **Collapse finished activity** (on by default): finished groups fold by themselves.
+- **Fold finished turns** (off by default): a finished turn becomes one line "Worked for 1m 19s"
+  above its final answer.
+
+The choice applies to all chats and is kept in `settings.json` (`chatView`).
+
 ## Agents
 
 | Name | What it is |

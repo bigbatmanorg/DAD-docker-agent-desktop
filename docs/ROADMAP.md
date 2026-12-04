@@ -518,7 +518,7 @@ Cutting 0.6.1 is approved in advance under the rules in `CLAUDE.md` "Releasing".
 
 | Milestone | Version | Status |
 |---|---|---|
-| 13. Compact activity view | 0.6.1 | planned |
+| 13. Compact activity view | 0.6.1 | done (ships in 0.7.0) |
 
 Why here and not earlier: it presents the tool calls whose own renderers come in milestones 4
 (memory), 5 (todo), 11 (MCP) and 12 (skills), and it must not disturb milestone 8's Events and
@@ -567,9 +567,9 @@ Steps (one commit each, tests with the code):
 
 Done when (each with the test that shows it; spec section in brackets):
 
-- [ ] Unit tests of `classify`: every row of the table in spec 4.2, an MCP tool (`category:
+- [x] Unit tests of `classify`: every row of the table in spec 4.2, an MCP tool (`category:
       "mcp"`), an unknown name, no definition, a definition without category.
-- [ ] Unit tests of `projectActivity`, each asserting that every input item id appears exactly
+- [x] Unit tests of `projectActivity`, each asserting that every input item id appears exactly
       once in the output: (1) one tool call; (2) eight consecutive `read_file` → one subgroup
       "Read 8 files"; (3) read, search, shell → three subgroups, "3 tools used"; (4) reasoning then
       tools; (5) reasoning-only assistant items between tools stay in the group; (6) assistant
@@ -588,7 +588,7 @@ Done when (each with the test that shows it; spec section in brackets):
       Linux machine (logged, not a flaky assertion: measure the median of 20 runs); (27) malformed
       arguments and unknown item fields; the turn fold rules and duration labels ("Worked for
       42s", "Show activity" when a time is missing, "Stopped after …").
-- [ ] Component tests (jsdom, fake timers): (14) settle → 1600 ms hold → collapsed, and a new
+- [x] Component tests (jsdom, fake timers): (14) settle → 1600 ms hold → collapsed, and a new
       member during the hold cancels it; (15) a manually opened group, subgroup and member stay
       open while later members start and finish, and a manually closed one stays closed; (16) open
       state survives unmount and remount of the row and is separate per chat; (20) switching chats
@@ -598,18 +598,18 @@ Done when (each with the test that shows it; spec section in brackets):
       icons are `aria-hidden`, reduced motion disables transitions; a group with failures shows
       "N failed" while collapsed; a pending approval keeps its `ApprovalPanel` and the group shows
       "Waiting for approval".
-- [ ] Settings tests: `chatView` defaults (`compact`, `collapse: true`, `foldTurns: false`), invalid
+- [x] Settings tests: `chatView` defaults (`compact`, `collapse: true`, `foldTurns: false`), invalid
       values fall back, the 0.6.0 `settings.json` loads unchanged.
-- [ ] Integration test (mock, real docker-agent): the `[[activity]]` scenario in compact mode;
+- [x] Integration test (mock, real docker-agent): the `[[activity]]` scenario in compact mode;
       approvals in the default permission mode still prompt and run only after approval; after
       "Reload history" the rows and the open state of tool groups are kept (18); export, chat
       search, Branch from here and the usage label give the same results as in detailed mode (26).
-- [ ] Measurements on the `[[activity]]` scenario, compact vs. detailed, written into
+- [x] Measurements on the `[[activity]]` scenario, compact vs. detailed, written into
       `docs/PROGRESS.md`: number of visible rows and DOM elements in the conversation after the
       turn, the longest frame and the number of frames over 50 ms while it streams, and scrolling
       to the top and back (25: no jump while reading older rows during a live turn; Jump to latest
       works). No claim of improvement without these numbers.
-- [ ] Linux GUI check (Xvfb, AT-SPI, mock): screenshots of a live group, a settled turn, an
+- [x] Linux GUI check (Xvfb, AT-SPI, mock): screenshots of a live group, a settled turn, an
       expanded group down to a tool card, a group with an error, a delegation, and the folded
       turn; Detailed mode still shows today's timeline.
 

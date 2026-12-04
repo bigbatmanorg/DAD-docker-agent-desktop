@@ -12,6 +12,7 @@ import { writeEngineConfig } from './runtime/engine-config.ts';
 import { layerAgentNames, stageAgents, stagedAgentsDir, stagedFoldersToRemove } from './runtime/staging.ts';
 import { runningPids } from './platform/proc.ts';
 import { getEnv, hostPid } from './platform/env.ts';
+import { startPerfProbe } from './ui/perf.ts';
 import { runtimeLogTail } from './runtime/diagnostics.ts';
 import { savedKeyNames, updateKeys } from './runtime/secrets.ts';
 import { providersConfigured, type KeyChanges, type ProviderSettings } from './runtime/providers.ts';
@@ -643,6 +644,7 @@ async function main(): Promise<void> {
   await rotateLog();
   const exitAfter = Number(await getEnv('DAD_EXIT_AFTER_MS'));
   if (Number.isFinite(exitAfter) && exitAfter > 0) setTimeout(() => void closeWindow(true), exitAfter);
+  if ((await getEnv('DAD_PERF')) === '1') startPerfProbe((line) => void log(line));
 
   const setupProps = {
     onReloadAgents: () => { const f = useRuntime.getState().folder; if (f) void reloadAgents(f); },

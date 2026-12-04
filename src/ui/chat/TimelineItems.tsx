@@ -285,8 +285,9 @@ export function DiffView({ oldText, newText }: { oldText: string; newText: strin
   );
 }
 
-export const ToolStatusBadge = ({ item, className }: { item: ItemOf<'tool'>; className?: string }) => {
-  const s = statusView[item.status];
+/** `failed`: a finished call whose result says it failed (a shell command's exit status), shown as an error. */
+export const ToolStatusBadge = ({ item, className, failed }: { item: ItemOf<'tool'>; className?: string; failed?: boolean }) => {
+  const s = failed && item.status === 'done' ? { ...statusView.error, label: 'failed' } : statusView[item.status];
   return (
     <Badge variant={s.variant} className={className}>
       {s.icon} {s.label}

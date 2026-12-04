@@ -159,6 +159,8 @@ describe('compact activity view', () => {
     fireEvent.click(screen.getByRole('button', { name: '2 tools used · 1 failed' }));
     // The failed call is pre-opened.
     expect(screen.getByText('Error executing command: exit status 3')).toBeTruthy();
+    // Its own line says failed too, not the stored "done".
+    expect(screen.getByRole('button', { name: 'shell x, failed' })).toBeTruthy();
   });
 
   test('one call is its own line; one subgroup has no outer header', () => {

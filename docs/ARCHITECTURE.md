@@ -625,7 +625,7 @@ providers:
   already allows them); "Open in editor" and "Reveal" through section 3.4a2. "Changes": the
   folder's `git status` list and the diff of one file through `dad-bridge git` "diff", with line
   numbers; binary files and a cut at 1 MB are said so.
-- **Conversation rendering (planned, roadmap milestone 13, spec `docs/ACTIVITY-VIEW.md`).** The
+- **Conversation rendering (roadmap milestone 13, spec `docs/ACTIVITY-VIEW.md`).** The
   timeline items stay the only data: `RunState` / `historyToItems` → `visibleItems` →
   `groupDelegations` as today. In the compact view (default) a pure function
   `projectActivity()` in `src/client/activity.ts` turns those items into rows: user messages and
@@ -638,6 +638,12 @@ providers:
   zustand store in memory, keyed by stable keys (tool call id, message id, first member), dropped
   with the chat. The detailed view skips the projection. Execution, approvals, storage, export,
   search, branching and usage do not read the projection.
+  A shell call counts as failed when its result says so ("Error executing command: …", a
+  timeout or a cancel): docker-agent reports such results with `is_error` false. The mode
+  (`compact` | `detailed`), "Collapse finished activity" and "Fold finished turns" are the
+  `chatView` setting, changed from the header's "View" menu. The rows are keyed by the stable
+  keys above, so the virtualizer keeps sizes and scroll position across live updates, history
+  reloads and mode switches.
 - **Assistant responses (planned, roadmap milestone 14, spec `docs/GENERATIVE-UI.md`).** An
   assistant message is split deterministically into Markdown segments and OpenUI blocks (only
   fences opened by exactly ```` ```openui-lang ```` at column 0, outside other fences); Markdown

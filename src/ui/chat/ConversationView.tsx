@@ -200,6 +200,7 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
           role="log"
           aria-label="Conversation"
           aria-live="polite"
+          data-rows={rows.length}
         >
           {!entry.historyLoaded ? (
             <div className="flex h-full items-center justify-center">

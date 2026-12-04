@@ -1823,3 +1823,105 @@ leading dot: docker-agent skips hidden folders; Windows device names refused).
 
 **Not verified:** a remote skill source (needs a published skills repository) and `run_skill`
 (fork) with a real model; layout on Windows (the lab window is small; screenshots only).
+
+## 0.5 milestone 13 — Compact activity view (2026-12-04, ships in 0.7.0)
+
+**Done.** The conversation shows the agent's work compactly by default (`docs/ACTIVITY-VIEW.md`):
+`projectActivity()` in `src/client/activity.ts` turns the timeline items into rows. Consecutive
+reasoning, tool calls, delegations and info notices of one session and agent become a group, with
+subgroups per kind of work and then the single calls, which open to the existing tool card. While
+a step runs, the label says what happens now. A finished group holds its last label for 1600 ms and
+then folds. Failed calls and waiting approvals stay visible. Delegations project their child items
+inside them. Groups or calls the user opens or closes stay that way (`src/stores/activity-view.ts`,
+per chat, dropped when the chat leaves the window). The header's **View** menu holds Compact or
+Detailed, "Collapse finished activity" and "Fold finished turns" ("Worked for 1m 19s"), saved as
+`chatView` in `settings.json`. Detailed mode is the old timeline, unchanged. README "Compact and
+detailed view"; architecture section 8; facts "Activity view".
+
+**Design change (facts).** docker-agent reports a failing shell command with `is_error` false and
+the text "Error executing command: exit status N" (or a timeout or cancel notice). A group would
+therefore never show "1 failed" for a failed command. The view counts such a result as failed
+(`shellFailed`, spec section 6). Its badge says "failed", not "done". This was found in the GUI
+check; a test came first. Also from the facts: `transfer_task` runs without approval. An unknown
+tool name gives only a response event, shown as a tool with status error.
+
+**Scenario.** `[[activity]]` has 21 model steps (18 for the root agent, 3 for `helper`) and 20
+tool calls instead of the roadmap's "about 40" steps. It still has every element the roadmap
+lists:
+- reasoning;
+- `read_file` ×8, search, list, edit and write;
+- a passing and a failing shell command;
+- a parallel batch of 3;
+- an unknown tool;
+- `transfer_task` to a sub-agent that reads two files;
+- text between steps and a final answer.
+
+**Measurements** (Linux, Xvfb 1280×860, mock model, "Allow everything", a fresh chat per run,
+probe `DAD_PERF=1` in `src/ui/perf.ts`, logged 3 s after the turn ends; frames are counted while
+the turn runs):
+
+| Mode | Rows | Rows rendered | DOM elements | Height | Longest frame | Frames > 50 ms |
+|---|---|---|---|---|---|---|
+| Detailed (3 runs) | 27 | 14 | 305 | 1888 px | 92 / 51 / 49 ms | 2 / 1 / 0 |
+| Compact (2 runs) | 11 | 11 | 244 | 593 px (one screen) | 26 / 47 ms | 0 / 0 |
+| Compact, fold on | 3 | 3 | 48 | 589 px | 35 ms | 0 |
+
+- Height: the virtualizer's total size; rows it has not rendered count at the 80 px estimate.
+- Compact uses 59 % fewer rows, 20 % fewer DOM elements and less than a third of the height.
+- The DOM count is close in both modes because the virtualizer renders only about 14 rows. In
+  detailed mode the rest of the turn is off screen, while compact shows the whole turn.
+- Frame times are noisy on Xvfb (software rendering). Neither mode had more than 2 frames over
+  50 ms in a run of about 340 frames.
+- The first run, with four manual approvals in the default mode, logged compact 11 rows, 244 DOM
+  elements, longest frame 93 ms and 4 frames over 50 ms over 5056 frames. The longer frames
+  happened while the approval panel opened and closed.
+- `projectActivity` on 5 000 tool items takes a median of 2.45 ms over 20 runs (test 24).
+
+Scrolling (25):
+- In a compact chat with three earlier turns (33 rows), a fourth turn was sent and the view was
+  scrolled to the top while it streamed.
+- Screenshots 0.5 s, 2 s and 7 s later have identical pixels in the conversation area (ImageMagick
+  `compare -metric AE` = 0): no jump.
+- "Jump to latest" then showed the new turn's end.
+
+**Evidence**
+- Unit and component tests:
+  - `test/activity.test.ts` (68): classification, projection cases 1–13, 17–19, 23, 24 and 27,
+    labels, and the fold.
+  - `test/activity-view.test.tsx` (8): 14–16, 20–22, 28, and the "failed" member line.
+  - `test/settings.test.ts`: `chatView` defaults and fallbacks; a 0.6.0 `settings.json` loads.
+  - Whole suite 449 passed; typecheck clean.
+- Integration tests, `test/integration/activity.test.ts` (real docker-agent, 5):
+  - The facts.
+  - Approvals in the default mode are asked for `edit_file`, `write_file` and both `shell` calls.
+  - Compact rows: 27 items become 11 rows, every item exactly once. The failed shell is counted.
+    After a history reload the root groups have the same keys and the tool keys agree.
+  - Export contains every call.
+  - Search, Branch from here and usage read the stored session and the user item, which the rows
+    hand on unchanged.
+  - Integration suite 75 passed; Go tests passed.
+- Linux GUI (Xvfb, AT-SPI, mock, worker agent with a `helper` sub-agent):
+  - Screenshots: a live group during an approval ("10 tools used", then the `edit_file` card and
+    the approval panel); the four approvals answered from the panel; the settled turn ("10 tools
+    used", "4 tools used · 1 failed", "5 tools used · 1 failed", the delegation); the failed group
+    opened down to the `exit 3` card; the delegation opened with "Read 2 files"; the folded turn;
+    Detailed mode.
+  - `chatView` was saved and still in effect after a restart.
+  - Repeat runs show "2 failed" because `edit_file` finds f1.txt already changed. That is a real
+    tool error and is shown as one.
+- Windows (lab machine, built copy, folder `folder A`, USERPROFILE set to a test folder):
+  - `[[activity]]` in the default mode: first group shown, 4 approvals answered from the panel,
+    turn finished, f1.txt edited.
+  - "4 tools used · 1 failed" shown; opened, the call line reads "shell exit 3, failed".
+  - "Delegated to helper (3 items) completed".
+  - Reload history: both groups and the opened call kept.
+  - View → Detailed saved (`chatView.mode` detailed) and in effect after a restart.
+  - Screenshots taken.
+  - Through UIA the View menu opens only with ExpandCollapse, and its items react only to a real
+    mouse click; UIA Invoke and keys do not select them. The script clicks at the item's bounding
+    rectangle.
+
+**Not verified:**
+- The layout on Windows: the lab window is partly off screen; screenshots only.
+- Reduced motion in a real webview; it is checked only through the classes in a jsdom test.
+- Frame times on real hardware.

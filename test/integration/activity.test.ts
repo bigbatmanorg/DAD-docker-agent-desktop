@@ -7,6 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { itemKey, projectActivity, rowItemIds, type ActivityGroup } from '../../src/client/activity.ts';
 import { exportMarkdown } from '../../src/client/export.ts';
 import { historyToItems } from '../../src/client/history.ts';
+import { matchesQuery, sessionText } from '../../src/client/search.ts';
+import { usageRows, usageTotal } from '../../src/client/usage.ts';
 import type { TimelineItem } from '../../src/client/reducer.ts';
 import { TurnController } from '../../src/client/turn.ts';
 import { haveRuntime, startHarness, waitFor, type Harness } from './harness.ts';
@@ -143,5 +145,20 @@ describe.skipIf(!haveRuntime)('activity scenario', () => {
     const history = historyToItems(t.sessionId, (await h.api.getSession(t.sessionId)).messages);
     const md = exportMarkdown('activity', history);
     for (const name of ['read_file', 'search_files_content', 'list_directory', 'edit_file', 'write_file', 'shell', 'no_such_tool', 'transfer_task']) expect(md).toContain(name);
+  });
+
+  it('search, Branch from here and usage read the stored session and the user item, never the rows', async () => {
+    const session = await h.api.getSession(t.sessionId);
+    // Chat search: the sub-agent's text and the final answer are found, as in detailed mode.
+    expect(matchesQuery(sessionText(session), 'one line each')).toBe(true);
+    expect(matchesQuery(sessionText(session), 'summary written')).toBe(true);
+    // Branch from here acts on the user item; compact rows hand on the same object.
+    const history = historyToItems(t.sessionId, session.messages);
+    const users = history.filter((i) => i.kind === 'user');
+    const rowUsers = projectActivity(history, { active: false }).flatMap((r) => (r.kind === 'item' && r.item.kind === 'user' ? [r.item] : []));
+    expect(rowUsers).toEqual(users);
+    expect(rowUsers[0]).toBe(users[0]);
+    // The usage label comes from the stored messages.
+    expect(usageTotal(usageRows(session.messages)).input).toBeGreaterThan(0);
   });
 });

@@ -5,7 +5,7 @@ Feature specification for roadmap milestone 13 (`docs/ROADMAP.md`). Asked for by
 file is the precise spec; the roadmap holds the milestone, its steps and its "Done when" list; the
 design summary is architecture section 8 ("Conversation rendering").
 
-Status: **in progress** (roadmap 0.5 milestone 13).
+Status: **done** (roadmap 0.5 milestone 13, 2026-12-04; ships in 0.7.0).
 
 ## 1. Goal
 
