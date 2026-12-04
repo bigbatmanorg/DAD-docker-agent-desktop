@@ -67,10 +67,11 @@ describe.each(['assistant.yaml', 'team.yaml'])('%s browser and desktop entries',
 // path separators too; pkg/permissions matchGlob), here as the same anchored regular expression.
 test('the canvas deny rules match canvas paths on both systems and leave other paths alone', () => {
   const glob = (g: string) => new RegExp(`^${g.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`, 'is');
-  const pathRule = (tool: string) => glob(CANVAS_FILE_DENY.find((r) => r.startsWith(`${tool}:path=`))!.slice(`${tool}:path=`.length));
-  for (const tool of ['write_file', 'edit_file']) {
-    const re = pathRule(tool);
-    for (const p of ['/home/u/proj/.dad/canvas/sysmon/tools/a.py', '.dad/canvas/x/app.openui', '/home/u/.dad/canvas/x/CANVAS.md', 'C:\\Users\\A B\\.dad\\canvas\\x\\tools\\a.py', '/P/.DAD/Canvas/x/a.py']) expect(re.test(p), `${tool} ${p}`).toBe(true);
-    for (const p of ['/home/u/proj/src/canvas/draw.ts', '/home/u/proj/.dad/AGENTS.md', '/home/u/proj/canvas.md']) expect(re.test(p), `${tool} ${p}`).toBe(false);
+  const rule = (tool: string, arg: string) => glob(CANVAS_FILE_DENY.find((r) => r.startsWith(`${tool}:${arg}=`))!.slice(`${tool}:${arg}=`.length));
+  // The second real run tested the script with shell inside the canvas folder ("cd …/.dad/canvas/… && python3 …").
+  for (const [tool, arg] of [['write_file', 'path'], ['edit_file', 'path'], ['shell', 'cmd']] as const) {
+    const re = rule(tool, arg);
+    for (const p of ['/home/u/proj/.dad/canvas/sysmon/tools/a.py', '.dad/canvas/x/app.openui', '/home/u/.dad/canvas/x/CANVAS.md', 'C:\\Users\\A B\\.dad\\canvas\\x\\tools\\a.py', '/P/.DAD/Canvas/x/a.py', 'cd /p/.dad/canvas/sysmon && python3 tools/a.py\n']) expect(re.test(p), `${tool} ${p}`).toBe(true);
+    for (const p of ['/home/u/proj/src/canvas/draw.ts', '/home/u/proj/.dad/AGENTS.md', '/home/u/proj/canvas.md', 'npm run build']) expect(re.test(p), `${tool} ${p}`).toBe(false);
   }
 });

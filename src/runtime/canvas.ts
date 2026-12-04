@@ -12,12 +12,13 @@ export const isCanvasName = (s: string): boolean => s.length <= 64 && CANVAS_NAM
 export const globalCanvasDir = (home: string): string => join(home, 'canvas');
 
 /**
- * Deny rules of the built-in agent files (roadmap milestone 25, GUI finding F3): the file tools may
- * not write into a canvas folder (`.dad/canvas/` of a project, and of the default DAD_HOME), so a
- * model that tries gets an error and uses write_canvas_file, which asks with the canvas's diff.
- * docker-agent's glob: case-insensitive, `*` and `?` also match path separators.
+ * Deny rules of the built-in agent files (roadmap milestone 25, GUI findings F3 and F4): the file
+ * tools may not write into a canvas folder (`.dad/canvas/` of a project, and of the default
+ * DAD_HOME), and shell commands may not touch one, so a model that tries gets an error and uses
+ * write_canvas_file (asks with the diff) and check_canvas (runs the script). docker-agent's glob:
+ * case-insensitive, `*` and `?` also match path separators and line breaks.
  */
-export const CANVAS_FILE_DENY = ['write_file:path=*.dad?canvas?*', 'edit_file:path=*.dad?canvas?*'] as const;
+export const CANVAS_FILE_DENY = ['write_file:path=*.dad?canvas?*', 'edit_file:path=*.dad?canvas?*', 'shell:cmd=*.dad?canvas?*'] as const;
 export const projectCanvasDir = (folder: string): string => join(folder, '.dad', 'canvas');
 
 /**
