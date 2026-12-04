@@ -1,0 +1,98 @@
+// "Sign in with ChatGPT" for docker-agent's `chatgpt` provider (roadmap milestone 15). The sign-in
+// is written into docker-agent's config folder by `dad-bridge chatgpt`; docker-agent reads it on
+// every request and refreshes it, so no runtime restart is needed. No token reaches the window.
+import { useEffect, useState } from 'react';
+import { join } from '../../platform/paths.ts';
+import { chatgptLogin, chatgptLogout, chatgptStatus, type ChatGPTStatus } from '../../runtime/agent-ops.ts';
+import { useAgents } from '../../stores/agents.ts';
+import { Button } from '../kit/button.tsx';
+
+/** "Signed in as …, plus plan" or "Not signed in". */
+export function signInText(s: ChatGPTStatus | null): string {
+  if (!s) return 'checking sign-in…';
+  if (!s.signedIn) return 'not signed in';
+  return `signed in${s.email ? ` as ${s.email}` : ''}${s.plan ? `, ${s.plan} plan` : ''}`;
+}
+
+/** The sign-in state of the ChatGPT provider; null while it is read. */
+export function useChatGPTStatus(): [ChatGPTStatus | null, () => void] {
+  const app = useAgents((s) => s.app);
+  const [status, setStatus] = useState<ChatGPTStatus | null>(null);
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let live = true;
+    if (app) void chatgptStatus(app.bridge, join(app.home, 'engine', 'config')).then((s) => live && setStatus(s), () => live && setStatus({ signedIn: false }));
+    return () => {
+      live = false;
+    };
+  }, [app, n]);
+  return [status, () => setN((x) => x + 1)];
+}
+
+/** Removes the ChatGPT sign-in (used when the provider is removed). */
+export async function signOutChatGPT(): Promise<void> {
+  const app = useAgents.getState().app;
+  if (app) await chatgptLogout(app.bridge, join(app.home, 'engine', 'config'));
+}
+
+export function ChatGPTSignIn() {
+  const app = useAgents((s) => s.app);
+  const [status, reload] = useChatGPTStatus();
+  const [run, setRun] = useState<{ url: string | null; cancel(): void } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function signIn() {
+    if (!app) return;
+    setError(null);
+    const r = chatgptLogin(app.bridge, join(app.home, 'engine', 'config'), (url) => setRun((x) => (x ? { ...x, url } : x)));
+    setRun({ url: null, cancel: r.cancel });
+    try {
+      await r.done;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRun(null);
+      reload();
+    }
+  }
+
+  async function signOut() {
+    if (!app) return;
+    setError(null);
+    try {
+      await chatgptLogout(app.bridge, join(app.home, 'engine', 'config'));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+    reload();
+  }
+
+  return (
+    <div className="grid grid-cols-[8rem_1fr] items-start gap-x-3 gap-y-1" aria-label="ChatGPT sign-in">
+      <span className="pt-1.5 text-sm font-medium">Account</span>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <span className="flex-1 text-[13px]" role="status">{run ? 'Waiting for the sign-in in your browser…' : signInText(status)}</span>
+          {run ? (
+            <Button size="sm" variant="outline" onClick={run.cancel}>Cancel sign-in</Button>
+          ) : status?.signedIn ? (
+            <Button size="sm" variant="outline" onClick={() => void signOut()}>Sign out</Button>
+          ) : (
+            <Button size="sm" onClick={() => void signIn()} disabled={!app || !status}>Sign in with ChatGPT</Button>
+          )}
+        </div>
+        {run?.url ? (
+          <p className="text-xs text-muted-foreground">
+            If no browser window opened, copy this address into your browser:{' '}
+            <code className="select-all break-all">{run.url}</code>
+          </p>
+        ) : null}
+        {error ? <p className="text-xs text-destructive" role="alert">{error}</p> : null}
+        <p className="text-xs text-muted-foreground">
+          Uses your ChatGPT Plus, Pro or Business plan instead of an API key. docker-agent signs in the
+          way Codex CLI does; OpenAI may change or stop that.
+        </p>
+      </div>
+    </div>
+  );
+}

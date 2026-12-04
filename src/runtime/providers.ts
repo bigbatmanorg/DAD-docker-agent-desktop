@@ -68,6 +68,7 @@ export const customKeyVar = (id: string) => `DAD_KEY_${id.toUpperCase().replace(
  * its config folder (`dad-bridge chatgpt`, architecture section 3.4h).
  */
 export const SIGN_IN_PROVIDERS: ReadonlySet<string> = new Set(['chatgpt']);
+const STALE_SIGN_IN_KEYS = ['CHATGPT_OAUTH_TOKEN'];
 
 /** The catalog key variable of a provider name (first envVars entry), or null (also for sign-in providers). */
 export const catalogKeyVar = (name: string) => (SIGN_IN_PROVIDERS.has(name) ? null : STARTER_PROVIDERS.find((p) => p.name === name)?.envVars[0] ?? null);
@@ -200,7 +201,11 @@ export function saveProviderDraft(s: ProviderSettings, editId: string | null, d:
     entry = { id, kind: 'custom', label, baseUrl: d.baseUrl.trim(), keyVar };
   }
   const keyName = entry.kind === 'environment' ? null : entry.keyVar;
-  const keys: KeyChanges = { set: key && keyName ? [{ name: keyName, value: key }] : [], remove: [] };
+  const keys: KeyChanges = {
+    set: key && keyName ? [{ name: keyName, value: key }] : [],
+    // A token that 0.7.0 saved for chatgpt would win over the sign-in (the env file comes first).
+    remove: entry.kind === 'catalog' && SIGN_IN_PROVIDERS.has(entry.id) ? STALE_SIGN_IN_KEYS : [],
+  };
   if (key && !keyName) return { error: 'This provider takes no key.' };
   const providers = old ? s.providers.map((p) => (p.id === editId ? entry : p)) : [...s.providers, entry];
   let def = s.defaultModel;

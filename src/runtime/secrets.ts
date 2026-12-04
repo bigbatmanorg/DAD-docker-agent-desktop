@@ -59,6 +59,7 @@ export async function updateKeys(bridge: string, home: string, set: { name: stri
   let content = current;
   for (const r of remove) content = removeEnvLine(content, r);
   for (const k of set) content = setEnvLine(content, k.name, k.value);
+  if (content === current) return;
   const proc = await spawnHelper(bridge, ['write-private', '--out', quotePath(p)]);
   let error: string | null = null;
   let done = false;

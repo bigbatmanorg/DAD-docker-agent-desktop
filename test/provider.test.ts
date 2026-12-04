@@ -75,7 +75,7 @@ describe('every catalog provider (A7: never run with a real key)', () => {
   test('chatgpt signs in instead of taking a key', () => {
     expect(catalogKeyVar('chatgpt')).toBeNull();
     const r = saveProviderDraft({ providers: [], defaultModel: null }, null, { kind: 'catalog', name: 'chatgpt' }, '', 'gpt-5.6');
-    expect(r).toEqual({ next: { providers: [{ id: 'chatgpt', kind: 'catalog', keyVar: null }], defaultModel: 'chatgpt/gpt-5.6' }, keys: { set: [], remove: [] } });
+    expect(r).toEqual({ next: { providers: [{ id: 'chatgpt', kind: 'catalog', keyVar: null }], defaultModel: 'chatgpt/gpt-5.6' }, keys: { set: [], remove: ['CHATGPT_OAUTH_TOKEN'] } });
     expect(saveProviderDraft({ providers: [], defaultModel: null }, null, { kind: 'catalog', name: 'chatgpt' }, 'pasted-token', 'gpt-5.6')).toEqual({ error: 'This provider takes no key.' });
     // A 0.7.0 entry that saved CHATGPT_OAUTH_TOKEN loses the key variable.
     expect(parseProviders([{ id: 'chatgpt', kind: 'catalog', keyVar: 'CHATGPT_OAUTH_TOKEN' }])).toEqual([{ id: 'chatgpt', kind: 'catalog', keyVar: null }]);

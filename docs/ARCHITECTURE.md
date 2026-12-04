@@ -280,6 +280,26 @@ Outputs are redacted and without colour codes as in 3.4e. docker-agent keeps the
 Credential Manager, Secret Service, KWallet) or, without one, in a file keyring in the same folder;
 DAD lists them only when the user asks (opening the keyring can show a password prompt).
 
+### 3.4h `dad-bridge chatgpt` (milestone 15)
+
+Signs in for docker-agent's `chatgpt` provider (a ChatGPT plan instead of an API key). One JSON
+line `{"action","configDir"}` with the absolute `DAD_HOME/engine/config`:
+
+- `login`: the authorization-code + PKCE flow of upstream `pkg/chatgpt` (ported to the standard
+  library in `bridge/chatgpt.go`, Apache-2.0, with OpenAI's public Codex CLI client and the fixed
+  callback `127.0.0.1:1455/auth/callback`). Prints `{"event":"url","url":…}` and opens the browser,
+  waits 10 minutes at most, writes `<configDir>/chatgpt-auth.json` with `write-private` in
+  upstream's layout, then prints `{"event":"done","email","plan"}`. A callback with the wrong
+  `state` is refused without ending the sign-in. Port 1455 in use is an error, not another port.
+  The window cancels by stopping the helper.
+- `status`: `{"event":"done","signedIn",email,plan,expiresAt}`.
+- `logout`: deletes the file, `{"event":"done","removed":bool}`.
+
+No token, code or token-endpoint answer is printed. docker-agent reads the file on every request
+through its `chatgpt-login` source and refreshes it itself, so signing in or out needs no restart.
+`DAD_TEST_CHATGPT_AUTH_URL`, `DAD_TEST_CHATGPT_CALLBACK` and `DAD_TEST_CHATGPT_NO_BROWSER` point it
+at a fake server for the tests; only loopback addresses are accepted.
+
 ### 3.5 `dad-bridge check-agent`
 
 Reads one JSON line `{"runtime","file","configDir","dataDir","cacheDir"}` from stdin and runs
@@ -532,7 +552,12 @@ replace the single `provider` of 0.4):
   characters, `-2`, `-3`… when taken), must not be a catalog provider name or `environment`, and
   never changes after it was saved (chats store refs).
 - `keyVar` is `null` when there is no key. Catalog providers use the first entry of their
-  `envVars` in the catalog (none for Ollama, Docker Model Runner). Custom endpoints get
+  `envVars` in the catalog (none for Ollama, Docker Model Runner). `chatgpt` never has one: it
+  signs in through `dad-bridge chatgpt` (3.4h), and saving it removes a `CHATGPT_OAUTH_TOKEN` line
+  that 0.7.0 may have written (the env file would win over the sign-in). The catalog providers
+  offered are those of `src/runtime/providers.generated.ts` (`scripts/gen-providers.mjs`: every
+  catalog entry with a credential variable that needs no further configuration); some have no
+  catalog default model, and the form then asks for one. Custom endpoints get
   `DAD_KEY_<ID>` (upper case, `-` → `_`); the endpoint migrated from 0.4 keeps
   `DAD_ENDPOINT_KEY`.
 - `environment` means "docker-agent may also use keys from the environment" (the 0.4 "advanced"

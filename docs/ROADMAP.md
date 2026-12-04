@@ -829,9 +829,9 @@ Design (update architecture sections 3 and 7 in the first commit):
   No token is ever in a log, settings, a report or the bridge's output.
 - **Settings:** `chatgpt` stays a catalog provider with `keyVar: null`. The key form is replaced by
   the sign-in state ("Signed in as …, Plus plan" / "Not signed in") and Sign in / Sign out.
-  Removing the provider signs out. Signing in or out restarts the running runtimes with the same
-  "a turn is running" question as a key change (docker-agent's model list depends on the
-  credential).
+  Removing the provider signs out. Signing in or out restarts nothing: docker-agent reads the file
+  on every request (`chatgpt-login` source). Saving the provider removes a `CHATGPT_OAUTH_TOKEN`
+  line that 0.7.0 may have written to `.env`, which would win over the sign-in.
 - **Codegen:** `starter-providers.mjs` keeps every entry with `token_env_vars` that does not need
   `requires_configuration`. `defaultModel` becomes optional, and the form asks for a model when
   there is none. Regenerate `providers.generated.ts`.

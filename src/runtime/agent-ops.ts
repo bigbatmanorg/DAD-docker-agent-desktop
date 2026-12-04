@@ -10,7 +10,7 @@ import { writeDadFiles } from './staging.ts';
  * Runs `dad-bridge <command>` (a constant word) with one JSON line on stdin. Returns the error
  * message or null, and the `output` field of the done event.
  */
-async function helperRun(bridge: string, command: 'open' | 'check-agent' | 'git' | 'title' | 'doctor' | 'toolsets' | 'skills' | 'oauth', request: object): Promise<{ error: string | null; output: string; done: Record<string, unknown> }> {
+async function helperRun(bridge: string, command: 'open' | 'check-agent' | 'git' | 'title' | 'doctor' | 'toolsets' | 'skills' | 'oauth' | 'chatgpt', request: object): Promise<{ error: string | null; output: string; done: Record<string, unknown> }> {
   const proc = await spawnHelper(bridge, [command]);
   let error: string | null = null;
   let done = false;
@@ -114,6 +114,66 @@ export async function oauthRemove(bridge: string, req: EngineRun, url: string): 
 export async function oauthLogin(bridge: string, req: EngineRun, file: string, server: string): Promise<void> {
   const r = await helperRun(bridge, 'oauth', { ...req, action: 'login', file, server });
   if (r.error) throw new Error(r.error);
+}
+
+/** The ChatGPT sign-in of docker-agent's config folder (never the token: dad-bridge keeps it). */
+export interface ChatGPTStatus { signedIn: boolean; email?: string; plan?: string; expiresAt?: string }
+
+/** Who is signed in with ChatGPT for docker-agent's `chatgpt` provider (`dad-bridge chatgpt status`). */
+export async function chatgptStatus(bridge: string, configDir: string): Promise<ChatGPTStatus> {
+  const r = await helperRun(bridge, 'chatgpt', { action: 'status', configDir });
+  if (r.error) throw new Error(r.error);
+  const d = r.done;
+  return {
+    signedIn: d.signedIn === true,
+    ...(typeof d.email === 'string' && d.email ? { email: d.email } : {}),
+    ...(typeof d.plan === 'string' && d.plan ? { plan: d.plan } : {}),
+    ...(typeof d.expiresAt === 'string' ? { expiresAt: d.expiresAt } : {}),
+  };
+}
+
+/** Deletes the ChatGPT sign-in (`dad-bridge chatgpt logout`). */
+export async function chatgptLogout(bridge: string, configDir: string): Promise<void> {
+  const r = await helperRun(bridge, 'chatgpt', { action: 'logout', configDir });
+  if (r.error) throw new Error(r.error);
+}
+
+/**
+ * Runs the ChatGPT browser sign-in (`dad-bridge chatgpt login`, 10 minutes at most). `onUrl` gets
+ * the sign-in address (the helper opens the browser too). `cancel` stops the helper.
+ */
+export function chatgptLogin(bridge: string, configDir: string, onUrl: (url: string) => void): { done: Promise<ChatGPTStatus>; cancel(): void } {
+  let proc: Awaited<ReturnType<typeof spawnHelper>> | null = null;
+  let cancelled = false;
+  const done = (async () => {
+    proc = await spawnHelper(bridge, ['chatgpt']);
+    if (cancelled) await proc.kill();
+    let error: string | null = null;
+    let result: ChatGPTStatus | null = null;
+    proc.onLine((line) => {
+      try {
+        const ev = JSON.parse(line) as { event?: string; message?: string; url?: string; email?: string; plan?: string };
+        if (ev.event === 'url' && typeof ev.url === 'string') onUrl(ev.url);
+        else if (ev.event === 'done') result = { signedIn: true, ...(ev.email ? { email: ev.email } : {}), ...(ev.plan ? { plan: ev.plan } : {}) };
+        else if (ev.event === 'error') error = ev.message ?? 'unknown error';
+      } catch {
+        // not JSON: ignore
+      }
+    });
+    await proc.writeLine(JSON.stringify({ action: 'login', configDir }));
+    await proc.closeStdin();
+    const code = await proc.exited;
+    if (cancelled) throw new Error('The sign-in was cancelled.');
+    if (result && code === 0) return result;
+    throw new Error(error ?? `dad-bridge chatgpt exited with ${code}`);
+  })();
+  return {
+    done,
+    cancel() {
+      cancelled = true;
+      if (proc) void proc.kill();
+    },
+  };
 }
 
 /** Opens an http(s) address in the system browser (the helper checks the address again). */

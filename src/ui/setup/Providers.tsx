@@ -8,7 +8,7 @@ import { join } from '../../platform/paths.ts';
 import { useEndpointModels } from '../../runtime/endpoint-models.ts';
 import { validateKey } from '../../runtime/provider-input.ts';
 import {
-  catalogKeyVar, providerLabel, removeProvider, saveProviderDraft,
+  catalogKeyVar, providerLabel, removeProvider, saveProviderDraft, SIGN_IN_PROVIDERS,
   type KeyChanges, type ProviderDraft, type ProviderEntry, type ProviderSettings,
 } from '../../runtime/providers.ts';
 import { STARTER_PROVIDERS } from '../../runtime/providers.generated.ts';
@@ -19,6 +19,7 @@ import { Input, Label } from '../kit/input.tsx';
 import { Select } from '../kit/misc.tsx';
 import { cn } from '../utils.ts';
 import { ModelList, modelTriggerText } from '../chat/ChatMenus.tsx';
+import { ChatGPTSignIn, signInText, signOutChatGPT, useChatGPTStatus } from './ChatGPTSignIn.tsx';
 
 type Kind = ProviderDraft['kind'];
 
@@ -50,6 +51,13 @@ function useKeyState(p: ProviderEntry, savedKeys: Set<string>): string | null {
   return 'no key';
 }
 
+function SignInState() {
+  const [status] = useChatGPTStatus();
+  return <>{` · ${signInText(status)}`}</>;
+}
+
+const isSignIn = (p: ProviderEntry) => p.kind === 'catalog' && SIGN_IN_PROVIDERS.has(p.id);
+
 function ProviderRow({ p, savedKeys, isDefault, onEdit, onRemove }: { p: ProviderEntry; savedKeys: Set<string>; isDefault: boolean; onEdit(): void; onRemove(): void }) {
   const keyState = useKeyState(p, savedKeys);
   const label = providerLabel(p);
@@ -60,7 +68,7 @@ function ProviderRow({ p, savedKeys, isDefault, onEdit, onRemove }: { p: Provide
         <span className="truncate text-[12px] text-muted-foreground">
           {kindLabel[p.kind]}
           {p.kind === 'custom' ? ` · ${p.baseUrl} · id ${p.id}` : ''}
-          {keyState ? ` · ${keyState}` : ''}
+          {isSignIn(p) ? <SignInState /> : keyState ? ` · ${keyState}` : ''}
         </span>
       </div>
       {p.kind !== 'environment' ? <Button size="sm" variant="outline" aria-label={`Edit ${label}`} onClick={onEdit}>Edit</Button> : null}
@@ -174,6 +182,8 @@ function ProviderForm({ settings, savedKeys, edit, onSave, onCancel }: {
             options={STARTER_PROVIDERS.map((p) => ({ value: p.name, label: p.name, ...(taken.has(p.name) ? { disabled: true } : {}) }))} />
         </div>
       )}
+
+      {kind === 'catalog' && SIGN_IN_PROVIDERS.has(name) && <ChatGPTSignIn />}
 
       {kind === 'custom' && (
         <div className="grid grid-cols-[8rem_1fr] items-center gap-x-3 gap-y-2">
@@ -290,7 +300,7 @@ export function Providers({ settings, savedKeys, onSave, onCancel }: ProvidersPr
     if ('error' in r) return setError(r.error);
     const ok = await confirmAction({
       title: `Remove ${providerLabel(p)}?`,
-      body: `Chats that use its models keep them; their next message shows an error until you choose another model.${r.keys.remove.length ? ' Its saved key is deleted.' : ''} The runtimes restart.`,
+      body: `Chats that use its models keep them; their next message shows an error until you choose another model.${r.keys.remove.length ? ' Its saved key is deleted.' : ''}${isSignIn(p) ? ' You are signed out of ChatGPT.' : ''} The runtimes restart.`,
       confirmLabel: 'Remove',
       destructive: true,
     });
@@ -298,6 +308,7 @@ export function Providers({ settings, savedKeys, onSave, onCancel }: ProvidersPr
     try {
       setError(null);
       await onSave(r.next, r.keys);
+      if (isSignIn(p)) await signOutChatGPT();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -306,7 +317,7 @@ export function Providers({ settings, savedKeys, onSave, onCancel }: ProvidersPr
     <section className="flex flex-col gap-4" aria-label="Providers">
       <div>
         <h2 className="text-lg font-semibold">Providers</h2>
-        <p className="text-muted-foreground">Every provider's models can be chosen per chat. Keys are stored in a private file in DAD's folder.</p>
+        <p className="text-muted-foreground">Every provider's models can be chosen per chat. Keys and sign-ins are stored in private files in DAD's folder.</p>
       </div>
       <ul className="flex flex-col gap-2">
         {settings.providers.map((p) => (
