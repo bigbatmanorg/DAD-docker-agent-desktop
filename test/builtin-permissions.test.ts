@@ -20,7 +20,7 @@ const NEVER = /click|fill|type|press|open|launch|close|clipboard|eval|cookie|sto
 describe.each(['assistant.yaml', 'team.yaml'])('%s', (file) => {
   test('allows memory saving and exactly the look-only tools', () => {
     const { allow } = rules(file);
-    expect(allow).toEqual(['add_memory', 'update_memory', ...LOOK_ONLY_TOOLS]);
+    expect(allow).toEqual(['add_memory', 'update_memory', 'web_search', ...LOOK_ONLY_TOOLS]);
     for (const name of allow) {
       expect(name).not.toMatch(/[*?[]/);
       expect(name).not.toMatch(NEVER);
@@ -29,6 +29,11 @@ describe.each(['assistant.yaml', 'team.yaml'])('%s', (file) => {
   test('refuses the arguments that would fetch or write', () => {
     expect(rules(file).deny).toEqual([...LOOK_ONLY_DENY]);
   });
+});
+
+test.each([['assistant.yaml', 1], ['team.yaml', 2]])('%s: web search next to the agents that read the web (milestone 19)', (file, n) => {
+  const text = readFileSync(`resources/agents/${file}`, 'utf8');
+  expect(text.match(/- type: mcp\n {8}command: dad-mcp\n {8}args: \[web-search\]\n/g)).toHaveLength(n);
 });
 
 test('the builder file allows nothing of the browser or the desktop', () => {

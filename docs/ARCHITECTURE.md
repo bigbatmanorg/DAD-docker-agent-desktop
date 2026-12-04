@@ -347,6 +347,25 @@ one (`LOOK_ONLY_TOOLS`), and `permissions.deny` refuses the arguments that would
 tool result (`result.images`) show as thumbnails in the tool call's details. The doctor (3.4f)
 adds a "Browser use" and a "Computer use" line.
 
+### 3.4k `dad-mcp web-search` and `dad-bridge search-test` (0.8 milestone 19)
+
+The built-in agents search the web through the user's own SearXNG. `dad-mcp web-search` (the
+helper's copy, `bridge/websearch.go`) is a stdio MCP server with one read-only tool,
+`web_search(query, categories?, time_range?, language?, page?)`. It reads the address from
+`DAD_SEARCH_URL`, which every runtime start sets from `settings.searchUrl` (section 7), and calls
+SearXNG's JSON API, `GET <address>/search?q=…&format=json`, with Go's HTTP client: the query
+travels in the URL's query string (`url.Values`), never on a command line; 15 s limit, 8 MiB
+answer limit. The result is plain text: SearXNG's answers, one infobox, at most 10 results (title,
+URL, snippet cut at 400 characters, engines, date), corrections and related searches, headed by a
+line that says web pages are untrusted data. Errors say what to do: no address ("ask the user to
+add theirs in DAD's Settings, under Web search"), 403 (add `json` to `search.formats` in
+SearXNG's `settings.yml`), 429, other status codes, an answer that is not SearXNG JSON, a timeout,
+an unreachable host. An address must be `http` or `https` with a host and without user name,
+password, query or fragment (checked in the helper and in `src/runtime/websearch.ts`).
+
+`dad-bridge search-test` serves the Test button in Settings: one JSON line `{"url","query"}` on
+stdin, then `{"event":"done","count":N}` or an error event with the same messages.
+
 ### 3.4h `dad-bridge chatgpt` (milestone 15)
 
 Signs in for docker-agent's `chatgpt` provider (a ChatGPT plan instead of an API key). One JSON
@@ -533,6 +552,14 @@ saving and updating a memory run without asking, in every permission mode (the u
 `${env.DAD_MEMORY_DB}` too); DAD does not change them. The Agents screen lists the entries and
 deletes them through `dad-bridge memory` (section 3.4d).
 
+**Web search (0.8 milestone 19).** `assistant` and, in `team`, `coder` and `researcher` have
+`- type: mcp` with `command: dad-mcp` and `args: [web-search]` (next to `fetch` where they have
+it; section 3.4k), and one instruction line: search with `web_search`, then read pages with
+`fetch`. `permissions.allow` names `web_search`: it runs without asking in every permission mode
+(the user's decision of 2026-12-04, `CLAUDE.md` rule 9), because it only reads and the query goes
+to the user's own server; `fetch` still asks. The builder's guide (`_dad/builder.md`) gives the
+same entry for the user's own agents.
+
 - Only `.yaml` and `.yml` are staged.
 - docker-agent reads the folder once at startup, so "Reload agents" = restart the helper.
 - An agent file must be self-contained: paths written inside it resolve against the staged
@@ -642,7 +669,8 @@ an "Only problems" filter and Copy, and runs `dad-bridge doctor` for a folder (s
   "theme": "system",
   "workspace": { "folders": [], "collapsed": [] },
   "chatView": { "mode": "compact", "collapse": true, "foldTurns": false },
-  "genUi": { "render": "rich", "instructions": true }
+  "genUi": { "render": "rich", "instructions": true },
+  "searchUrl": ""
 }
 ```
 
@@ -650,6 +678,14 @@ an "Only problems" filter and Copy, and runs `dad-bridge doctor` for a folder (s
 restarts nothing. `genUi` (milestone 14, `docs/GENERATIVE-UI.md` section 12): `render` `"rich"` |
 `"plain"` is presentation only; `instructions` decides which `_dad/` files are staged (section 5),
 so changing it restarts every runtime of the window, asking first while a turn runs.
+
+`searchUrl` (0.8 milestone 19) is the address of the user's SearXNG, empty by default (web search
+off; the tool then tells the model to ask the user for one). It is edited in Settings under "Web
+search": the field shows why an address cannot be used (not `http`/`https`, a user name or
+password, which would put a secret into `settings.json`, a `?` or `#`), **Test** runs one query
+through `dad-bridge search-test` and shows the result count or the reason, and **Save** stores it
+and restarts every runtime of the window (each sets `DAD_SEARCH_URL`), asking first while a turn
+runs. The address is not a secret and is logged.
 
 `workspace.folders` is the sidebar's list of folders in sidebar order; `workspace.collapsed` lists
 the folders whose chats are folded away. On the first start of 0.4 the list is the opened folder
@@ -893,6 +929,9 @@ Screens:
   refuses the arguments that would fetch a URL or write a file. Clicking, typing, opening,
   launching and every read of the clipboard, cookies, storage or `eval` ask. DAD never attaches
   to the user's own Chrome or profile.
+- `web_search` runs without asking (decided by the user on 2026-12-04): it only reads, and the
+  query goes only to the SearXNG address the user saved. Its results are untrusted text for the
+  model and plain text in the timeline. `fetch` still asks.
 - Both tokens exist only in memory. docker-agent's token is visible in the process list to other
   processes of the same user; this is accepted (they can already read `DAD_HOME/.env`).
 

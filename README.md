@@ -321,6 +321,20 @@ http://localhost:3000 and tell me what the login page says" or "which windows ar
 - The **Browser** and **Computer** chips on the Agents screen show which agents use them. Your own
   agents get them through the builder.
 
+### Web search
+
+`assistant`, and in `team` the `coder` and the `researcher`, search the web through your own
+[SearXNG](https://docs.searxng.org/) instance, then read the pages they need with `fetch`.
+
+- Add its address in Settings (the gear at the top of the sidebar), under **Web search**, for example
+  `https://search.example.org`. **Test** runs one search and shows how many results came back;
+  **Save** restarts the open folders' runtimes. Leave the field empty to turn search off.
+- SearXNG must allow its JSON format: add `json` to `search.formats` in its `settings.yml`
+  (otherwise it answers 403, and Test says so). An address with a user name or password is not
+  accepted.
+- Searching runs without asking; the query goes only to your SearXNG. Reading a page with `fetch`
+  still asks. Your own agents get search through the builder.
+
 ### Memory
 
 The built-in agents (`assistant` and every member of `team`) share one memory that lasts between
@@ -341,7 +355,7 @@ shows in the chat as **Remembered: …**. Deleting a memory from a chat asks fir
 
 ```
 ~/.dad/                         (%USERPROFILE%\.dad on Windows; DAD_HOME overrides it)
-  settings.json                 providers, default model, default agent, folders
+  settings.json                 providers, default model, default agent, folders, SearXNG address
   .env                          API keys
   agents/                       your global agents
   bin/dad-bridge-<hash>         helper builds, one per DAD version (old ones removed after 7 days)

@@ -2311,3 +2311,35 @@ display the GTK button found by snapshot and pressed after approval. GUI with th
 
 Not verified yet: the "Check on Windows" list (with the 0.8.0 candidate; Chrome for Testing's
 folder layout on Windows, Notepad snapshot and typing, no process left after DAD quits); Wayland.
+
+## Milestone 19 — Web search through the user's SearXNG (2026-12-04, ships in 0.8.0)
+
+Done: `dad-mcp web-search` (`bridge/websearch.go`), a stdio MCP server with one read-only tool,
+`web_search`, that calls the SearXNG JSON API at `DAD_SEARCH_URL` with Go's HTTP client (query in
+`url.Values`, 15 s limit) and returns answers, an infobox, at most 10 results and suggestions as
+plain text; `dad-bridge search-test` for the Settings Test button. `settings.searchUrl` (empty by
+default; no user name, password, `?` or `#`), edited under "Web search" in the Settings dialog with
+Test and Save (Save restarts the runtimes, asking first while a turn runs); every runtime start
+sets `DAD_SEARCH_URL`. `assistant`, `coder` and `researcher` have the toolset and one instruction
+line; `web_search` is in the built-in files' `permissions.allow` (the user's decision of
+2026-12-04); the builder's guide has the entry. Fact check: a real SearXNG answer (local instance,
+commit 44427d4, installed from its GitHub source into `.work/searxng-venv` with uv) trimmed into
+`bridge/testdata/searxng.json`; the 403 without `json` in `search.formats`
+(`docs/DOCKER-AGENT-FACTS.md`).
+
+Design changes (rule 3):
+
+- **`dad-mcp web-search`, not `${env.DAD_BRIDGE} web-search`.** docker-agent does not expand
+  variables in an MCP `command` (milestone 16), so the entry uses the bare `dad-mcp` on `PATH`,
+  like the builder's and the script tools' servers.
+- **Where the section lives.** The roadmap says "Settings"; in a running window that is the
+  Settings dialog (the sidebar's gear), which shows the provider list. The Web search section sits
+  in that list, above Close. The first attempt put it on the start screen, which a running window
+  never shows; the GUI check found it.
+
+Evidence: see the milestone's "Evidence" paragraph in `docs/ROADMAP.md` (Go tests, 593 unit tests,
+100 integration tests in 25 files with `websearch.test.ts`, GUI screenshots
+`.work/gui-m19/s2.png`–`s5.png`, `c1.png`, `c2.png`).
+
+Not verified yet: the real check against the user's own SearXNG (its address is needed), and the
+"Check on Windows" list (with the 0.8.0 candidate; layout not verified on Windows).

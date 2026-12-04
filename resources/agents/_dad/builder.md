@@ -60,6 +60,13 @@ Available toolsets (use only what the job needs):
     defer: true
   ```
   Also add `_dad/computer-use.md` to the agent's `instruction_file` list (DAD's rules for both), and, if the user wants looking to run without asking, a `permissions` block like the one in the built-in `assistant` file (`read_agent` with name `assistant` shows it): the look-only tools in `allow`, one by one, and its `deny` rules. Never put a tool that clicks, types, opens or reads the clipboard into `allow`.
+- Web search: DAD's server searches the web through the user's SearXNG (the address is set in DAD's Settings, under Web search). To give an agent web search, stage this entry, usually next to `fetch`, and one instruction line such as "Search with `web_search`, then read pages with `fetch`":
+  ```yaml
+  - type: mcp
+    command: dad-mcp
+    args: [web-search]
+  ```
+  `web_search` only reads, so the user may let it run without asking: `permissions: { allow: [web_search] }`, as in the built-in agents. `fetch` still asks.
 - After staging an agent with a new MCP server, call `list_toolsets` with `staged: true` to see that it starts and which tools it has; report the tool names. A server that needs a key the user has not saved yet cannot start before Apply: say that its tools are checked after Apply.
 
 ## Script tools
