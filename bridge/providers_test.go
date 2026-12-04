@@ -210,3 +210,13 @@ func TestKeyFromTheEnvironmentWhenNotSaved(t *testing.T) {
 		t.Fatalf("code %d %s", code, out)
 	}
 }
+
+// GUI finding (milestone 23): testing a provider with no key at all said "the key file could not be
+// read"; without the file it is "no saved key NAME".
+func TestNoKeyFileSaysNoSavedKey(t *testing.T) {
+	t.Setenv("DAD_TEST_ABSENT_KEY", "")
+	code, out := runList(t, listLine(t, map[string]any{"baseUrl": "http://127.0.0.1:1/v1", "keyVar": "DAD_TEST_ABSENT_KEY", "envFile": filepath.Join(t.TempDir(), ".env")}))
+	if code != 1 || !strings.Contains(out, "no saved key DAD_TEST_ABSENT_KEY") {
+		t.Fatalf("code %d %s", code, out)
+	}
+}

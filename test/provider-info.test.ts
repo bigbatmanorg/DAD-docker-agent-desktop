@@ -50,3 +50,7 @@ describe('provider info', () => {
     expect(listBaseUrl('amazon-bedrock')).toBeNull();
   });
 });
+
+test('GUI finding (milestone 23): a group name does not match Custom endpoint or Advanced', () => {
+  expect(searchTiles(galleryTiles(), 'on this computer').map((t) => t.id)).not.toContain('environment');
+});

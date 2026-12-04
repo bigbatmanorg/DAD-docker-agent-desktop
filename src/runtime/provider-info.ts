@@ -157,7 +157,8 @@ export function searchTiles(tiles: GalleryTile[], query: string): GalleryTile[] 
   const q = query.trim().toLowerCase();
   if (!q) return tiles;
   return tiles.filter((t) => {
-    const group = GROUPS.find((g) => g.id === t.info.group)?.label ?? '';
+    // Custom endpoint and Advanced sit apart from the groups: a group name does not find them.
+    const group = t.kind === 'custom' || t.kind === 'environment' ? '' : GROUPS.find((g) => g.id === t.info.group)?.label ?? '';
     return [t.info.label, t.id, t.info.description, group].some((s) => s.toLowerCase().includes(q));
   });
 }

@@ -456,6 +456,9 @@ func describeHTTPError(err error) string {
 // and docker-agent's --env-from-file reads). Optional "export " and surrounding quotes are removed.
 func readEnvValue(path, name string) (string, error) {
 	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("no saved key %s", name)
+	}
 	if err != nil {
 		return "", fmt.Errorf("the key file could not be read")
 	}

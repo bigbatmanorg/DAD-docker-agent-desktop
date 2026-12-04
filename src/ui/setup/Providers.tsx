@@ -158,10 +158,10 @@ function ProviderRow({ p, savedKeys, isDefault, onEdit, onRemove }: { p: Provide
   );
 }
 
-function Tile({ tile, added, onPick, note }: { tile: GalleryTile; added: boolean; onPick(): void; note?: string }) {
+function Tile({ tile, added, onPick, note, name }: { tile: GalleryTile; added: boolean; onPick(): void; note?: string; name?: string }) {
   return (
     <li>
-      <button type="button" aria-label={`Choose ${tile.info.label}`} disabled={added} onClick={onPick}
+      <button type="button" aria-label={name ?? `Choose ${tile.info.label}`} disabled={added} onClick={onPick}
         className="flex w-full items-start gap-2 rounded-md border px-2.5 py-2 text-left hover:bg-accent disabled:opacity-50">
         <Monogram label={tile.info.label} />
         <span className="flex min-w-0 flex-1 flex-col">
@@ -220,12 +220,15 @@ function Gallery({ settings, first, onPick, onCancel }: { settings: ProviderSett
             </div>
             {g.id === 'local' && Array.isArray(found) ? (
               found.length ? (
+                <>
+                <p className="text-[12px] font-medium">Found on this computer</p>
                 <ul aria-label="Servers found" className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                   {found.map((s) => (
-                    <Tile key={s.id} tile={tileFor(s)} added={s.id === 'ollama' || s.id === 'dmr' ? taken.has(s.id) : takenUrls.has(s.baseUrl)}
+                    <Tile key={s.id} tile={tileFor(s)} name={`Use ${tileFor(s).info.label} found at ${s.baseUrl}`} added={s.id === 'ollama' || s.id === 'dmr' ? taken.has(s.id) : takenUrls.has(s.baseUrl)}
                       note={`Found at ${s.baseUrl} · ${s.models.length} model${s.models.length === 1 ? '' : 's'}`} onPick={() => onPick({ tile: tileFor(s), found: s })} />
                   ))}
                 </ul>
+                </>
               ) : <p role="status" className="text-[12px] text-muted-foreground">No server answered on the usual ports ({LOCAL_CANDIDATES.map((c) => c.baseUrl.split(':')[2]?.split('/')[0]).join(', ')}).</p>
             ) : null}
             {list.length ? (
@@ -321,8 +324,11 @@ function ProviderForm({ settings, savedKeys, edit, choice, onSave, onCancel, onB
     ...(kind === 'catalog' && info && (info.list === 'anthropic' || info.list === 'google') ? { api: info.list } : {}),
   });
 
+  // A catalog key provider with no key typed, saved or in the environment: nothing to test with.
+  const noKey = kind === 'catalog' && !!keyVar && !key && !keySaved && !inEnv;
   async function runTest() {
     if (!runner || !home) return;
+    if (noKey) return setTest({ error: 'Enter the API key first.' });
     setTest({ running: true });
     try {
       const ids = await runner(request());
@@ -335,6 +341,7 @@ function ProviderForm({ settings, savedKeys, edit, choice, onSave, onCancel, onB
   }
   async function runRequest() {
     if (!check || !home) return;
+    if (noKey) return setTest({ error: 'Enter the API key first.' });
     if (!model.trim()) return setTest({ error: 'Enter a model to test with.' });
     setTest({ running: true });
     try {

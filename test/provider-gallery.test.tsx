@@ -71,9 +71,9 @@ describe('gallery', () => {
     render(<Providers settings={none} savedKeys={new Set()} onSave={onSave} />);
     fireEvent.click(screen.getByRole('button', { name: 'Find servers on this computer' }));
     const found = await screen.findByRole('list', { name: 'Servers found' });
-    expect(within(found).getByRole('button', { name: 'Choose Ollama' }).textContent).toContain('Found at http://localhost:11434/v1 · 2 models');
+    expect(within(found).getByRole('button', { name: 'Use Ollama found at http://localhost:11434/v1' }).textContent).toContain('Found at http://localhost:11434/v1 · 2 models');
     expect(runner.mock.calls.map(([r]) => [r.baseUrl, r.timeoutMs])).toEqual(LOCAL_CANDIDATES.map((c) => [c.baseUrl, 500]));
-    fireEvent.click(within(found).getByRole('button', { name: 'Choose Ollama' }));
+    fireEvent.click(within(found).getByRole('button', { name: 'Use Ollama found at http://localhost:11434/v1' }));
     expect(screen.getByRole('status').textContent).toBe('Found 2 models.');
     expect((screen.getByLabelText('Default model') as HTMLInputElement).value).toBe('llama3.2');
     expect(screen.queryByLabelText(/API key/)).toBeNull();
@@ -254,5 +254,28 @@ describe('discoverLocal', () => {
     };
     expect((await discoverLocal(list)).map((s) => [s.id, s.models])).toEqual([['lmstudio', ['m']], ['dmr', []]]);
     expect(order).toHaveLength(LOCAL_CANDIDATES.length);
+  });
+});
+
+describe('GUI findings (milestone 23)', () => {
+  test('Test without any key asks for the key and calls nothing', async () => {
+    render(<Providers settings={none} savedKeys={new Set()} onSave={onSave} />);
+    choose('Anthropic');
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+    expect((await screen.findByRole('status')).textContent).toBe('Enter the API key first.');
+    fireEvent.click(screen.getByRole('button', { name: 'Test with a request' }));
+    expect(screen.getByRole('status').textContent).toBe('Enter the API key first.');
+    expect(runner).not.toHaveBeenCalled();
+    expect(check).not.toHaveBeenCalled();
+  });
+
+  test('a found server has its own name, apart from the tile of the same provider', async () => {
+    runner.mockImplementation(async (r) => (r.baseUrl.includes(':1234/') ? ['m'] : Promise.reject(new Error('no'))));
+    render(<Providers settings={none} savedKeys={new Set()} onSave={onSave} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Find servers on this computer' }));
+    await screen.findByRole('list', { name: 'Servers found' });
+    expect(screen.getAllByRole('button', { name: 'Choose LM Studio' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Use LM Studio found at http://localhost:1234/v1' })).toBeTruthy();
+    expect(screen.getByText('Found on this computer')).toBeTruthy();
   });
 });
