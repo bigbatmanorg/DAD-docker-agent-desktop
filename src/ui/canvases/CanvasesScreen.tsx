@@ -2,7 +2,8 @@
 // and a view of one canvas: its main page CANVAS.md and the documents it links, rendered with the
 // reply renderer (sanitized Markdown and DAD's OpenUI components, without data actions). Links stay
 // inside the canvas; files are read through `dad-bridge canvas-read`. While a canvas is open its
-// folder is polled and the view reloads when a file changes.
+// folder is polled and the view reloads when a file changes. An app canvas (milestone 21) shows its
+// app (AppView.tsx) with the main page under an "About" tab.
 import { ArrowLeft, ArrowRight, ChevronRight, ExternalLink, FileText, FolderOpen, LayoutTemplate, RefreshCw, Trash2, Wand2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { splitResponse } from '../../client/openui-split.ts';
@@ -26,9 +27,10 @@ import { FolderPicker } from '../agents/AgentsScreen.tsx';
 import { Badge } from '../kit/badge.tsx';
 import { Button } from '../kit/button.tsx';
 import { confirmAction } from '../kit/confirm.tsx';
-import { EmptyState, Spinner } from '../kit/misc.tsx';
+import { EmptyState, Spinner, Tabs, TabsContent, TabsList, TabsTrigger } from '../kit/misc.tsx';
 import { openLink } from '../links.tsx';
 import { CodeBlock, Markdown } from '../Markdown.tsx';
+import { AppView } from './AppView.tsx';
 import { cn } from '../utils.ts';
 
 const POLL_MS = 2000;
@@ -145,13 +147,15 @@ function CanvasView({ canvas, place, onChanged }: { canvas: CanvasInfo; place: C
     onChanged();
   });
   const tree = useMemo(() => canvasTree(canvas.files), [canvas.files]);
+  const isApp = canvas.kind === 'app' && place.path === CANVAS_MAIN;
+  const [tab, setTab] = useState<'app' | 'about'>('app');
   const crumbs = place.path.split('/');
 
   const folder = control?.folder ?? null;
   const agents = useFolderAgents(folder);
   const folderDefault = useFolderDefault(folder);
   const globalDefault = useSettings((s) => s.settings.defaultAgent);
-  const changeWithAgent = async () => {
+  const startChat = async (text: string) => {
     if (!folder) return;
     const agent = effectiveDefault(folderDefault, globalDefault, agents.map((a) => a.name));
     const conv = useConversations.getState();
@@ -160,8 +164,8 @@ function CanvasView({ canvas, place, onChanged }: { canvas: CanvasInfo; place: C
       useToasts.getState().push({ level: 'error', title: 'Could not start a chat', body: useConversations.getState().createError ?? undefined });
       return;
     }
-    conv.setDraft(id, { text: canvasChangePrompt(canvas.layer, canvas.name), files: [] });
-    await log(`canvases: change chat ${id} for ${canvas.layer}/${canvas.name}`);
+    conv.setDraft(id, { text, files: [] });
+    await log(`canvases: chat ${id} for ${canvas.layer}/${canvas.name}`);
     useAgents.getState().setView('chats');
   };
   const open = async (path: string, what: string) => {
@@ -200,7 +204,7 @@ function CanvasView({ canvas, place, onChanged }: { canvas: CanvasInfo; place: C
           </nav>
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          <Button size="sm" disabled={!folder} onClick={() => void changeWithAgent()}><Wand2 /> Change with agent</Button>
+          <Button size="sm" disabled={!folder} onClick={() => void startChat(canvasChangePrompt(canvas.layer, canvas.name))}><Wand2 /> Change with agent</Button>
           <Button size="sm" variant="outline" onClick={() => void open(join(canvas.dir, ...place.path.split('/')), 'file')}><ExternalLink /> Open in editor</Button>
           <Button size="sm" variant="outline" onClick={() => void open(canvas.dir, 'folder')}><FolderOpen /> Reveal folder</Button>
           <Button size="sm" variant="ghost" className="ml-auto text-destructive" aria-label="Delete the canvas" onClick={() => void del()}><Trash2 /> Delete</Button>
@@ -211,7 +215,20 @@ function CanvasView({ canvas, place, onChanged }: { canvas: CanvasInfo; place: C
           <Tree nodes={tree} current={place.path} onOpen={(p) => useCanvasView.getState().go({ ...place, path: p, anchor: null })} />
         </nav>
         <div className="min-w-0 flex-1 overflow-y-auto p-4">
-          {bridge ? <Doc key={`${place.path}#${rev}`} canvas={canvas} place={place} bridge={bridge} /> : <Spinner />}
+          {!bridge ? <Spinner /> : isApp ? (
+            <Tabs value={tab} onValueChange={(v) => setTab(v as 'app' | 'about')} className="flex flex-col gap-3">
+              <TabsList aria-label="App canvas" className="self-start">
+                <TabsTrigger value="app">App</TabsTrigger>
+                <TabsTrigger value="about">About</TabsTrigger>
+              </TabsList>
+              <TabsContent value="app">
+                {control ? <AppView canvas={canvas} bridge={bridge} home={control.home} folder={control.folder} onChat={(t) => void startChat(t)} /> : null}
+              </TabsContent>
+              <TabsContent value="about">
+                <Doc key={`${place.path}#${rev}`} canvas={canvas} place={place} bridge={bridge} />
+              </TabsContent>
+            </Tabs>
+          ) : <Doc key={`${place.path}#${rev}`} canvas={canvas} place={place} bridge={bridge} />}
         </div>
       </div>
     </div>

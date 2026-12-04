@@ -10,7 +10,7 @@ import { writeDadFiles } from './staging.ts';
  * Runs `dad-bridge <command>` (a constant word) with one JSON line on stdin. Returns the error
  * message or null, and the `output` field of the done event.
  */
-async function helperRun(bridge: string, command: 'open' | 'check-agent' | 'git' | 'title' | 'doctor' | 'toolsets' | 'skills' | 'oauth' | 'chatgpt' | 'search-test' | 'canvas-read', request: object): Promise<{ error: string | null; output: string; done: Record<string, unknown> }> {
+async function helperRun(bridge: string, command: 'open' | 'check-agent' | 'git' | 'title' | 'doctor' | 'toolsets' | 'skills' | 'oauth' | 'chatgpt' | 'search-test' | 'canvas-read' | 'canvas-call', request: object): Promise<{ error: string | null; output: string; done: Record<string, unknown> }> {
   const proc = await spawnHelper(bridge, [command]);
   let error: string | null = null;
   let done = false;
@@ -99,6 +99,16 @@ export async function canvasRead(bridge: string, root: string, path: string, max
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
+}
+
+/** What `dad-bridge canvas-call` needs besides the tool (bridge/canvascall.go). */
+export interface CanvasCallBase { toolsDir: string; uv: string; envFile: string; uvCache: string; uvPython: string; searchUrl: string }
+
+/** One tool call of an app canvas (roadmap 0.8 milestone 21); the tool's output text. */
+export async function canvasCall(bridge: string, base: CanvasCallBase, tool: string, args: Record<string, unknown>, cwd: string): Promise<string> {
+  const r = await helperRun(bridge, 'canvas-call', { ...base, tool, args, cwd });
+  if (r.error) throw new Error(r.error);
+  return r.output;
 }
 
 /** The skills of every agent of a file (`docker-agent debug skills --json`, run in the chat folder `dir`). */

@@ -5,7 +5,7 @@
 // text into the composer).
 import type { ElementNode, OpenUIError, ParseResult } from '@openuidev/lang-core';
 import { Renderer } from '@openuidev/react-lang';
-import { ChevronDown, ChevronRight, CircleAlert, Code, Copy } from 'lucide-react';
+import { ChevronDown, ChevronRight, CircleAlert, Code, Copy, LayoutTemplate } from 'lucide-react';
 import { Component, createContext, memo, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { parseBlock, openuiText } from '../client/openui-text.ts';
 import { copyText } from '../platform/clipboard.ts';
@@ -13,6 +13,7 @@ import { useConversations } from '../stores/conversations.ts';
 import { useOpenUIState } from '../stores/openui-state.ts';
 import { useToasts } from '../stores/toasts.ts';
 import { Button } from '../ui/kit/button.tsx';
+import { SaveAsCanvasDialog } from '../ui/canvases/SaveAsCanvas.tsx';
 import { openLink } from '../ui/links.tsx';
 import { CodeBlock } from '../ui/Markdown.tsx';
 import { BlockActionsContext, dadLibrary } from './components.tsx';
@@ -153,6 +154,7 @@ export const OpenUIBlock = memo(function OpenUIBlock({ source, closed, done, blo
   const [showSource, setShowSource] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const [listOpen, setListOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const streaming = !closed && !done;
   const markLive = useOpenUIState((s) => s.markLive);
   useEffect(() => {
@@ -247,6 +249,11 @@ export const OpenUIBlock = memo(function OpenUIBlock({ source, closed, done, blo
             {showSource ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
             <Code aria-hidden /> Source
           </Button>
+          {!reply.actionsOff && !plain && !failed && !tooLarge && closed ? (
+            <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[11px]" aria-label="Save as canvas" title="Save as canvas" onClick={() => setSaving(true)}>
+              <LayoutTemplate aria-hidden />
+            </Button>
+          ) : null}
           <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[11px]" aria-label="Copy source" title="Copy source" onClick={() => void copyText(source)}>
             <Copy aria-hidden />
           </Button>
@@ -254,6 +261,7 @@ export const OpenUIBlock = memo(function OpenUIBlock({ source, closed, done, blo
       </div>
       {listOpen && problems.length ? <ErrorList errors={problems} /> : null}
       {showSource ? <CodeBlock code={source} /> : null}
+      {saving ? <SaveAsCanvasDialog source={source} folder={useConversations.getState().open[chatId]?.folder ?? null} onClose={() => setSaving(false)} /> : null}
     </div>
   );
 });
