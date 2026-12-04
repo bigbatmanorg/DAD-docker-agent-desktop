@@ -1643,7 +1643,7 @@ Done when:
 Check on Windows: the accent setting saved and applied after a restart, and the contrast test
 run there; layout and colours not verified on Windows.
 
-Milestone 22 is built last (after milestone 23). Release milestones 16–23 together:
+Milestone 22 is built last (after milestones 23 and 24). Release milestones 16–24 together:
 `npm run release -- minor` (0.8.0), then the report in `docs/PROGRESS.md`.
 
 ## Also in v0.8.0 (every provider, easy to choose and set up)
@@ -1768,9 +1768,10 @@ Done when:
 Check on Windows: a key provider added and tested; local discovery with a fake server; Bedrock
 profile path with spaces in the user folder; layout not verified on Windows.
 
-Milestone 23 ends with a commit and a push; then milestone 22, then the 0.8.0 release.
+Milestone 23 ends with a commit and a push; then milestone 24, then milestone 22, then the 0.8.0
+release.
 
-## Next (instruction files: what is read from where, what is saved where)
+## Also in v0.8.0 (instruction files: what is read from where, what is saved where)
 
 Asked for by the user on 2026-12-04:
 
@@ -1779,13 +1780,14 @@ Asked for by the user on 2026-12-04:
 > define something for my other agents and want it applied everywhere, DAD's agents must follow
 > it too.
 
-Planned on 2026-12-04. Release not decided yet (0.8.0 before milestone 22, or after 0.8.0).
+Planned on 2026-12-04. The same day the user moved it into the 0.8.0 release ("Add to 0.8.0").
+It is built after milestone 23 and before milestone 22, so the polish covers the new screens.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 24. Instruction files and where things are saved | not decided | planned |
+| 24. Instruction files and where things are saved | 0.8.0 | planned |
 
-### Milestone 24 — Instruction files and where things are saved
+### Milestone 24 — Instruction files and where things are saved (0.8.0)
 
 Goal: DAD's agents read one clear stack of instruction files, the user's rules for all their
 coding agents included, without loading the same text twice; the user sees and controls the
@@ -1879,6 +1881,8 @@ files deduplicate with LF copies; layout not verified on Windows.
 
 Out of scope: expanding `@file` imports, Cursor and other editor rule folders, nested files below
 the folder (`add_prompt_files_depth`), project-scoped memory (decided against on 2026-12-03).
+
+Milestone 24 ends with a commit and a push; then milestone 22, then the 0.8.0 release.
 
 ## After 0.6
 

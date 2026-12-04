@@ -16,7 +16,7 @@ day, and milestone 22 (interface polish and an accent colour setting), also move
 and built last, and milestone 23 (every docker-agent provider in a searchable gallery, set up
 and tested from Settings), moved into 0.8.0 too and built before milestone 22. Milestone 24
 (instruction files: which `AGENTS.md`/`CLAUDE.md` are read from where, and where agents save
-rules) is planned; its release is not decided yet. "After 0.6"
+rules) was moved into 0.8.0 the same day and is built after milestone 23, before milestone 22. "After 0.6"
 in `docs/ROADMAP.md` lists further candidates, to be planned with the user. Finished plans are also in
 `docs/ROADMAP-0.2.md`, `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 
@@ -166,7 +166,7 @@ On 2026-12-04 the user gave the go-ahead to build milestones 16–19 and to rele
 0.8.0 ("build all what we were talking about and release it together"; "include them in the
 release altogether"), and later the same day added milestones 20 and 21 to that release ("add
 also 20 and 21 to release") then milestone 22 ("add also milestone 22 to release") and milestone 23 ("add also milestone 23
-to release"), under
+to release") and milestone 24 ("Add to 0.8.0"), under
 the same rules: local checks per milestone, a commit and a push to
 `master` after each, then one release with the CI suites and the self-update check.
 
