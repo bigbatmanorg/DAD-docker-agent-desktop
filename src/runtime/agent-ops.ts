@@ -74,8 +74,11 @@ export async function generateTitle(bridge: string, req: EngineRun & { file: str
   return r.output;
 }
 
-/** `docker-agent doctor` through `dad-bridge doctor` (0.5 milestone 9); code != 0: issues found. */
-export async function runDoctor(bridge: string, req: EngineRun & { file: string }): Promise<{ output: string; stderr: string; code: number }> {
+/**
+ * `docker-agent doctor` through `dad-bridge doctor` (0.5 milestone 9); code != 0: issues found.
+ * With `computer` the bridge appends DAD's "Browser use" and "Computer use" lines (0.8 milestone 18).
+ */
+export async function runDoctor(bridge: string, req: EngineRun & { file: string; computer?: { agentBrowser: string; agentDesktop: string; browserHome: string; desktopHome: string } }): Promise<{ output: string; stderr: string; code: number }> {
   const r = await helperRun(bridge, 'doctor', req);
   if (r.error) throw new Error(r.error);
   return { output: r.output, stderr: String(r.done.stderr ?? ''), code: Number(r.done.code ?? 0) };

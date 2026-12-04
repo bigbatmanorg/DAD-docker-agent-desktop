@@ -137,6 +137,7 @@ function TeamNodeView({ node, depth }: { node: TeamNode; depth: number }) {
           <span className="font-medium">{node.name}</span>
           <span className="font-mono text-[11px] text-muted-foreground">{node.model && node.model !== 'auto' ? node.model : 'default model'}</span>
           {node.tools.map((t) => <Badge key={t} variant="outline" className="text-[10px]">{t}</Badge>)}
+          {node.computer.map((k) => <Badge key={k} variant="primary" className="text-[10px]" title={k === 'browser' ? 'Drives a web browser (agent-browser)' : 'Operates desktop apps (agent-desktop)'}>{k === 'browser' ? 'Browser' : 'Computer'}</Badge>)}
           {node.mcp ? <Badge variant="outline" className="text-[10px]">{node.mcp} MCP</Badge> : null}
           {node.groups.map((g) => <Badge key={`g-${g}`} variant="primary" className="text-[10px]" title="Script-tool group">tools: {g}</Badge>)}
         </div>

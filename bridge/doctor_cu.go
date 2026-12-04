@@ -1,0 +1,142 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+)
+
+// computerUseRequest names the pinned browser and desktop programs and their state folders
+// (roadmap 0.8 milestone 18). Every field is optional; a set path must be absolute.
+type computerUseRequest struct {
+	AgentBrowser string `json:"agentBrowser"`
+	AgentDesktop string `json:"agentDesktop"`
+	BrowserHome  string `json:"browserHome"`
+	DesktopHome  string `json:"desktopHome"`
+}
+
+func (c computerUseRequest) validate() error {
+	for _, p := range []string{c.AgentBrowser, c.AgentDesktop, c.BrowserHome, c.DesktopHome} {
+		if p != "" && !filepath.IsAbs(p) {
+			return fmt.Errorf("every path must be absolute")
+		}
+	}
+	return nil
+}
+
+func (c computerUseRequest) any() bool {
+	return c.AgentBrowser != "" || c.AgentDesktop != ""
+}
+
+func isFile(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.Mode().IsRegular()
+}
+
+// desktopStatusLimit bounds `agent-desktop status` (it asks the accessibility bus).
+var desktopStatusLimit = 20 * time.Second
+
+// computerUseReport is the doctor's "Browser use" and "Computer use" lines: whether the pinned
+// programs are there (DAD checks their sha256 when it downloads them), whether Chrome for Testing
+// is installed, and agent-desktop's own status (accessibility permission; on Linux the session
+// type). DAD installs no system libraries; what is missing is said with the command to run.
+func computerUseReport(c computerUseRequest) string {
+	var b strings.Builder
+	b.WriteString("\nDAD: browser and computer use\n")
+	if c.AgentBrowser != "" {
+		switch {
+		case !isFile(c.AgentBrowser):
+			b.WriteString("  Browser use: agent-browser is not downloaded yet (DAD downloads it at the next runtime start)\n")
+		case c.BrowserHome != "" && chromeIn(c.BrowserHome) == "":
+			b.WriteString("  Browser use: agent-browser ready; Chrome for Testing is not installed yet (DAD installs it in the background)\n")
+		default:
+			b.WriteString("  Browser use: ready (agent-browser and Chrome for Testing)\n")
+		}
+	}
+	if c.AgentDesktop != "" {
+		if !isFile(c.AgentDesktop) {
+			b.WriteString("  Computer use: agent-desktop is not downloaded yet (DAD downloads it at the next runtime start)\n")
+		} else {
+			b.WriteString("  Computer use: " + desktopStatusLine(c) + "\n")
+		}
+	}
+	return b.String()
+}
+
+func desktopStatusLine(c computerUseRequest) string {
+	ctx, cancel := context.WithTimeout(context.Background(), desktopStatusLimit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, c.AgentDesktop, "status")
+	cmd.Env = os.Environ()
+	if c.DesktopHome != "" {
+		cmd.Env = append(cmd.Env, "AGENT_DESKTOP_HOME="+c.DesktopHome)
+	}
+	hideWindow(cmd)
+	raw, err := cmd.Output()
+	session := ""
+	if runtime.GOOS == "linux" {
+		t := os.Getenv("XDG_SESSION_TYPE")
+		if t == "" {
+			if os.Getenv("WAYLAND_DISPLAY") != "" {
+				t = "wayland"
+			} else if os.Getenv("DISPLAY") != "" {
+				t = "x11"
+			} else {
+				t = "none"
+			}
+		}
+		session = "; session " + t
+	}
+	if ctx.Err() != nil {
+		return "agent-desktop status did not answer within " + desktopStatusLimit.String() + session
+	}
+	var st struct {
+		OK   bool `json:"ok"`
+		Data struct {
+			Permissions struct {
+				Accessibility struct {
+					State string `json:"state"`
+				} `json:"accessibility"`
+			} `json:"permissions"`
+			Privacy struct {
+				OK bool `json:"ok"`
+			} `json:"state_root_privacy"`
+		} `json:"data"`
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if jerr := json.Unmarshal(raw, &st); jerr != nil || !st.OK {
+		msg := st.Error.Message
+		if msg == "" && err != nil {
+			msg = err.Error()
+		}
+		if msg == "" {
+			msg = "no status"
+		}
+		line := "agent-desktop status failed: " + shorten(msg, 300) + session
+		if runtime.GOOS == "linux" {
+			line += " (accessibility needs AT-SPI: install at-spi2-core and turn it on with `gsettings set org.gnome.desktop.interface toolkit-accessibility true`)"
+		}
+		return line
+	}
+	acc := st.Data.Permissions.Accessibility.State
+	line := "ready; accessibility " + acc + session
+	if acc != "granted" && acc != "not_required" {
+		if runtime.GOOS == "linux" {
+			line += " (turn AT-SPI on: `gsettings set org.gnome.desktop.interface toolkit-accessibility true`, then log in again)"
+		} else {
+			line += " (see agent-desktop's platform skill)"
+		}
+	}
+	if !st.Data.Privacy.OK {
+		line += "; its state folder is readable by others"
+	}
+	return line
+}

@@ -2,6 +2,7 @@
 // team tree from the root through `sub_agents`, each member with its built-in toolsets as chips.
 // MCP servers are listed by McpPanel and skills by SkillsPanel, so they are not chips here.
 import type { AgentFileConfig } from '../client/api.ts';
+import { computerUseOf } from './computer-use.ts';
 import { scriptGroupOf } from './scripttools.ts';
 
 export interface TeamNode {
@@ -10,8 +11,10 @@ export interface TeamNode {
   model: string;
   /** Built-in toolset types in file order, without duplicates (filesystem, shell, memory, …). */
   tools: string[];
-  /** Number of MCP toolsets of this member, script-tool groups not counted. */
+  /** Number of MCP toolsets of this member, script-tool groups and browser/desktop not counted. */
   mcp: number;
+  /** Browser use and computer use (milestone 18), in that order. */
+  computer: ('browser' | 'desktop')[];
   /** Script-tool groups this member uses (milestone 17). */
   groups: string[];
   children: TeamNode[];
@@ -36,7 +39,8 @@ export function teamTree(config: AgentFileConfig | null | undefined): TeamNode[]
       description: m.description ?? '',
       model: m.model ?? '',
       tools: [...new Set(types)],
-      mcp: (m.toolsets ?? []).filter((t) => t.type === 'mcp' && !scriptGroupOf(t)).length,
+      mcp: (m.toolsets ?? []).filter((t) => t.type === 'mcp' && !scriptGroupOf(t) && !computerUseOf(t)).length,
+      computer: (['browser', 'desktop'] as const).filter((k) => (m.toolsets ?? []).some((t) => computerUseOf(t) === k)),
       groups: (m.toolsets ?? []).map(scriptGroupOf).filter((g): g is string => !!g),
       children: (m.sub_agents ?? []).map(node).filter((n): n is TeamNode => !!n),
     };

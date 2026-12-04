@@ -38,3 +38,12 @@ test('script-tool groups are chips, not MCP servers', () => {
   ] }] });
   expect(root).toMatchObject({ groups: ['web'], mcp: 2 });
 });
+
+test('browser and desktop are chips, not MCP servers', () => {
+  const [root] = teamTree({ agents: [{ Name: 'root', toolsets: [
+    { type: 'mcp', command: 'agent-desktop', args: ['mcp'] },
+    { type: 'mcp', command: 'C:\\x\\agent-browser.exe', args: ['mcp'] },
+    { type: 'mcp', command: 'npx', args: ['x'] },
+  ] }] });
+  expect(root).toMatchObject({ computer: ['browser', 'desktop'], mcp: 1 });
+});

@@ -4,7 +4,9 @@ import { RowErrorBoundary } from '../ErrorBoundary.tsx';
 import { AlertTriangle, Bot, Brain, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleSlash, CircleX, Copy, GitBranch, Pencil, HelpCircle, Info, Link2Off, ShieldQuestion, Terminal, User, Wrench } from 'lucide-react';
 import { shownAttachments } from '../../client/attachments.ts';
 import { AttachmentChips } from './AttachmentChips.tsx';
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
+import { toolImages } from '../../client/tool-images.ts';
+import { Dialog, DialogContent, DialogTitle } from '../kit/dialog.tsx';
 import { MEMORY_TOOLS, memorySummary, useMemory } from '../../runtime/memory.ts';
 import type { TimelineItem } from '../../client/reducer.ts';
 import { copyText } from '../../platform/clipboard.ts';
@@ -325,7 +327,33 @@ export const ToolItem = memo(function ToolItem({ item, ...d }: { item: ItemOf<'t
   );
 });
 
-/** The details of a tool call: arguments, blocked message, live output, result. */
+/** Screenshots a tool returned (milestone 18): thumbnails, full size in a dialog on click. */
+function ToolImages({ item }: { item: ItemOf<'tool'> }) {
+  const images = useMemo(() => toolImages(item.result), [item.result]);
+  const [open, setOpen] = useState<number | null>(null);
+  if (!images.length) return null;
+  const name = item.name || 'the tool';
+  return (
+    <div>
+      <div className="mb-1 text-[11px] font-medium text-muted-foreground">{images.length === 1 ? 'Image' : `Images (${images.length})`}</div>
+      <div className="flex flex-wrap gap-1.5">
+        {images.map((src, i) => (
+          <button key={i} type="button" className="overflow-hidden rounded border hover:ring-2 hover:ring-ring" aria-label={`Open image ${i + 1} of ${name}`} onClick={() => setOpen(i)}>
+            <img src={src} alt={`Image ${i + 1} from ${name}`} className="max-h-32 max-w-48 object-contain" />
+          </button>
+        ))}
+      </div>
+      <Dialog open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>
+        <DialogContent wide className="max-w-[90vw]">
+          <DialogTitle>Image {open === null ? '' : open + 1} from {name}</DialogTitle>
+          {open !== null ? <img src={images[open]} alt={`Image ${open + 1} from ${name}`} className="max-h-[75vh] w-auto max-w-full object-contain" /> : null}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+/** The details of a tool call: arguments, blocked message, live output, result, images. */
 export function ToolBody({ item }: { item: ItemOf<'tool'> }) {
   return (
         <div className="flex flex-col gap-2 border-t px-2.5 py-2">
@@ -351,6 +379,7 @@ export function ToolBody({ item }: { item: ItemOf<'tool'> }) {
               <Bounded text={item.response} />
             </div>
           ) : null}
+          <ToolImages item={item} />
         </div>
   );
 }

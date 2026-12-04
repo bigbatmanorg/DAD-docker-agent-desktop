@@ -14,7 +14,9 @@ import { basename, join } from '../platform/paths.ts';
 import { effectiveDefault } from '../runtime/agent-files.ts';
 import { engineRun, runDoctor } from '../runtime/agent-ops.ts';
 import { logLines } from '../runtime/diagnostics.ts';
+import { browserHome, desktopHome } from '../runtime/computer-use.ts';
 import { engineEnv, engineSetup } from '../runtime/engine-config.ts';
+import { pinnedToolPath } from '../provision/tools.ts';
 import { stagedAgentsDir } from '../runtime/staging.ts';
 import { useAgents } from '../stores/agents.ts';
 import { errText } from '../stores/conversations.ts';
@@ -144,7 +146,10 @@ function DoctorTab({ folder: initial }: { folder: string | null }) {
       const settings = useSettings.getState().settings;
       // The folder's default agent as staged for its runtime: docker-agent checks what it needs too.
       const file = agent && project?.projectDir ? join(stagedAgentsDir(project.projectDir, hostPid()), `${agent}.yaml`) : '';
-      const r = await runDoctor(app.bridge, { ...(await engineRun(app.home, app.runtime, engineEnv(app.home, engineSetup(settings)), folder)), file: file && (await exists(file)) ? file : '' });
+      const r = await runDoctor(app.bridge, { ...(await engineRun(app.home, app.runtime, engineEnv(app.home, engineSetup(settings)), folder)), file: file && (await exists(file)) ? file : '', computer: {
+        agentBrowser: pinnedToolPath(app.home, 'agent-browser'), agentDesktop: pinnedToolPath(app.home, 'agent-desktop'),
+        browserHome: browserHome(app.home), desktopHome: desktopHome(app.home),
+      } });
       setResult(r);
       await log(`diagnostics: doctor ran for ${folder} exit=${r.code}`);
     } catch (e) {
