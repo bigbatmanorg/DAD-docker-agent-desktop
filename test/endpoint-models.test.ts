@@ -11,7 +11,7 @@ const req: EndpointRequest = { baseUrl: 'http://h:1/v1/', keyVar: null, envFile:
 beforeEach(() => useEndpointModels.setState({ lists: {}, runner: null }));
 
 describe('endpointRequests', () => {
-  test('one per custom endpoint; the key variable as saved', () => {
+  test('one per custom endpoint and per listable catalog provider; the key variable as saved', () => {
     const s = {
       providers: [
         { id: 'anthropic', kind: 'catalog' as const, keyVar: 'ANTHROPIC_API_KEY' },
@@ -22,8 +22,10 @@ describe('endpointRequests', () => {
     };
     expect(endpointRequests(s, null)).toEqual([]);
     const r = endpointRequests(s, '/h');
-    expect(r.map((x) => [x.provider.id, x.req.baseUrl, x.req.keyVar])).toEqual([['a', 'http://x/v1', 'DAD_KEY_A'], ['b', 'http://y/v1', null]]);
-    expect(r[0]!.req.envFile.replace(/\\/g, '/')).toBe('/h/.env');
+    expect(r.map((x) => [x.provider.id, x.req.baseUrl, x.req.keyVar, x.req.api])).toEqual([
+      ['anthropic', 'https://api.anthropic.com', 'ANTHROPIC_API_KEY', 'anthropic'], ['a', 'http://x/v1', 'DAD_KEY_A', undefined], ['b', 'http://y/v1', null, undefined],
+    ]);
+    expect(r[1]!.req.envFile.replace(/\\/g, '/')).toBe('/h/.env');
   });
 });
 

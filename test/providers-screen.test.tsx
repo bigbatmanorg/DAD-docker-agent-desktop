@@ -60,7 +60,7 @@ describe('Providers screen', () => {
   test('Add provider: a custom endpoint with Test (typed key on stdin), saved with its own key variable', async () => {
     render(<Providers settings={settings} savedKeys={new Set()} onSave={onSave} />);
     fireEvent.click(screen.getByText('Add provider'));
-    fireEvent.click(screen.getByRole('tab', { name: 'Custom endpoint' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Custom endpoint' }));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'GPU box' } });
     fireEvent.change(screen.getByLabelText('Base URL'), { target: { value: 'http://gpu:8000/v1' } });
     fireEvent.change(screen.getByLabelText(/API key/), { target: { value: 'typed-key' } });
@@ -84,7 +84,7 @@ describe('Providers screen', () => {
     const empty = { providers: [], defaultModel: null };
     render(<Providers settings={empty} savedKeys={new Set()} onSave={onSave} />);
     expect(screen.getByText('Choose a model provider')).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: 'Custom endpoint' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Custom endpoint' }));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Local' } });
     fireEvent.change(screen.getByLabelText('Base URL'), { target: { value: 'http://h/v1' } });
     fireEvent.change(screen.getByLabelText('Default model'), { target: { value: 'brain' } });

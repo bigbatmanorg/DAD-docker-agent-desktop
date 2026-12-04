@@ -136,7 +136,7 @@ describe('several providers (0.5 milestone 2)', () => {
     defaultModel: 'local-a/m1',
   };
   test('groups models by provider and lists every endpoint', async () => {
-    runner.mockImplementation(async (req: { baseUrl: string }) => (req.baseUrl.includes('//a/') ? ['m1'] : ['m2', 'm3']));
+    runner.mockImplementation(async (req: { baseUrl: string; api?: string }) => (req.api === 'anthropic' ? ['claude-x', 'claude-sonnet-5'] : req.baseUrl.includes('//a/') ? ['m1'] : ['m2', 'm3']));
     useSettings.setState({ settings: { ...DEFAULT_SETTINGS, ...two } });
     render(<ModelMenu entry={entry()} />);
     fireEvent.click(screen.getByLabelText('Model'));
@@ -144,8 +144,10 @@ describe('several providers (0.5 milestone 2)', () => {
     const group = (name: string) => [...screen.getByRole('group', { name }).querySelectorAll('button span.break-all')].map((x) => x.textContent);
     expect(group('Local A')).toEqual(['local-a/m1']);
     expect(group('Local B')).toEqual(['local-b/m2', 'local-b/m3']);
-    expect(group('anthropic')).toEqual(['anthropic/claude-sonnet-5']);
-    expect(runner).toHaveBeenCalledTimes(2);
+    // Milestone 23: a catalog provider lists its models too, the catalog default first.
+    await screen.findByText('anthropic/claude-x');
+    expect(group('anthropic')).toEqual(['anthropic/claude-sonnet-5', 'anthropic/claude-x']);
+    expect(runner).toHaveBeenCalledTimes(3);
     fireEvent.click(screen.getByText('local-b/m2'));
     await waitFor(() => expect(useConversations.getState().folders[F]?.chats.s1?.model).toBe('local-b/m2'));
   });

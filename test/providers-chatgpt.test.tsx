@@ -77,8 +77,7 @@ describe('ChatGPT provider', () => {
 
   test('first run: choosing chatgpt shows Sign in instead of a key field; sign in, the plan\'s first model, save', async () => {
     render(<Providers settings={{ providers: [], defaultModel: null }} savedKeys={new Set()} onSave={onSave} />);
-    fireEvent.click(screen.getByRole('combobox', { name: 'Provider' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'chatgpt' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose ChatGPT' }));
     expect(screen.queryByLabelText(/API key/)).toBeNull();
     // No catalog guess before the sign-in: ChatGPT's models come from the account only.
     expect((screen.getByLabelText('Default model') as HTMLInputElement).value).toBe('');
@@ -126,8 +125,7 @@ describe('ChatGPT provider', () => {
 
   test('a provider without a catalog default model asks for the model', async () => {
     render(<Providers settings={{ providers: [], defaultModel: null }} savedKeys={new Set()} onSave={onSave} />);
-    fireEvent.click(screen.getByRole('combobox', { name: 'Provider' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'xai' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose xAI' }));
     expect((screen.getByLabelText('Default model') as HTMLInputElement).value).toBe('');
     fireEvent.change(screen.getByLabelText(/API key/), { target: { value: 'xai-test' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));

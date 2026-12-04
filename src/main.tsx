@@ -29,7 +29,7 @@ import { useWorkspace, type WorkspaceActions } from './stores/workspace.ts';
 import { removeFromSidebar, setFolderCollapsed, type FolderOps } from './runtime/folder-ops.ts';
 import { openNewWindow } from './platform/app.ts';
 import { openInFolder } from './runtime/agent-ops.ts';
-import { helperListModels, useEndpointModels } from './runtime/endpoint-models.ts';
+import { helperListModels, helperProviderCheck, useEndpointModels } from './runtime/endpoint-models.ts';
 import { helperMemory, useMemory } from './runtime/memory.ts';
 import { memoryDbPath } from './runtime/engine-config.ts';
 import { useStartup } from './stores/startup.ts';
@@ -159,7 +159,7 @@ async function provision(focus: string | null): Promise<void> {
       toolsPublished: async () => void (await ensurePinnedTool(home, bridge, 'uv')),
     });
     useAgents.setState({ app: { home, bridge, runtime: runtime.path }, setInstructions });
-    useEndpointModels.getState().setRunner(helperListModels(bridge));
+    useEndpointModels.getState().setRunner(helperListModels(bridge), helperProviderCheck(bridge));
     useMemory.getState().setup(memoryDbPath(home), helperMemory(bridge));
     if (!providersConfigured(useSettings.getState().settings)) {
       ui().set({ phase: 'provider', progress: null, savedKeys: await savedKeyNames(home) });

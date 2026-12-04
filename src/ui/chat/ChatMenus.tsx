@@ -82,15 +82,17 @@ export function ModelList({ chosen, onPick, chatModels, chatNote, noDefault }: {
   const groups: ModelGroup[] = [];
   for (const p of settings.providers) {
     if (p.kind === 'environment') continue;
-    const req = p.kind === 'custom' ? endpoints.find((e) => e.provider.id === p.id)?.req : undefined;
+    const req = endpoints.find((e) => e.provider.id === p.id)?.req;
     const own = req ? lists[endpointKey(req)] : undefined;
-    // A catalog provider has no list before a chat ran; its catalog default model is offered.
+    // A catalog provider offers its catalog default model first, then what its list API names
+    // (milestone 23); without a list only the default.
     const starter = p.kind === 'catalog' ? catalogDefaultModel(p.id) : null;
     const signIn = p.kind === 'catalog' && SIGN_IN_PROVIDERS.has(p.id);
-    const listed = p.kind === 'custom' ? (own?.ids ?? []).map((id) => `${p.id}/${id}`)
+    const ownRefs = (own?.ids ?? []).map((id) => `${p.id}/${id}`);
+    const listed = p.kind === 'custom' ? ownRefs
       // A sign-in provider offers only what the account lists, never a catalog guess.
       : signIn ? (chatgpt.ids ?? []).map((id) => `${p.id}/${id}`)
-      : starter ? [`${p.id}/${starter}`] : [];
+      : [...new Set([...(starter ? [`${p.id}/${starter}`] : []), ...ownRefs])];
     const fromChat = chatRefs.filter((r) => refProvider(r) === p.id && !listed.includes(r));
     groups.push({
       id: p.id, label: providerLabel(p), refs: [...listed, ...fromChat],

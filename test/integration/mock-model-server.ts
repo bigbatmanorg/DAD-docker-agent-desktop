@@ -342,7 +342,9 @@ export async function startMockModelServer(opts: { scenarios?: Record<string, Mo
     req.on('data', (d) => (raw += d));
     req.on('end', () => {
       void (async () => {
-        const url = req.url ?? '';
+        // Routing ignores the query (Azure adds ?api-version=…); requests keep it.
+        const full = req.url ?? '';
+        const url = full.split('?')[0]!;
         let body: { model?: string; messages?: ChatMessage[]; stream?: boolean } = {};
         try {
           body = raw ? JSON.parse(raw) : {};
@@ -350,7 +352,7 @@ export async function startMockModelServer(opts: { scenarios?: Record<string, Mo
           res.writeHead(400).end('bad json');
           return;
         }
-        requests.push({ path: url, body, ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}) });
+        requests.push({ path: full, body, ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}) });
         // With requireKey every request must carry it (key checks of list-models and the runtime).
         if (opts.requireKey && req.headers.authorization !== `Bearer ${opts.requireKey}`) {
           res.writeHead(401, { 'content-type': 'application/json' }).end('{"error":"missing or wrong key"}');
