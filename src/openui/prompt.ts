@@ -60,5 +60,36 @@ export function openuiPrompt(): string {
   return `${specLibrary.prompt({ preamble: PREAMBLE, examples: EXAMPLES, additionalRules: RULES }).trimEnd()}\n`;
 }
 
+const APP_PREAMBLE = `# App canvases (openui-lang with tools)
+
+An app canvas is a small app the user opens on DAD's Canvases screen, outside any chat. Build it with write_canvas_file, two files in one canvas:
+
+1. \`CANVAS.md\`: frontmatter, then a short description of the app (shown under "About"):
+
+\`\`\`
+---
+title: Word counts
+description: Words per Markdown file of this folder
+kind: app
+tools: [text/word_count]
+---
+# Word counts
+...
+\`\`\`
+
+2. \`app.openui\`: one openui-lang program, without a fence, starting with \`root = Stack(...)\`. The components are the ones of your chat reference; this guide adds Query, Mutation, $variables and the built-in functions.
+
+Tools: \`tools\` lists every tool the program calls, as \`<group>/<tool>\` (the user's script tools; your tools of a group named that way) or \`web/web_search\` (arguments {query}; returns {results: [{title, url, content}]}). Write each tool name in Query and Mutation as a string literal. The app sends the arguments as JSON; the tool's output is parsed as JSON when it is JSON, otherwise it is a string, so tools that feed tables should print JSON. Use Query to read and Mutation to change. When the user first opens the app, DAD asks them to allow its tools; every Mutation asks again unless they allowed changes. Refresh intervals below 10 seconds act as 10 seconds. @ToAssistant opens a chat about the canvas.`;
+
+const APP_SECTIONS = ['## Built-in Functions', '## Query — Live Data Fetching', '## Mutation — Write Operations', '## Action — Button Behavior'];
+
+/** The guide `app_canvas_guide` returns (bridge/canvasapp.md, roadmap 0.8 milestone 21): only the tool sections of OpenUI's prompt. */
+export function openuiAppsPrompt(): string {
+  const full = specLibrary.prompt({ toolCalls: true });
+  const sections = full.split(/\n(?=## )/).filter((s) => APP_SECTIONS.some((h) => s.startsWith(h)));
+  if (sections.length !== APP_SECTIONS.length) throw new Error('the OpenUI prompt has changed: update APP_SECTIONS');
+  return `${APP_PREAMBLE}\n\n${sections.map((s) => s.trimEnd()).join('\n\n')}\n`;
+}
+
 /** Rough token estimate used for the budget (spec section 6): one token per four characters. */
 export const estimateTokens = (text: string) => Math.ceil(text.length / 4);

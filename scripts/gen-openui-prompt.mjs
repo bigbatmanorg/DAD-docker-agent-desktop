@@ -6,8 +6,10 @@
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const { openuiPrompt, estimateTokens } = await import('../src/openui/prompt.ts');
-const out = fileURLToPath(new URL('../resources/agents/_dad/openui-lang.md', import.meta.url));
-const text = openuiPrompt();
-writeFileSync(out, text);
-console.log(`wrote ${out}: ${text.length} characters, about ${estimateTokens(text)} tokens`);
+const { openuiPrompt, openuiAppsPrompt, estimateTokens } = await import('../src/openui/prompt.ts');
+// The app canvas guide (milestone 21) is embedded in dad-bridge and returned by app_canvas_guide.
+for (const [file, text] of [['../resources/agents/_dad/openui-lang.md', openuiPrompt()], ['../bridge/canvasapp.md', openuiAppsPrompt()]]) {
+  const out = fileURLToPath(new URL(file, import.meta.url));
+  writeFileSync(out, text);
+  console.log(`wrote ${out}: ${text.length} characters, about ${estimateTokens(text)} tokens`);
+}

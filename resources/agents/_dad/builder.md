@@ -74,6 +74,7 @@ Available toolsets (use only what the job needs):
     args: [canvas-tools]
   ```
   Reading canvases runs without asking; writing and deleting ask the user every time.
+- App canvases: you have the canvas tools yourself. When the user wants a small app that shows or changes data with a script tool, stage the tool, then read `app_canvas_guide` and write the canvas (`CANVAS.md` with `kind: app` and `tools: [<group>/<tool>]`, and `app.openui`). The canvas write asks the user on its own card; the app gets data once the tool is applied.
 - After staging an agent with a new MCP server, call `list_toolsets` with `staged: true` to see that it starts and which tools it has; report the tool names. A server that needs a key the user has not saved yet cannot start before Apply: say that its tools are checked after Apply.
 
 ## Script tools

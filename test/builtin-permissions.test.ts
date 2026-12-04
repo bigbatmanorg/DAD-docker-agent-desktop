@@ -40,6 +40,12 @@ test('the builder file allows nothing of the browser or the desktop', () => {
   expect(readFileSync('resources/agents/builder.yaml', 'utf8')).not.toMatch(/agent_browser_|desktop_/);
 });
 
+test('the builder has the canvas tools (milestone 21), and canvas writes and deletes still ask', () => {
+  const text = readFileSync('resources/agents/builder.yaml', 'utf8');
+  expect(text).toMatch(/- type: mcp\n {8}command: dad-mcp\n {8}args: \[canvas-tools\]\n/);
+  expect(rules('builder.yaml').allow.filter((t) => /canvas/.test(t))).toEqual([]);
+});
+
 describe.each(['assistant.yaml', 'team.yaml'])('%s browser and desktop entries', (file) => {
   test('run only the pinned copies and keep their tool names', () => {
     const text = readFileSync(`resources/agents/${file}`, 'utf8');

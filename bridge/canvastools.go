@@ -13,6 +13,7 @@ package main
 // "..", an absolute path, or any symbolic link below the layer folder.
 
 import (
+	_ "embed"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -152,6 +153,27 @@ func canvasFront(text string) (title, desc, kind string) {
 type canvasTools struct {
 	Global  string `json:"global"`
 	Project string `json:"project"`
+	// ToolsDir is DAD_TOOLS_DIR: the guide lists the script tools an app may use.
+	ToolsDir string `json:"-"`
+}
+
+// guide is app_canvas_guide's answer: the generated guide and the script tools that exist now.
+func (c *canvasTools) guide(json.RawMessage) (string, error) {
+	var b strings.Builder
+	b.WriteString(canvasAppGuide)
+	b.WriteString("\n## Tools an app can use now\n\n- web/web_search: search the web through the user's SearXNG\n")
+	entries, _ := os.ReadDir(c.ToolsDir)
+	for _, e := range entries {
+		if !e.IsDir() || !groupNameRe.MatchString(e.Name()) || c.ToolsDir == "" {
+			continue
+		}
+		for _, t := range groupTools(filepath.Join(c.ToolsDir, e.Name())) {
+			if t.Err == nil {
+				fmt.Fprintf(&b, "- %s/%s: %s\n", e.Name(), t.Name, oneLine(t.Spec.Description, 200))
+			}
+		}
+	}
+	return b.String(), nil
 }
 
 func (c *canvasTools) layerDir(layer string) (string, error) {
@@ -200,6 +222,11 @@ func (c *canvasTools) find(name, layer string) (string, string, error) {
 	return found[0], dir, nil
 }
 
+// canvasAppGuide is generated from DAD's OpenUI registry (npm run gen:openui; milestone 21).
+//
+//go:embed canvasapp.md
+var canvasAppGuide string
+
 func (c *canvasTools) tools() []mcpTool {
 	layer := map[string][2]string{"layer": {"string", "global or project; optional when only one layer has the canvas"}}
 	with := func(m map[string][2]string, more map[string][2]string) map[string][2]string {
@@ -217,13 +244,14 @@ func (c *canvasTools) tools() []mcpTool {
 		{Name: "read_canvas_file", ReadOnly: true, Description: "Read a text file of a canvas, for example CANVAS.md (the main page).", Schema: schema(with(layer, map[string][2]string{
 			"canvas": {"string", "canvas name"}, "path": {"string", "file path inside the canvas, such as CANVAS.md or docs/setup.md"},
 		}), "canvas", "path"), Call: c.read},
-		{Name: "write_canvas_file", Description: "Create or replace a text file of a canvas; creates the canvas when missing. CANVAS.md is the main page and may start with --- frontmatter (title, description). Link the canvas's documents to each other with relative Markdown links such as [Setup](setup.md). The user approves each write.", Schema: schema(map[string][2]string{
+		{Name: "write_canvas_file", Description: "Create or replace a text file of a canvas; creates the canvas when missing. CANVAS.md is the main page and may start with --- frontmatter (title, description). Link the canvas's documents to each other with relative Markdown links such as [Setup](setup.md). For an app canvas (kind: app, app.openui) read app_canvas_guide first. The user approves each write.", Schema: schema(map[string][2]string{
 			"canvas": {"string", "canvas name: lower-case letters, digits and dashes"}, "layer": {"string", "global (every folder) or project (this folder only)"},
 			"path": {"string", "file path inside the canvas"}, "text": {"string", "the complete file (at most 1 MB)"},
 		}, "canvas", "layer", "path", "text"), Call: c.write},
 		{Name: "delete_canvas_file", Description: "Delete one file of a canvas. The user approves it.", Schema: schema(with(layer, map[string][2]string{
 			"canvas": {"string", "canvas name"}, "path": {"string", "file path inside the canvas"},
 		}), "canvas", "path"), Call: c.delete},
+		{Name: "app_canvas_guide", ReadOnly: true, Description: "How to build an app canvas: a small app (kind: app, app.openui) that shows and changes data through the user's script tools. Read it before writing one; it also lists the tools an app can use.", Schema: schema(nil), Call: c.guide},
 	}
 }
 
@@ -414,6 +442,9 @@ func runCanvasTools(stdin io.Reader, stdout io.Writer) int {
 	c := &canvasTools{}
 	if raw := os.Getenv("DAD_CANVAS_DIRS"); raw != "" {
 		_ = json.Unmarshal([]byte(raw), c)
+	}
+	if d := os.Getenv("DAD_TOOLS_DIR"); filepath.IsAbs(d) {
+		c.ToolsDir = d
 	}
 	s := &mcpServer{name: "dad-canvas-tools", w: stdout, tools: c.tools}
 	s.serve(stdin)

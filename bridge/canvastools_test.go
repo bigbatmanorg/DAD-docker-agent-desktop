@@ -214,7 +214,7 @@ func TestCanvasToolsServer(t *testing.T) {
 	for _, tl := range msg.Result.Tools {
 		ro[tl.Name] = tl.Annotations["readOnlyHint"] == true
 	}
-	want := map[string]bool{"list_canvases": true, "read_canvas_file": true, "write_canvas_file": false, "delete_canvas_file": false}
+	want := map[string]bool{"list_canvases": true, "read_canvas_file": true, "write_canvas_file": false, "delete_canvas_file": false, "app_canvas_guide": true}
 	if len(ro) != len(want) {
 		t.Fatalf("tools %v", ro)
 	}
@@ -223,6 +223,29 @@ func TestCanvasToolsServer(t *testing.T) {
 			t.Fatalf("%s read-only %v, want %v", n, ro[n], r)
 		}
 	}
+}
+
+func TestCanvasAppGuide(t *testing.T) {
+	c := canvasFixture(t, false)
+	c.ToolsDir = t.TempDir()
+	os.MkdirAll(filepath.Join(c.ToolsDir, "text"), 0o755)
+	os.WriteFile(filepath.Join(c.ToolsDir, "text", "word_count.py"), []byte("# /// dad-tool\n# {\"description\": \"Count words\"}\n# ///\n"), 0o644)
+	os.WriteFile(filepath.Join(c.ToolsDir, "text", "broken.py"), []byte("print(1)\n"), 0o644)
+	for _, tl := range c.tools() {
+		if tl.Name != "app_canvas_guide" {
+			continue
+		}
+		out, err := tl.Call(nil)
+		if err != nil || !strings.HasPrefix(out, "# App canvases") || !strings.Contains(out, "## Query") || !strings.Contains(out, "## Mutation") {
+			t.Fatalf("guide: %v %.80q", err, out)
+		}
+		// The tools that exist now, a broken one left out.
+		if !strings.HasSuffix(out, "## Tools an app can use now\n\n- web/web_search: search the web through the user's SearXNG\n- text/word_count: Count words\n") {
+			t.Fatalf("tools part:\n%s", out[len(out)-200:])
+		}
+		return
+	}
+	t.Fatal("no app_canvas_guide")
 }
 
 func TestCanvasFront(t *testing.T) {

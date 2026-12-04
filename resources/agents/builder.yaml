@@ -14,6 +14,10 @@ agents:
       - type: mcp
         command: dad-mcp
         args: [agent-tools]
+      # App canvases that use a staged script tool (milestone 21). Canvas writes ask the user.
+      - type: mcp
+        command: dad-mcp
+        args: [canvas-tools]
       - type: fetch
 
 # The builder's tools read, or stage changes that reach nothing until the user clicks Apply, so

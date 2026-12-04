@@ -12,7 +12,7 @@ vi.mock('@neutralinojs/lib', () => {
 
 import { parseBlock } from '../src/client/openui-text.ts';
 import { splitResponse } from '../src/client/openui-split.ts';
-import { estimateTokens, EXAMPLES, openuiPrompt } from '../src/openui/prompt.ts';
+import { estimateTokens, EXAMPLES, openuiAppsPrompt, openuiPrompt } from '../src/openui/prompt.ts';
 import { ACTIONS, COMPONENT_NAMES } from '../src/openui/registry.ts';
 import { DAD_FILES, PLAIN_POLICY, stageAgents, type StageOps } from '../src/runtime/staging.ts';
 
@@ -22,6 +22,13 @@ describe('openui-lang.md', () => {
   test('(22) equals a fresh generation (run npm run gen:openui) and fits the budget with the policy', () => {
     expect(dad('openui-lang.md'), 'resources/agents/_dad/openui-lang.md is stale: run npm run gen:openui').toBe(openuiPrompt());
     expect(estimateTokens(dad('openui-lang.md') + dad('presentation.md'))).toBeLessThanOrEqual(4000);
+  });
+
+  test('the app canvas guide (bridge/canvasapp.md, milestone 21) equals a fresh generation and has only the tool sections', () => {
+    const guide = readFileSync(resolve('bridge/canvasapp.md'), 'utf8');
+    expect(guide, 'bridge/canvasapp.md is stale: run npm run gen:openui').toBe(openuiAppsPrompt());
+    expect(guide.split('\n').filter((l) => l.startsWith('## '))).toEqual(['## Built-in Functions', '## Query — Live Data Fetching', '## Mutation — Write Operations', '## Action — Button Behavior']);
+    expect(estimateTokens(guide)).toBeLessThanOrEqual(2000);
   });
 
   test('(23) names every registered component and action, and no other', () => {
