@@ -10,7 +10,9 @@ ChatGPT sign-in) was released on 2026-12-04 with the user's go-ahead, and 0.7.2 
 (ChatGPT models come only from the signed-in account). One real reply is still unchecked. Milestones 16–19 (0.8.0: the `builder` agent and the
 Agents overview, uv script tools served by DAD's own MCP server, browser and computer use through
 Vercel Labs' agent-browser and agent-desktop, web search through the user's SearXNG) are being
-built, to be released together as 0.8.0 (see "Releasing"). "After 0.6"
+built, to be released together as 0.8.0 (see "Releasing"). Milestones 20 and 21 (0.9.0: canvases,
+document and OpenUI app canvases in `.dad/canvases/`) are planned and wait for the user's
+go-ahead. "After 0.6"
 in `docs/ROADMAP.md` lists further candidates, to be planned with the user. Finished plans are also in
 `docs/ROADMAP-0.2.md`, `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 

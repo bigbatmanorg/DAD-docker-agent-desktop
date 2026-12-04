@@ -1311,6 +1311,174 @@ layout not verified on Windows.
 Release milestones 16–19 together: `npm run release -- minor` (0.8.0), then the report in
 `docs/PROGRESS.md`.
 
+## v0.8.0 → v0.9.0 (canvases)
+
+Asked for by the user on 2026-12-04:
+
+> Global or project canvases in DAD's hidden folder, one subfolder each. A canvas is mainly a
+> main Markdown file, nicely rendered, with documents I can click through. The second type is an
+> OpenUI canvas, like the blocks in the chat, a small app that can use MCP tools, so our local
+> MCP can put anything into it.
+
+Planned on 2026-12-04, after 0.8.0 (milestones 16–19). Not started, not approved for release: the
+work starts and the release is cut only after the user's go-ahead.
+
+**Name.** "Canvas", chosen by the user on 2026-12-04. "Artifact" is avoided: docker-agent
+uses it for agent packages (`share push/pull`), A2A task outputs and model-generated images saved
+into the workspace (`artifact_path`, `artifact_root` in stored messages; `pkg/runtime/artifacts`).
+"Canvas" appears in docker-agent v1.168.1 only as a local variable of its terminal drawing code,
+and not at all in DAD or in OpenUI's shipped code (checked on 2026-12-04).
+
+| Milestone | Version | Status |
+|---|---|---|
+| 20. Document canvases | 0.9.0 | planned |
+| 21. App canvases (OpenUI with tool data) | 0.9.0 | planned |
+
+### Milestone 20 — Document canvases (0.9.0)
+
+Goal: agents create and update canvases, folders of Markdown documents with a main page; DAD
+shows them on a Canvases screen where the user clicks through the documents.
+
+Design (update architecture sections 3, 5, 6, 9 and 10 in the first commit):
+
+- **Where.** Global: `DAD_HOME/canvases/<name>/`. Project: `<folder>/.dad/canvases/<name>/`
+  (project-trust rules as for project agents: written only while the folder's `projectAgents`
+  is `allow`). `<name>` matches `[a-z0-9][a-z0-9-]*`. A canvas folder holds `CANVAS.md` (the
+  main page) and any other files in subfolders. `CANVAS.md` may start with frontmatter:
+  `title`, `description`, `kind: document` (default) or `kind: app` (milestone 21). Unknown keys
+  are kept.
+- **Canvases screen.** A list per layer (global, this folder) with title, description, layer
+  label and last change, and a view that renders `CANVAS.md` with the reply renderer
+  (`src/ui/Markdown.tsx`, sanitized; rule 8). Links: a relative link to a `.md` file inside the
+  same canvas opens that document in the view (back/forward and a breadcrumb; `#heading`
+  anchors scroll); a link to another file inside the canvas opens it in the file viewer
+  (milestone 10: text, images as `data:` URLs); a link that leaves the canvas folder (`..`,
+  absolute path, symlink out) is refused; `http(s)` links behave as in chat. Relative images
+  inside the canvas show inline (`data:` URLs, 10 MB cap, CSP unchanged). A side list shows the
+  canvas's documents as a tree. `openui-lang` fences in a canvas document render as in chat
+  (milestone 14), with no data actions.
+- **Actions.** **Change with agent** opens a chat in the selected folder with one line of
+  context ("Change canvas `X` (global layer)"); Open in editor; Reveal folder; Delete
+  (confirmed). The canvas reloads when its files change (polling the folder's modification
+  times while it is open, like the file browser).
+- **`dad-bridge canvas-tools`**: a stdio MCP server (milestone 16's JSON-RPC code), command
+  `${env.DAD_BRIDGE}`, args `[canvas-tools]`; every runtime start sets `DAD_CANVAS_DIRS`
+  (global folder, and the project folder when allowed). Tools: `list_canvases`,
+  `read_canvas_file(canvas, path)`, `write_canvas_file(canvas, layer, path, text)` (creates the
+  canvas when missing; atomic write; path checks as above; 1 MB per file),
+  `delete_canvas_file(canvas, path)`. Read tools run without asking. Writing and deleting ask
+  (rule 9), with the path and a diff in the approval card.
+- **Agents.** `assistant` and the `team` lead get the toolset, and one instruction line: when
+  the user asks for a lasting document, report, plan or guide, put it in a canvas and link its
+  main page in the reply; a long answer in chat stays in chat unless the user asks. Chat links
+  of the form `canvas:<layer>/<name>[/<path>]` open the Canvases screen there.
+- **Diagrams.** Not included: Mermaid stays "Not planned" (decided by the user on 2026-12-03)
+  unless the user changes that for canvases. Charts and tables come from OpenUI blocks.
+
+Steps:
+
+1. **Fact check**: the folder layout works on Windows (CRLF Markdown, names with spaces in the
+   project path, long paths under `.dad`); `canvas:` links survive the reply renderer's
+   sanitizer.
+2. `bridge/canvastools.go` with Go tests: each tool, path refusal (`..`, absolute, symlink out,
+   other canvas), project layer refused when not allowed, size cap, atomic write.
+3. Canvas store (`src/stores/canvases.ts`) with unit tests: listing, frontmatter (unknown keys
+   kept), link resolution inside a canvas.
+4. Canvases screen, document view, link navigation, file tree; component tests.
+5. Built-in agent files and instruction line; runtime env; `check-agent` passes.
+
+Done when:
+
+- [ ] Go, unit and component tests above; `npm run typecheck`, `npm test`.
+- [ ] Integration test (mock model): the assistant writes a two-document canvas after approval,
+      the reply links it, the screen lists it, a click on the second document opens it.
+- [ ] Real check with the dev model: "write a short onboarding guide for this project as a
+      canvas with a main page and two linked pages".
+- [ ] Linux GUI check: list, navigation, back, a refused outside link, Change with agent.
+
+Check on Windows: a project canvas in a folder path with spaces; CRLF documents; navigation and
+an image; layout not verified on Windows.
+
+Milestone 20 ends with a commit and a push; 0.9.0 is released after milestone 21.
+
+### Milestone 21 — App canvases: OpenUI with tool data (0.9.0)
+
+Goal: a canvas can be a small app written in OpenUI Lang that reads and changes data through
+DAD's own tools, opened from the Canvases screen without a chat. This is the "persistent
+artifacts" and "data-connected components through a reviewed `toolProvider`" extension of
+`docs/GENERATIVE-UI.md` section 14.
+
+Facts this rests on (read 2026-12-04):
+
+- OpenUI's `Renderer` takes `toolProvider: { callTool(name, args): Promise<unknown> }`
+  (`@openuidev/lang-core` 1.2.0, `ToolProvider`). `Query(tool, args, defaults, refresh)` runs
+  without a click and can refresh on an interval; `Mutation` and `@Run` run on a click. Without
+  a `toolProvider` none of them run (milestone 14 passes none).
+- docker-agent's HTTP API has no route that calls a tool without a model turn (routes in
+  `pkg/server`: sessions, runs, elicitation, toggles). So an app cannot reach tools through the
+  runtime; the data path is DAD's own.
+
+Design (update architecture sections 3, 6, 9 and 10, and `docs/GENERATIVE-UI.md` sections 1 and
+14, in the first commit):
+
+- **Files.** `kind: app` in `CANVAS.md` frontmatter; the app is `app.openui` (OpenUI Lang, the
+  DAD component registry of milestone 14 plus `Query`, `Mutation`, `@Run`). `CANVAS.md` stays the
+  description page, shown under an "About" tab. Size and nesting limits of milestone 14.
+- **Which tools an app may call.** Only DAD's own tools: the script-tool groups of milestone 17
+  (the user's "local MCP") and `web_search` (milestone 19). A canvas lists them in frontmatter,
+  `tools: [text/word_count, web/web_search]`; a call to an unlisted tool fails on the block. Other
+  MCP servers of the user's agents are an "After" candidate (they need an MCP client in DAD).
+- **`dad-bridge canvas-call`**: runs one tool of a group with the milestone 17 contract (JSON
+  arguments on stdin, listed `env` only, timeout, output cut) and prints the result; DAD's
+  `toolProvider` calls it and parses JSON output when it is JSON, text otherwise. No shell, no
+  command line from data (rule 6).
+- **Approvals (rule 9).** The first time an app is opened, and whenever its `tools` list or its
+  `app.openui` changes, DAD shows the tool list and the source hash: **Allow these tools for this
+  canvas** / Cancel. The grant (canvas path, hash, tool list) is stored in
+  `DAD_HOME/canvas-grants.json`. With a grant, `Query` runs without asking; each `Mutation` or
+  `@Run` asks unless the canvas's grant has "allow changes" ticked. Without a grant the app shows
+  with empty data.
+- **State.** Form and `$state` values are saved per canvas in
+  `DAD_HOME/engine/canvas-state/<hash of path>.json` and passed back as `initialState`.
+  `@ToAssistant` opens a chat in the canvas's folder with the message and the canvas as
+  context. `refresh` intervals below 10 s are raised to 10 s; refreshing stops while the canvas
+  is not visible.
+- **Building apps.** `write_canvas_file` (milestone 20) writes `app.openui`. DAD parses it with
+  the milestone 14 parser when it shows the approval card (parse errors listed there) and when
+  the canvas opens (errors on the block with **Fix with agent**, which opens a chat with the
+  errors as context). The builder (milestone 16) can stage a script tool and a canvas that uses
+  it in one Apply. **Save as canvas** on an OpenUI block in chat writes it into a new app canvas
+  (asks for name and layer).
+
+Steps:
+
+1. **Fact check** with **[run]**: `Renderer` with a `toolProvider` runs `Query` once and on its
+   interval, `Mutation` on click, and refetches named queries; behaviour when `callTool`
+   rejects; that no other path (MCP client detection) is taken with DAD's object.
+2. `dad-bridge canvas-call` with Go tests (reuse milestone 17's runner).
+3. `toolProvider`, grants store and approval card; unit and component tests (unlisted tool
+   refused, changed source asks again, mutation asks).
+4. App view in the Canvases screen, state persistence, refresh rules, Save as canvas;
+   component tests.
+5. Instruction text for building app canvases (in `_dad/`, generated from the registry like
+   milestone 14).
+
+Done when:
+
+- [ ] Go, unit and component tests above; `npm run typecheck`, `npm test`.
+- [ ] Integration test (mock model): the assistant writes an app canvas that queries a script
+      tool; opening it asks for the grant; after Allow the table shows the tool's output; a
+      button's `Mutation` asks and runs; editing `app.openui` asks again.
+- [ ] Real check with the dev model: "make a canvas that shows the word count of each Markdown
+      file in this project, using the `text` tool group".
+- [ ] Linux GUI check: grant card, data shown, refresh, Save as canvas from a chat block.
+
+Check on Windows: a script tool feeding an app canvas from a folder path with spaces; a
+mutation that writes a file; grants survive a restart; layout not verified on Windows.
+
+Release after the user's go-ahead: `npm run release -- minor` (0.9.0), then the report in
+`docs/PROGRESS.md`.
+
 ## After 0.6
 
 Candidates, to be planned after real use:
