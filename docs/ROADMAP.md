@@ -1371,7 +1371,7 @@ and not at all in DAD or in OpenUI's shipped code (checked on 2026-12-04).
 
 | Milestone | Version | Status |
 |---|---|---|
-| 20. Document canvases | 0.8.0 | planned |
+| 20. Document canvases | 0.8.0 | built; Windows check pending |
 | 21. App canvases (OpenUI with tool data) | 0.8.0 | planned |
 
 ### Milestone 20 — Document canvases (0.8.0)
@@ -1391,8 +1391,8 @@ Design (update architecture sections 3, 5, 6, 9 and 10 in the first commit):
   label and last change, and a view that renders `CANVAS.md` with the reply renderer
   (`src/ui/Markdown.tsx`, sanitized; rule 8). Links: a relative link to a `.md` file inside the
   same canvas opens that document in the view (back/forward and a breadcrumb; `#heading`
-  anchors scroll); a link to another file inside the canvas opens it in the file viewer
-  (milestone 10: text, images as `data:` URLs); a link that leaves the canvas folder (`..`,
+  anchors scroll); a link to another file inside the canvas shows it in the canvas view (text,
+  images as `data:` URLs, as milestone 10's viewer does); a link that leaves the canvas folder (`..`,
   absolute path, symlink out) is refused; `http(s)` links behave as in chat. Relative images
   inside the canvas show inline (`data:` URLs, 10 MB cap, CSP unchanged). A side list shows the
   canvas's documents as a tree. `openui-lang` fences in a canvas document render as in chat
@@ -1401,8 +1401,9 @@ Design (update architecture sections 3, 5, 6, 9 and 10 in the first commit):
   context ("Change canvas `X` (global layer)"); Open in editor; Reveal folder; Delete
   (confirmed). The canvas reloads when its files change (polling the folder's modification
   times while it is open, like the file browser).
-- **`dad-bridge canvas-tools`**: a stdio MCP server (milestone 16's JSON-RPC code), command
-  `${env.DAD_BRIDGE}`, args `[canvas-tools]`; every runtime start sets `DAD_CANVAS_DIRS`
+- **`dad-mcp canvas-tools`**: a stdio MCP server (milestone 16's JSON-RPC code), command
+  `dad-mcp` (docker-agent does not expand `${env.…}` in an MCP `command`; milestone 16), args
+  `[canvas-tools]`; every runtime start sets `DAD_CANVAS_DIRS`
   (global folder, and the project folder when allowed). Tools: `list_canvases`,
   `read_canvas_file(canvas, path)`, `write_canvas_file(canvas, layer, path, text)` (creates the
   canvas when missing; atomic write; path checks as above; 1 MB per file),
@@ -1429,15 +1430,36 @@ Steps:
 
 Done when:
 
-- [ ] Go, unit and component tests above; `npm run typecheck`, `npm test`.
-- [ ] Integration test (mock model): the assistant writes a two-document canvas after approval,
+- [x] Go, unit and component tests above; `npm run typecheck`, `npm test`.
+- [x] Integration test (mock model): the assistant writes a two-document canvas after approval,
       the reply links it, the screen lists it, a click on the second document opens it.
-- [ ] Real check with the dev model: "write a short onboarding guide for this project as a
+- [x] Real check with the dev model: "write a short onboarding guide for this project as a
       canvas with a main page and two linked pages".
-- [ ] Linux GUI check: list, navigation, back, a refused outside link, Change with agent.
+- [x] Linux GUI check: list, navigation, back, a refused outside link, Change with agent.
 
 Check on Windows: a project canvas in a folder path with spaces; CRLF documents; navigation and
 an image; layout not verified on Windows.
+
+Evidence (2026-12-04, Linux): `go test ./...` (each tool, `..`, absolute paths, drive letters,
+symbolic links out, another canvas, the project layer off, the 1 MB cap, no temporary file
+left, a write without `text` and with an unknown argument refused, `canvas-read`); `npm run
+typecheck`; `npm test` (625 passed in 76 files: names, frontmatter with CRLF and a byte order
+mark, link resolution, `canvas:` links with and without a layer, the tree, the store, the
+screen with navigation, back, a refused link, an image, a link from chat, Change with agent and
+the approval diff); the Linux integration suite (103 passed in 26 files) with
+`test/integration/canvases.test.ts` on the real docker-agent and `dad-mcp`: a two-document canvas
+written after two approvals, the reply's `canvas:` link, both documents found by the screen's
+store; parallel writes with the whole text in each approval; a rejected write leaving nothing;
+the project layer refused while the folder's agents are not allowed. The screen's click on the
+second document is the component test (jsdom). Real check with the dev model in the GUI
+(`.work/gui-m20/g5.png`–`g10.png`, `loop1.png`, `loop2.png`, `h1.png`–`h4.png`): the roadmap's
+prompt produced `onboarding` with `CANVAS.md`, `project-overview.md` and `getting-started.md`
+after approval cards with diffs (the project layer was refused and the model retried on the
+global one); the reply's link opened the canvas; the tree, links between documents, back, an
+outside link refused with a note, a change made outside DAD shown on reload, and Change with
+agent opening a chat with "Change canvas `onboarding` (global layer): ". Findings fixed and
+pinned by tests: a call with `content` instead of `text`, links written as `canvas:<name>/<doc>`,
+the header title cut off.
 
 Milestone 20 ends with a commit and a push; 0.8.0 is released after milestone 22.
 

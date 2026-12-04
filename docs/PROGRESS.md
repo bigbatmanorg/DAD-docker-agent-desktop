@@ -2347,3 +2347,45 @@ with `https://github.com/docker/docker-agent/releases` after one `web_search` ca
 (`.work/gui-m19/u1.png`–`u4.png`).
 
 Not verified yet: the "Check on Windows" list (with the 0.8.0 candidate; layout not verified on Windows).
+
+## Milestone 20 — Document canvases (2026-12-04, ships in 0.8.0)
+
+Done: `dad-mcp canvas-tools` (`bridge/canvastools.go`) with `list_canvases` and
+`read_canvas_file` (read-only, no card) and `write_canvas_file` and `delete_canvas_file` (ask);
+`dad-bridge canvas-read` for the screen, with the same path checks (no `..` out, no absolute path
+or drive letter, no symbolic link below the layer folder). Every runtime start sets
+`DAD_CANVAS_DIRS`; the project layer is empty while the folder's own agents are not allowed.
+The Canvases screen (the sidebar's canvas button): both layers, a document view with back,
+forward, breadcrumb, a file tree, images, `openui-lang` blocks without data actions, refused
+links with a note, Change with agent, Open in editor, Reveal folder, Delete, and a 2 s poll.
+`canvas:` links in replies open the screen; react-markdown's URL transform and the sanitizer's
+protocol list are extended by `canvas` only. Approval cards of canvas writes show layer, canvas,
+path and a line diff (`src/client/line-diff.ts`). `assistant` and the team lead have the toolset
+and an instruction line; the builder knows the entry.
+
+Design changes (rule 3):
+
+- **`dad-mcp canvas-tools`, not `${env.DAD_BRIDGE} canvas-tools`**, for the reason of
+  milestone 19.
+- **Other files show in the canvas view**, not in milestone 10's Files dialog, which is bound to
+  a chat's working folder; the view uses the same rules (text, images as `data:` URLs, 10 MB).
+- **Lenient `canvas:` links.** The dev model wrote `canvas:onboarding/project-overview`; a link
+  without a layer now finds the canvas by name, and a document path without an extension means
+  its `.md` file. The instruction lines now ask for relative links between documents.
+- **Stricter write arguments.** The dev model once sent a cut-off call with `content` and no
+  `text`; `write_canvas_file` refuses unknown arguments and a missing text, and the approval
+  card says "This call has no text, so it will fail."
+
+Evidence: see the milestone's "Evidence" paragraph in `docs/ROADMAP.md`.
+
+A mistake during the GUI check: I pressed the approve shortcut four times in a row without
+reading each card. The screenshots (`.work/gui-m20/loop1.png`–`loop4.png`) show what was
+approved: three `write_canvas_file` calls (global `onboarding`: `project-overview.md`,
+`getting-started.md`, `CANVAS.md`), all into the test home under `.work/`; the fourth press met
+no card. Nothing outside the test home was written. From now on each card is read before it is
+approved.
+
+Housekeeping: the test app, the two local SearXNG servers of milestone 19 and the docker-agent
+runtime were stopped by executable path under `.work/`.
+
+Not verified yet: the "Check on Windows" list (with the 0.8.0 candidate; layout not verified on Windows).
