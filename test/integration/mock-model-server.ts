@@ -192,6 +192,13 @@ export const DEFAULT_SCENARIOS: Record<string, MockScenario> = {
       { kind: 'text', chunks: ['Read ', 'done.'] },
     ],
   },
+  // A web search (runs without asking; the Windows check of milestone 19 sends it to a real SearXNG).
+  search: {
+    steps: [
+      { kind: 'tools', calls: [{ name: 'web_search', args: { query: 'python programming language' } }] },
+      { kind: 'text', chunks: ['Search ', 'done.'] },
+    ],
+  },
   // Shell command needing approval; the command works in sh, cmd and PowerShell.
   shell: {
     steps: [

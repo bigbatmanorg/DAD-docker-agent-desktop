@@ -1252,8 +1252,10 @@ Done when:
 
 Check on Windows: both binaries downloaded and verified; Chrome for Testing installed under
 `DAD_HOME` (a path with spaces); a browser snapshot and click on the test page; a Notepad snapshot
-and a `type --stdin` into it; no browser or agent-desktop process left after DAD quits; layout not
-verified on Windows.
+and a `set-value --stdin` into it (corrected 2026-12-04: on Windows agent-desktop's `type` needs
+headed mode, which DAD never turns on; its own Windows guide names the semantic `set-value`
+instead); no browser or agent-desktop process left after DAD quits; layout not verified on
+Windows.
 
 Evidence (2026-12-04, Linux): `go test ./...`; `npm run typecheck`; `npm test` (573 passed);
 the integration suite (98 passed, 24 files) with `computer-use.test.ts` (4 tests, real

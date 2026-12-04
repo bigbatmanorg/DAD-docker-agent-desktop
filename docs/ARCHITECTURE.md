@@ -370,6 +370,9 @@ adds a "Browser use" and a "Computer use" line. On Windows agent-desktop imports
 `VCRUNTIME140.dll`; without the Visual C++ Redistributable it exits with `0xC0000135`
 (STATUS_DLL_NOT_FOUND) and the "Computer use" line names the missing redistributable and its
 installer (`startFailureHint`, `bridge/doctor_cu.go`). DAD does not install it.
+On Windows agent-desktop's `type` and other physical input need its headed mode, which DAD never
+turns on; text goes into a field with the semantic `set-value` (agent-desktop's own Windows guide,
+`desktop_skills_get`, tells the model so).
 
 ### 3.4k `dad-mcp web-search` and `dad-bridge search-test` (0.8 milestone 19)
 
