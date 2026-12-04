@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -18,6 +19,10 @@ import (
 //	DAD_FAKE_ENGINE=stdout:<t> prints <t> (\n for newlines) and exits 0
 //	DAD_FAKE_ENGINE=exit:<n>:<t> prints <t> to stdout and exits n
 func TestMain(m *testing.M) {
+	if uv := os.Getenv("FAKE_UV_MODE"); uv != "" {
+		fakeUV(uv)
+		return
+	}
 	mode := os.Getenv("DAD_FAKE_ENGINE")
 	if mode == "" {
 		os.Exit(m.Run())
@@ -72,4 +77,26 @@ func fakeEngine(t *testing.T, mode string) engineRequest {
 func mustGetwd() string {
 	d, _ := os.Getwd()
 	return d
+}
+
+// fakeUV stands in for uv in script tool tests (FAKE_UV_MODE; DAD_* variables do not reach a tool):
+//
+//	echo   prints its arguments, stdin, TOOL_KEY, whether DAD_SECRET_LEAK is set and the folder
+//	fail   prints "bad $TOOL_KEY" to stderr and exits 2
+//	sleep  sleeps 30 s
+//	big    prints 200 KB
+func fakeUV(mode string) {
+	switch mode {
+	case "echo":
+		in, _ := io.ReadAll(os.Stdin)
+		fmt.Printf("args=%s\nstdin=%s\nkey=%s\nleak=%v\ncwd=%s\n", strings.Join(os.Args[1:], " "), in, os.Getenv("TOOL_KEY"), os.Getenv("DAD_SECRET_LEAK") != "", mustGetwd())
+	case "fail":
+		fmt.Fprintln(os.Stderr, "bad "+os.Getenv("TOOL_KEY"))
+		os.Exit(2)
+	case "sleep":
+		time.Sleep(30 * time.Second)
+	case "big":
+		fmt.Print(strings.Repeat("x", 200*1024))
+	}
+	os.Exit(0)
 }

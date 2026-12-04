@@ -1097,27 +1097,27 @@ Check on Windows: uv downloaded and verified; a tool with one dependency runs fr
 with spaces; timeout kills the process; a listed `env` secret reaches the script and not
 `dad.log`; layout not verified on Windows.
 
-Release with milestone 16 (after the user's go-ahead): `npm run release -- minor` (0.8.0), then
-the report in `docs/PROGRESS.md`.
+Milestone 17 ends with a commit and a push; 0.8.0 is released after milestone 19.
 
-## v0.8.0 → v0.9.0 (browser use, computer use, web search)
+## Also in v0.8.0 (browser use, computer use, web search)
 
 Asked for by the user on 2026-12-04:
 
 > Vercel released two MCPs, computer use and browser use. Our agents (assistant, coder and the
 > others) and their skills should include them, because they matter on both Linux and Windows.
 
-Planned on 2026-12-04, after milestones 16 and 17. Not started, not approved for release: the
-work starts and the release is cut only after the user's go-ahead. It builds on milestone 16
+Planned on 2026-12-04, after milestones 16 and 17. The user decided the same day to ship
+milestones 16–19 in one release, 0.8.0, and gave the go-ahead to build them ("build all what
+we were talking about"). It builds on milestone 16
 (`DAD_BRIDGE`, the Agents overview's tool chips) and milestone 17 (pinned downloads on first
 use, `defer: true` checked).
 
 | Milestone | Version | Status |
 |---|---|---|
-| 18. Browser use and computer use | 0.9.0 | planned |
-| 19. Web search through the user's SearXNG | 0.9.0 | planned |
+| 18. Browser use and computer use | 0.8.0 | planned |
+| 19. Web search through the user's SearXNG | 0.8.0 | planned |
 
-### Milestone 18 — Browser use and computer use (0.9.0)
+### Milestone 18 — Browser use and computer use (0.8.0)
 
 Goal: the built-in agents can drive a web browser and the desktop's applications on Linux and
 Windows through Vercel Labs' two open tools, each run as a stdio MCP server, with every action
@@ -1243,9 +1243,9 @@ Check on Windows: both binaries downloaded and verified; Chrome for Testing inst
 and a `type --stdin` into it; no browser or agent-desktop process left after DAD quits; layout not
 verified on Windows.
 
-Milestone 18 ends with a commit and a push; 0.9.0 is released after milestone 19.
+Milestone 18 ends with a commit and a push; 0.8.0 is released after milestone 19.
 
-### Milestone 19 — Web search through the user's SearXNG (0.9.0)
+### Milestone 19 — Web search through the user's SearXNG (0.8.0)
 
 Asked for by the user on 2026-12-04:
 
@@ -1308,8 +1308,8 @@ Done when:
 Check on Windows: Test against the user's SearXNG from the lab machine; one search in a chat;
 layout not verified on Windows.
 
-Release with milestone 18 (after the user's go-ahead): `npm run release -- minor` (0.9.0), then
-the report in `docs/PROGRESS.md`.
+Release milestones 16–19 together: `npm run release -- minor` (0.8.0), then the report in
+`docs/PROGRESS.md`.
 
 ## After 0.6
 

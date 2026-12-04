@@ -10,7 +10,11 @@
 //	dad-bridge memory                      one JSON line {"db","op","id"}: list or delete memory entries
 //	dad-bridge list-models                 one JSON line {"baseUrl","keyVar","envFile"}: an endpoint's models
 //	dad-bridge chatgpt                     one JSON line {"action","configDir"}: ChatGPT sign-in (status, login, logout, models)
+//	dad-bridge agent-tools                 MCP server of the builder agent (stdio; config in DAD_BUILDER_CONFIG)
+//	dad-bridge script-tools --group <name> MCP server of one script tool group (stdio)
 //	dad-bridge version                     print {"version":"..."}
+//
+// docker-agent starts the two MCP servers through a copy of this binary named dad-mcp on its PATH.
 //
 // Every line printed on stdout is one ASCII-only JSON object.
 package main
@@ -34,7 +38,7 @@ var version = "dev"
 func main() {
 	out := newEmitter(os.Stdout)
 	if len(os.Args) < 2 {
-		out.emit(map[string]any{"event": "error", "message": "usage: dad-bridge serve|fetch|write-private|open|git|check-agent|list-models|memory|title|doctor|toolsets|skills|oauth|chatgpt|version"})
+		out.emit(map[string]any{"event": "error", "message": "usage: dad-bridge serve|fetch|write-private|open|git|check-agent|list-models|memory|title|doctor|toolsets|skills|oauth|chatgpt|agent-tools|script-tools|version"})
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -66,6 +70,10 @@ func main() {
 		os.Exit(runOAuth(os.Stdin, out))
 	case "chatgpt":
 		os.Exit(runChatGPT(os.Stdin, out))
+	case "agent-tools":
+		os.Exit(runAgentTools(os.Stdin, os.Stdout))
+	case "script-tools":
+		os.Exit(runScriptTools(os.Args[2:], os.Stdin, os.Stdout))
 	case "version":
 		out.emit(map[string]any{"version": version})
 	default:

@@ -35,20 +35,29 @@ func runCheckAgent(stdin io.Reader, out *emitter) int {
 			return out.fail("check-agent: every path must be absolute")
 		}
 	}
+	if msg := checkAgentFile(req.Runtime, req.File, req.ConfigDir, req.DataDir, req.CacheDir); msg != "" {
+		return out.fail("%s", msg)
+	}
+	out.emit(map[string]any{"event": "done"})
+	return 0
+}
+
+// checkAgentFile runs `docker-agent debug config <file>` and returns docker-agent's message, or ""
+// when the file is valid.
+func checkAgentFile(runtime, file, configDir, dataDir, cacheDir string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, req.Runtime, "debug", "config", req.File,
-		"--config-dir", req.ConfigDir, "--data-dir", req.DataDir, "--cache-dir", req.CacheDir)
+	cmd := exec.CommandContext(ctx, runtime, "debug", "config", file,
+		"--config-dir", configDir, "--data-dir", dataDir, "--cache-dir", cacheDir)
 	cmd.Env = runtimeEnv(os.Environ(), nil)
-	cmd.Dir = filepath.Dir(req.File)
+	cmd.Dir = filepath.Dir(file)
 	var stderr bytes.Buffer
 	cmd.Stdout = io.Discard
 	cmd.Stderr = &stderr
 	hideWindow(cmd)
 	err := cmd.Run()
 	if err == nil {
-		out.emit(map[string]any{"event": "done"})
-		return 0
+		return ""
 	}
 	msg := strings.TrimSpace(ansiEscape.ReplaceAllString(stderr.String(), ""))
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
@@ -60,5 +69,5 @@ func runCheckAgent(stdin io.Reader, out *emitter) int {
 	if len(msg) > 8000 {
 		msg = msg[:8000] + "…"
 	}
-	return out.fail("%s", msg)
+	return msg
 }

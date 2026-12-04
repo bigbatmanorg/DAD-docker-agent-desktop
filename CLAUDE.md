@@ -7,10 +7,10 @@ usage panel, logs and doctor, files and diffs, MCP servers, skills, the compact 
 generative UI with OpenUI). Final reports are in `docs/PROGRESS.md`. v0.4.0 runs several folders
 in one window (architecture section 2). Milestone 15 (0.7.1: every built-in provider,
 ChatGPT sign-in) was released on 2026-12-04 with the user's go-ahead, and 0.7.2 the same day
-(ChatGPT models come only from the signed-in account). One real reply is still unchecked. Milestones 16 and 17 (0.8.0: the `builder` agent, the
-Agents overview, and uv script tools served by DAD's own MCP server) are planned in `docs/ROADMAP.md` and wait for the user's go-ahead; so do milestones 18 and 19 (0.9.0: browser
-use and computer use through Vercel Labs' agent-browser and agent-desktop MCP servers, and web search
-through the user's SearXNG). "After 0.6"
+(ChatGPT models come only from the signed-in account). One real reply is still unchecked. Milestones 16–19 (0.8.0: the `builder` agent and the
+Agents overview, uv script tools served by DAD's own MCP server, browser and computer use through
+Vercel Labs' agent-browser and agent-desktop, web search through the user's SearXNG) are being
+built, to be released together as 0.8.0 (see "Releasing"). "After 0.6"
 in `docs/ROADMAP.md` lists further candidates, to be planned with the user. Finished plans are also in
 `docs/ROADMAP-0.2.md`, `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 
@@ -127,6 +127,11 @@ unit tests, Go tests, the integration suite on Linux, the Linux GUI check, the "
 list with a built copy). The CI suites on both systems and the self-update check of installed
 copies run once, for 0.7.0 (`npm run release -- 0.7.0`). This covers this repository only. It does not cover anything
 else that leaves the machine (other repositories, issues elsewhere, messages, paid services).
+
+On 2026-12-04 the user gave the go-ahead to build milestones 16–19 and to release them together as
+0.8.0 ("build all what we were talking about and release it together"; "include them in the
+release altogether"), under the same rules: local checks per milestone, a commit and a push to
+`master` after each, then one release with the CI suites and the self-update check.
 
 Releases reach every installed copy automatically, so the bar is the checks, not a question:
 

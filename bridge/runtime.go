@@ -123,7 +123,27 @@ func runtimeEnv(base []string, extra map[string]string) []string {
 	for k, v := range set {
 		env = append(env, k+"="+v)
 	}
+	if dir := extra["DAD_MCP_DIR"]; dir != "" && filepath.IsAbs(dir) {
+		env = prependPath(env, dir)
+	}
 	return env
+}
+
+// prependPath puts dir first on PATH (Path on Windows, any case), so that agent files can start
+// DAD's MCP servers as `command: dad-mcp` (docker-agent does not expand ${env.…} in a command).
+func prependPath(env []string, dir string) []string {
+	for i, kv := range env {
+		k, v, _ := strings.Cut(kv, "=")
+		if k == "PATH" || (isWindows() && strings.EqualFold(k, "PATH")) {
+			if v == "" {
+				env[i] = k + "=" + dir
+			} else {
+				env[i] = k + "=" + dir + string(os.PathListSeparator) + v
+			}
+			return env
+		}
+	}
+	return append(env, "PATH="+dir)
 }
 
 // lockedWriter serialises writes from the stdout scanner and the stderr copier.

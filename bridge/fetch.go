@@ -18,7 +18,6 @@ import (
 	"time"
 )
 
-// runFetch implements `dad-bridge fetch --url <https url> --sha256 <hex> --out <abs path> [--mode 755]`.
 // stallLimit: a download that receives no bytes (or no response headers) for this long is cancelled.
 var stallLimit = 30 * time.Second
 
@@ -27,8 +26,8 @@ var fetchClient *http.Client
 
 var errStalled = errors.New("the download stalled: no data for 30 s")
 
-// runFetch implements `dad-bridge fetch --url <https url> --sha256 <hex> --out <abs path> [--mode 755]`.
-// It stops when stdin ends (the app went away) or on a stop signal.
+// runFetch implements `dad-bridge fetch --url <https url> --sha256 <hex> --out <abs path> [--mode 755]
+// [--extract <name>]`. It stops when stdin ends (the app went away) or on a stop signal.
 func runFetch(args []string, stdin io.Reader, out *emitter) int {
 	fs := flag.NewFlagSet("fetch", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -36,6 +35,7 @@ func runFetch(args []string, stdin io.Reader, out *emitter) int {
 	sum := fs.String("sha256", "", "expected SHA-256, hex")
 	dest := fs.String("out", "", "absolute output path")
 	mode := fs.String("mode", "", "octal file mode, e.g. 755 (ignored on Windows)")
+	extract := fs.String("extract", "", "after the check, write this file of the .tar.gz or .zip archive next to it and delete the archive")
 	if err := fs.Parse(args); err != nil {
 		return out.fail("fetch: %v", err)
 	}
@@ -67,6 +67,11 @@ func runFetch(args []string, stdin io.Reader, out *emitter) int {
 			}
 		}
 		return out.fail("fetch: %v", err)
+	}
+	if *extract != "" {
+		if err := extractMember(*dest, *extract, perm); err != nil {
+			return out.fail("fetch: %v", err)
+		}
 	}
 	out.emit(map[string]any{"event": "done"})
 	return 0
