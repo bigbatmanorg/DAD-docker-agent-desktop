@@ -2341,5 +2341,9 @@ Evidence: see the milestone's "Evidence" paragraph in `docs/ROADMAP.md` (Go test
 100 integration tests in 25 files with `websearch.test.ts`, GUI screenshots
 `.work/gui-m19/s2.png`–`s5.png`, `c1.png`, `c2.png`).
 
-Not verified yet: the real check against the user's own SearXNG (its address is needed), and the
-"Check on Windows" list (with the 0.8.0 candidate; layout not verified on Windows).
+Real check with the user's own SearXNG (address given by the user on 2026-12-04): Test got 20
+results; the dev model answered "search for the docker-agent release notes and give me the link"
+with `https://github.com/docker/docker-agent/releases` after one `web_search` call without a card
+(`.work/gui-m19/u1.png`–`u4.png`).
+
+Not verified yet: the "Check on Windows" list (with the 0.8.0 candidate; layout not verified on Windows).

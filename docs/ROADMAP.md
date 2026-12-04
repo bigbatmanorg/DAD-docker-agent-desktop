@@ -1122,7 +1122,7 @@ use, `defer: true` checked).
 | Milestone | Version | Status |
 |---|---|---|
 | 18. Browser use and computer use | 0.8.0 | built; Windows check pending |
-| 19. Web search through the user's SearXNG | 0.8.0 | built; check with the user's SearXNG and Windows check pending |
+| 19. Web search through the user's SearXNG | 0.8.0 | built; Windows check pending |
 
 ### Milestone 18 — Browser use and computer use (0.8.0)
 
@@ -1323,7 +1323,7 @@ Done when:
 - [x] Integration test (mock model, fake SearXNG): the assistant calls `web_search` and the
       result text reaches the next model request; with no URL the model gets the "add one in
       Settings" error.
-- [ ] Real check with the dev model and the user's SearXNG (done with a local SearXNG; the user's own instance is still to check): "search for the docker-agent
+- [x] Real check with the dev model and the user's SearXNG: "search for the docker-agent
       release notes and give me the link" returns a real link.
 - [x] Linux GUI check: Settings → Web search, Test shows a count, a chat shows the search call
       without an approval card.
@@ -1342,6 +1342,10 @@ saw no request. GUI with the dev model and a local SearXNG (commit 44427d4, real
 `.work/gui-m19/*.png`): an address with a password refused in the field, Test against an
 instance without `json` showing the 403 advice, Test showing 25 results, Save, then "search the
 web for the docker-agent release notes and give me the link" answered with
+`https://github.com/docker/docker-agent/releases` after one `web_search` call without a card.
+With the user's own SearXNG (`.work/gui-m19/u1.png`–`u4.png`): `search-test` from the helper and
+Test in Settings both got 20 results; after Save, the roadmap's prompt "search for the
+docker-agent release notes and give me the link" was answered with
 `https://github.com/docker/docker-agent/releases` after one `web_search` call without a card.
 
 Milestone 19 ends with a commit and a push; 0.8.0 is released after milestone 22.
