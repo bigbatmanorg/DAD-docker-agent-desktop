@@ -410,7 +410,8 @@ npm run release -- patch      # or minor / major / 1.2.3
 ```
 
 Bumps the version, commits, tags `vX.Y.Z` and pushes. The `release` GitHub Actions workflow runs
-the helper and integration tests on Linux and Windows, builds, and publishes the GitHub release:
+the helper and integration tests on Linux and Windows and, only if they pass, builds and publishes
+the GitHub release:
 
 | Asset | Purpose |
 | --- | --- |

@@ -2060,5 +2060,6 @@ docker-agent joins them, as the system prompt; no tools were offered.
   from 0.5.1 to 0.7.0, restarted and logged `[0.7.0] update: Up to date (latest release 0.7.0)`
   (`dad.log`).
 - Rule broken: the release went out before its CI tests had passed. The cause was the
-  release workflow publishing without waiting for the test jobs. Not changed here: making `build`
-  wait for `bridge-tests` would change the release workflow, which needs the user's decision.
+  release workflow publishing without waiting for the test jobs. Fixed afterwards with the user's
+  approval (2026-12-04): the `build` job, which publishes, now `needs: bridge-tests`, so a failing
+  test on either system stops the release.

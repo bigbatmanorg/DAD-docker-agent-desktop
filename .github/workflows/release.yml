@@ -57,7 +57,11 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then b=dad-bridge-win_x64.exe; else b=dad-bridge-linux_x64; fi
           DAD_BRIDGE="$PWD/dist/bridge/$b" npx vitest run --reporter=verbose test/integration
 
+  # Builds and, for a tag, publishes. Waits for the helper and integration tests on both systems:
+  # a failing test stops the release (decided by the user on 2026-12-04, after 0.7.0 went out
+  # before its tests had passed).
   build:
+    needs: bridge-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
