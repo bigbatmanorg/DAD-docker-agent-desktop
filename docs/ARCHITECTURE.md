@@ -530,10 +530,13 @@ DAD_HOME/
                               at start)
     builder-<host pid>/       the builder's config.json and pending/ (staged changes until Apply
                               or Discard); removed like agents-<host pid>/
+    instructions.json         the instruction files the agents' hook reads every turn (0.8, section 4)
+    instructions-loaded.json  what that hook loaded on the last turn (shown in Settings)
     runtime.log               docker-agent output for this folder
     project.json              this folder's settings (both optional): { "defaultAgent": "<name>",
                               "projectAgents": "allow" | "deny" } (section 5)
   agent-check/                temporary copies checked by `dad-bridge check-agent` (deleted after)
+  AGENTS.md                   "DAD everywhere" instruction file (0.8 milestone 24, section 4)
   memory/memory.db            the built-in agents' shared memory (0.5), with docker-agent's
                               memory.lock; one file for every folder and window (section 5)
 
@@ -565,9 +568,38 @@ calls, and as the input of `<key>`.
 DAD does not create `.dad` inside a project by itself; only Edit YAML saved "In this folder"
 (Agents screen, after a confirmation that says so) and the builder's Apply card for a change the
 builder staged in the `project` layer write `<folder>/.dad/agents/<name>.yaml`. Skills
-(`.agents/skills`, `.claude/skills`, `~/.agents/skills`) and `AGENTS.md` are discovered by
-docker-agent; DAD adds no convention for them. The builder stages skills only for
-`<folder>/.agents/skills` or `~/.agents/skills`; Apply writes them.
+(`.agents/skills`, `.claude/skills`, `~/.agents/skills`) are discovered by docker-agent; DAD adds
+no convention for them. The builder stages skills only for `<folder>/.agents/skills` or
+`~/.agents/skills`; Apply writes them.
+
+Instruction files (0.8 milestone 24) are read in four layers, later and closer ones winning:
+
+| Layer | Files | Shared with |
+|---|---|---|
+| Everywhere | `~/AGENTS.md`, `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md` | Claude Code, Codex, Gemini CLI, other agents |
+| DAD everywhere | `DAD_HOME/AGENTS.md` | DAD only |
+| This project | the closest `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, `GEMINI.md` walking up from the folder, stopping below the user's home | the other agents in the repository |
+| DAD in this project | `<folder>/.dad/AGENTS.md` | DAD only |
+
+At every runtime start `src/runtime/instructions.ts` resolves the stack for the folder: a source
+switched off in Settings (`settings.json` `instructionSources`), a missing, empty or too large
+(over 128 KiB) file, the same file (path, case ignored on Windows) or the same text (white space
+and line ends ignored) as one already in the stack, and a `CLAUDE.md` made only of `@file`
+imports of loaded files are left out. The rest is written to `projects/<key>/instructions.json`,
+which the agents' `turn_start` hook `dad-mcp instructions` (`bridge/instructions.go`) reads on
+every turn: it reads the files again (edits reach the next turn), skips a file that has become a
+copy, and records what it loaded in `projects/<key>/instructions-loaded.json` for Settings. A new
+file, a changed switch, or saving a file that was left out at the start takes effect at a restart,
+which DAD does itself after those changes in Settings and after Apply.
+
+A standing rule an agent is told ("from now on…") is staged with `stage_instruction(layer, text,
+reason)` in the builder's pending folder (kind `instruction`); the tool refuses a rule whose
+lines are already in a loaded file and says where. The Apply card shows the target file and the
+diff and lets the user pick another layer; Apply appends the rule (to a shared file of layers 1
+and 3 as a section marked `<!-- added by DAD -->`, never rewriting the user's text). The target
+of a layer is DAD's own file for layers 2 and 4, and for layers 1 and 3 the first existing file
+that is switched on, else a new `AGENTS.md`. Facts about the user or a project still go to
+memory.
 
 ## 5. Agents
 
@@ -618,6 +650,16 @@ it; section 3.4k), and one instruction line: search with `web_search`, then read
 (the user's decision of 2026-12-04, `CLAUDE.md` rule 9), because it only reads and the query goes
 to the user's own server; `fetch` still asks. The builder's guide (`_dad/builder.md`) gives the
 same entry for the user's own agents.
+
+**Instruction files (0.8 milestone 24).** `assistant`, the three working agents of `team` and
+`builder` have a `hooks: turn_start` entry `type: command`, `command: dad-mcp instructions`,
+`timeout: 10` instead of `add_prompt_files` (section 4 gives the stack); the agents "New agent"
+writes get the same entry. `assistant` and the `team` lead have `dad-mcp instruction-tools`
+(`stage_instruction` alone), where it asks like any tool (no approval exception has been decided
+for it, `CLAUDE.md` rule 9); the builder has it in `agent-tools`, whose tools run without asking. Two lines in `_dad/assistant.md` and `_dad/team-lead.md` give the
+order of the files and say where to save what: a fact goes to memory, a standing rule to
+`stage_instruction` for the narrowest layer. The user's own agent files are not changed; one
+that still names `add_prompt_files` keeps docker-agent's own loading.
 
 **Canvases (0.8 milestone 20).** `assistant` and the `team` lead have `- type: mcp` with
 `command: dad-mcp` and `args: [canvas-tools]` (section 3.4l), and one instruction line: a lasting
@@ -957,6 +999,12 @@ providers:
   written in flow style is refused) and saves it through the screen's check-then-replace path. A
   secret goes to `DAD_HOME/.env` through `write-private` first; the YAML refers to `${NAME}`.
   Since 0.8 the add form is gone: the builder adds servers (section 5).
+- **Instructions (roadmap 0.8 milestone 24).** A section of the Settings dialog, for the folder of
+  the selected chat: each source of section 4 by layer with its path, size and state (loaded,
+  left out with the reason, off, no file, not loaded on the last turn, from the hook's record), a
+  Use switch, Open, and Create/Edit for DAD's own files. The Apply card (also shown after any
+  agent's turn now, not only the builder's) shows a staged rule with its file, its diff and a
+  "Save in" choice of layer.
 - **Files and changes (roadmap 0.5 milestone 10).** A dialog per workspace folder, read-only,
   opened from the folder menu and from a file in the header's changed-files list. "Files": a lazy
   tree read through Neutralino's file system API (`src/runtime/files.ts` for paths on both systems,
@@ -1079,6 +1127,11 @@ Screens:
 - `web_search` runs without asking (decided by the user on 2026-12-04): it only reads, and the
   query goes only to the SearXNG address the user saved. Its results are untrusted text for the
   model and plain text in the timeline. `fetch` still asks.
+- `stage_instruction` asks before it stages for `assistant` and the `team` lead (no exception has
+  been decided, `CLAUDE.md` rule 9); in the builder it is one of its own tools and runs without
+  asking. Either way it only stages a rule in `pending/`; only Apply on the card writes an
+  instruction file, and a shared file is only appended to, in a marked section. Instruction files are the user's own text, passed to the model as instructions;
+  DAD reads only the files listed in section 4 and only those switched on.
 - Canvas documents are model output: rendered as sanitized Markdown and DAD's OpenUI components
   without data actions; links never leave the canvas folder except to web pages (which open as in
   chat) and other canvases. Reading canvases runs without asking; writing and deleting ask, with a

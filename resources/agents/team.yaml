@@ -245,14 +245,11 @@ agents:
 # docker-agent matches as the text "<nil>": `[^<]*` leaves those calls alone.
 # web_search (the user's SearXNG) runs without asking (decided by the user on 2026-12-04, roadmap
 # milestone 19); fetch still asks.
-# stage_instruction only stages a rule for the Apply card (roadmap milestone 24, as the builder's
-# own tools, decided by the user on 2026-12-04).
 permissions:
   allow:
     - add_memory
     - update_memory
     - web_search
-    - stage_instruction
     - agent_browser_snapshot
     - agent_browser_read
     - agent_browser_get_text

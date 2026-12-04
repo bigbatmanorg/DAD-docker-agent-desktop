@@ -9,3 +9,4 @@ node_modules/
 .work/
 /resources/bridge.lock.json
 /resources/styles.css
+/bridge/dad-bridge

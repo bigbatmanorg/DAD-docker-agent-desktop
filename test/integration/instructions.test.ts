@@ -3,7 +3,7 @@
 // instructions.json, and read on every turn by the agents' turn_start hook `dad-mcp instructions`.
 // A rule in each layer reaches the model request exactly once; a copy and a switched-off source do
 // not; an edited file reaches the next turn. stage_instruction (through `dad-mcp
-// instruction-tools`) runs without asking, stages a rule that Apply appends to
+// instruction-tools`) asks, then stages a rule that Apply appends to
 // <folder>/.dad/AGENTS.md and the next turn carries; Discard writes nothing; a rule already loaded
 // is not staged.
 import { execFileSync } from 'node:child_process';
@@ -46,9 +46,6 @@ const AGENT = [
   '      - type: mcp',
   '        command: dad-mcp',
   '        args: [instruction-tools]',
-  'permissions:',
-  '  allow:',
-  '    - stage_instruction',
   '',
 ].join('\n');
 
@@ -183,10 +180,11 @@ describe.skipIf(!haveRuntime)('instruction files', () => {
     return { home: p.home, folder: p.project, userHome, staged: [], instructionTargets: Object.fromEntries(LAYERS.map((l) => [l.id, targetFor(l.id, stack, places())])) };
   };
 
-  it('stage_instruction stages without asking; Apply appends to <folder>/.dad/AGENTS.md and the next turn carries it', async () => {
+  it('stage_instruction asks, then stages; Apply appends to <folder>/.dad/AGENTS.md and the next turn carries it', async () => {
     const s = (await h.api.createSession({ working_dir: h.project })).id!;
     const r = await turn(s, '[[stagerule]] always write tests first');
-    expect(r.asked).toBe(false);
+    // No approval exception for the built-in agents yet (CLAUDE.md rule 9): it asks like any tool.
+    expect(r.asked).toBe(true);
     expect(r.responses.find((x) => x.name === 'stage_instruction')?.response ?? '').toContain('Staged for DAD in this project');
     const target = join(p.project, '.dad', 'AGENTS.md');
     expect(readFileSync(target, 'utf8')).not.toContain('RULE-NEW-6');

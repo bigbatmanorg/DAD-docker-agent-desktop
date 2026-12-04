@@ -57,7 +57,32 @@ Each fact is marked:
   (`pkg/runtime/runtime.go:855`). With `--working-dir <folder>` the folder's `AGENTS.md` reaches
   the model. **[run]** This is why DAD runs one server per folder.
 - `add_prompt_files` loads the closest file walking up from that folder, plus `~/<name>` if present
-  (`pkg/promptfiles/lookup.go:45`). **[source]**
+  (`pkg/promptfiles/lookup.go:45`). **[source]** A name is joined to each folder with
+  `filepath.Join`, so it is always relative: an absolute path cannot be named, `~` is
+  `os.UserHomeDir()` (not `DAD_HOME`), a name cannot load the folder's file without also loading
+  `~/<name>`, and a copy under another name is loaded twice. With `DOCKER_AGENT_KIT_DIR` set the
+  home lookup moves to `<kit>/prompt_files/`, but skills are then read only from the kit
+  (`pkg/skills/local.go:51`). **[source]** For these reasons DAD's agents do not use it from 0.8
+  milestone 24 (next section).
+
+### Instruction files through a turn_start hook (0.8 milestone 24)
+
+- A `turn_start` hook of `type: command` may answer with
+  `{"hook_specific_output":{"hook_event_name":"turn_start","instruction_context":[…]}}`; each entry
+  has `key`, `path`, `group`, `label`, `content`, `changed_content`, `removed_content` and
+  `complete_group`, the shape the `add_prompt_files` builtin itself returns
+  (`pkg/hooks/types.go:609`, `pkg/hooks/protocol.go:82`, `pkg/runtime/hooks.go:273`). **[source]**
+  With the real runtime each listed file's text reaches the model request once, in list order, as
+  a system message starting `Instructions from: <path>`. **[run]**
+  (`test/integration/instructions.test.ts`)
+- A command hook runs through the system shell (`sh -c` on Linux, PowerShell or cmd on Windows,
+  `pkg/hooks/handler.go:242`, `pkg/shellpath`) with docker-agent's environment, so
+  `command: dad-mcp instructions` finds DAD's helper on the PATH DAD sets, with no quoting. The
+  hook's `args` are not used for command hooks. **[source]**
+- Without `cache_stable_prompts` in docker-agent's user config (DAD never sets it) the files'
+  current text is sent on every turn; the "have changed" and "no longer apply" texts are used only
+  in the cache-stable mode (`pkg/runtime/hooks.go:301`). An edited file reaches the next turn with
+  its new text only. **[run]**
 - With `skills: true` skills are discovered from `~/.codex/skills`, `~/.claude/skills`,
   `~/.agents/skills`, `<folder>/.claude/skills`, and `.github/skills` and `.agents/skills` in the
   folder and its parents (`pkg/skills/local.go:50`). **[source]**

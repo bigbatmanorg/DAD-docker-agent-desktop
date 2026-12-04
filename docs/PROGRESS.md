@@ -2466,3 +2466,60 @@ Evidence: see the milestone's "Evidence" paragraph in `docs/ROADMAP.md`.
 Not verified yet: the real check with a key of the user's and a local Ollama (not installed on
 this machine); the "Check on Windows" list (with the 0.8.0 candidate; layout not verified on
 Windows).
+
+## Milestone 24 — Instruction files and where things are saved (2026-12-04, ships in 0.8.0)
+
+Done: `src/runtime/instructions.ts` resolves the four layers (Everywhere, DAD everywhere, This
+project, DAD in this project) for a folder at every runtime start and leaves out switched-off,
+missing, empty and too large files, the same file, the same text and an import-only `CLAUDE.md`.
+The result goes to `projects/<key>/instructions.json`. The built-in agents (and those "New agent"
+writes) read it on every turn through the `turn_start` hook `dad-mcp instructions`
+(`bridge/instructions.go`), which also records what it loaded. Settings → Instructions shows every
+source with its state, a switch, Open and an editor for DAD's own files. `stage_instruction`
+stages a standing rule; the Apply card shows the file and the diff, offers another layer, and
+Apply appends the rule (shared files in a section marked `<!-- added by DAD -->`). The tool
+reports a rule that is already loaded instead of staging it.
+
+Design changes (rule 3):
+
+- **A hook instead of `add_prompt_files` names.** The fact check found that docker-agent joins
+  each name to the working folder and to the real home only: `DAD_HOME/AGENTS.md` cannot be named
+  (unless DAD_HOME is `~/.dad`), one name always loads both its project and its home match (no
+  switch for one of them, no skipping a copy), and `DOCKER_AGENT_KIT_DIR`, which would move the
+  home lookup, also hides every skill outside the kit. A `turn_start` command hook can answer with
+  the same per-file `instruction_context` as the builtin (verified in source and with the real
+  runtime), so DAD keeps the design (it resolves the stack, docker-agent re-reads each turn).
+- **The walk-up stops below the user's home**, so `~/.claude/CLAUDE.md` is a layer 1 file only and
+  never also "the closest project file".
+- **Loaded files are shown in Settings → Instructions**, from the hook's record, not in a chat
+  details panel (there is none) and not from docker-agent's context breakdown (it lists only
+  `add_prompt_files` names).
+- **Duplicates by text, not real path**: Neutralino has no real-path call; a link to a loaded
+  file has the same text and is left out by the text check. Paths are compared case-insensitively
+  on Windows.
+- **`stage_instruction` reuses the builder's pending folder and Apply card** (kind
+  `instruction`), served alone by `dad-mcp instruction-tools` for the assistant and the team lead.
+  The card now refreshes after any agent's turn.
+- **Saving a file that was not loaded at the start restarts the runtimes**, as a new file does
+  (GUI finding F3 below).
+
+GUI findings, each fixed and pinned: F1 a rule's long path wrapped in the Apply card
+(`test/instructions-ui.test.tsx`); F2 Save created an empty new file (Save stays off until there
+is text; same file); F3 an edit to a file that was empty at the start did not restart, so the
+hook's list missed it (`loadedEverywhere`, `test/instructions.test.ts`). A note repeating the
+"no file" badge was removed before the GUI check (component test).
+
+Evidence: see the milestone's "Evidence" paragraph in `docs/ROADMAP.md`.
+
+Not verified yet: the real check with the user's own global file and a real model; the "Check on
+Windows" list (with the 0.8.0 candidate: the hook through PowerShell, a folder with spaces, CRLF
+copies; layout not verified on Windows).
+
+Housekeeping: `bridge/dad-bridge`, a helper binary committed by mistake with milestone 19, is
+removed from git and ignored.
+
+Approval: the plan said `stage_instruction` runs without asking, but the user never decided that
+exception (CLAUDE.md rule 9), so it asks for `assistant` and the `team` lead like any tool (the
+integration test approves the call). In the builder it is one of the builder's own tools, which
+run without asking by the user's decision of 2026-12-04. Whether it should run without asking for
+the other agents is a question for the user.

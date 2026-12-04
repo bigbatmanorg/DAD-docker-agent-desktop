@@ -1821,7 +1821,7 @@ It is built after milestone 23 and before milestone 22, so the polish covers the
 
 | Milestone | Version | Status |
 |---|---|---|
-| 24. Instruction files and where things are saved | 0.8.0 | planned |
+| 24. Instruction files and where things are saved | 0.8.0 | built; real check and Windows check pending |
 
 ### Milestone 24 — Instruction files and where things are saved (0.8.0)
 
@@ -1837,8 +1837,10 @@ What exists (read 2026-12-04, pinned docker-agent v1.168.1):
   from the runtime's `--working-dir` plus `~/<name>` (`pkg/promptfiles/lookup.go:51`), re-reads
   them every turn and tells the model when one changed or was removed
   (`pkg/hooks/builtins/add_prompt_files.go`). A name is joined to each folder with
-  `filepath.Join`, so `.claude/CLAUDE.md` also finds `~/.claude/CLAUDE.md` **[source, to run]**.
-  Absolute paths cannot be named. `@file` imports (Claude Code) are not expanded.
+  `filepath.Join`, so `.claude/CLAUDE.md` also finds `~/.claude/CLAUDE.md` **[source]**.
+  Absolute paths cannot be named, `~` is the real home (never `DAD_HOME`), and one name always
+  loads both its folder and its home match (corrected in the fact check: the design below
+  therefore loads the files through a hook instead of names). `@file` imports (Claude Code) are not expanded.
 - Not read today: any `CLAUDE.md`, `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`,
   `~/.gemini/GEMINI.md`. On the user's machine the global rules live in `~/.claude/CLAUDE.md`,
   so DAD ignores them now.
@@ -1863,11 +1865,14 @@ commit):
 - **Sources in Settings → Instructions.** Each source is a switch, on by default when its file
   exists (`settings.json` `instructionSources`). The screen lists every layer with its path,
   whether it exists, its size, Open, and "Edit" for DAD's own files (2 and 4, created on first
-  save). The chat's details show the files the last turn really loaded, from docker-agent's
-  context breakdown (`pkg/runtime/context_breakdown.go`, fact check).
+  save). The files the last turn really loaded are shown there too, from the hook's record
+  (corrected: there is no chat details panel, and docker-agent's context breakdown lists only
+  `add_prompt_files` names).
 - **No double loading.** At each runtime start DAD resolves the stack for the folder (pure
-  function `src/runtime/instructions.ts`) and writes the resulting names into
-  `add_prompt_files` of the staged built-in and generated agents, `builder` included. A file is
+  function `src/runtime/instructions.ts`) and writes the resulting paths to
+  `projects/<key>/instructions.json`; the built-in and generated agents, `builder` included, read
+  them on every turn through the `turn_start` hook `dad-mcp instructions` (corrected from names in
+  `add_prompt_files`, which cannot express the stack; see the fact above). A file is
   left out when it is the same file (real path) or the same text (hash, whitespace ignored) as
   one already in the stack, and a `CLAUDE.md` whose only content is `@AGENTS.md`-style imports of
   files already loaded is left out. Edits inside a loaded file reach the next turn (docker-agent
@@ -1876,8 +1881,9 @@ commit):
 - **Where agents save things.** One `_dad/` text for all built-in agents: a fact about the user
   or a project → memory (unchanged, no approval); a standing rule → an instruction file. The
   agents get one tool, `stage_instruction(layer, text, reason)` (DAD's MCP toolbox, milestone
-  17), which runs without asking because it only stages; the Apply card names the file and shows
-  the diff, and only Apply writes it (as rule 9's builder exception). The agent proposes the
+  17); the Apply card names the file and shows the diff, and only Apply writes it. (Corrected
+  2026-12-04: the plan said it runs without asking, but no such exception was decided by the user
+  (rule 9), so it asks for `assistant` and `team`; in the builder it is one of its own tools.) The agent proposes the
   narrowest fitting layer ("DAD in this project" before "Everywhere"); the card lets the user
   switch to another layer before Apply. Before staging, the tool reports when the rule is already
   in the stack (same line in a loaded file), so the agent says so instead of repeating it.
@@ -1901,16 +1907,32 @@ Steps:
 
 Done when:
 
-- [ ] Unit, Go and component tests above; `npm run typecheck`, `npm test`.
-- [ ] Integration test (real runtime, scripted mock model, test home under `.work/`): a rule in
+- [x] Unit, Go and component tests above; `npm run typecheck`, `npm test`.
+- [x] Integration test (real runtime, scripted mock model, test home under `.work/`): a rule in
       each layer reaches the model request exactly once; a duplicate copy does not; a switched-off
       source does not; an edited file reaches the next turn.
-- [ ] Integration test: `stage_instruction` for layer 4 shows a card; Apply writes
+- [x] Integration test: `stage_instruction` for layer 4 shows a card; Apply writes
       `<folder>/.dad/AGENTS.md` and the next turn carries the rule; Discard writes nothing.
-- [ ] Linux GUI check: Settings → Instructions with existing, missing and switched-off sources;
-      the Apply card with a layer change; the loaded files in the chat's details.
+- [x] Linux GUI check: Settings → Instructions with existing, missing and switched-off sources;
+      the Apply card with a layer change; the loaded files in the chat's details (corrected: they
+      are shown in Settings → Instructions from the hook's record; there is no chat details panel).
 - [ ] Real check with the user: with the user's own global file switched on, one chat follows a
       rule that exists only there.
+
+Evidence (2026-12-04): `go test ./...` in `bridge/` ok (5 new tests for the hook, the list,
+`stage_instruction` refusals, the already-loaded report and the append); `npm run typecheck`
+clean; `npm test` 749/749 in 84 files (13 in `instructions.test.ts`, 8 in
+`instructions-ui.test.tsx`, wiring and builder tests). Integration on the real runtime with the
+scripted mock model: `test/integration/instructions.test.ts` 4/4 (each layer once and in order, a
+copy and a switched-off source absent from the request; an edit reaches the next turn;
+`stage_instruction` asks, the card's Apply writes `<folder>/.dad/AGENTS.md` and the next request
+carries the rule; Discard writes nothing; a loaded rule is not staged); full integration suite
+113/113 in 30 files. Linux GUI on a private Xvfb with a test home: 17 screenshots (Settings →
+Instructions with loaded, missing, switched-off and duplicate sources, the editor, a created file,
+the Apply card with a layer change and its diff, the applied rule reaching the next turn). Findings
+F1–F3 fixed and pinned (`docs/PROGRESS.md`). The screenshots were taken while `stage_instruction`
+still ran without asking; that it now asks is pinned by the integration test, the approval card
+itself is the generic one. Not checked: the real check with the user's file and a real model.
 
 Check on Windows: `%USERPROFILE%\.claude\CLAUDE.md` loads; a project folder with spaces; CRLF
 files deduplicate with LF copies; layout not verified on Windows.

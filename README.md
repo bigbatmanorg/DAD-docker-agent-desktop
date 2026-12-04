@@ -310,8 +310,30 @@ for a group loads its tools only when it needs them, which keeps long tool lists
 model's context. **Script tools** at the bottom of the Agents list shows the groups, their tools,
 dependencies and scripts, which agents use them, and deletes a tool or group after asking.
 
-`AGENTS.md` in the folder and skills (`.agents/skills`, `.claude/skills`, `~/.agents/skills`) are
-found by docker-agent itself.
+Skills (`.agents/skills`, `.claude/skills`, `~/.agents/skills`) are found by docker-agent itself.
+
+### Instruction files
+
+The built-in agents read your rules on every turn, from the most general to the most specific
+(the later one wins):
+
+1. **Everywhere**: `~/AGENTS.md`, `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`,
+   `~/.gemini/GEMINI.md`, the files your other coding agents read too.
+2. **DAD everywhere**: `~/.dad/AGENTS.md`.
+3. **This project**: the closest `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md` and `GEMINI.md`
+   in the folder or above it (below your home folder).
+4. **DAD in this project**: `<folder>/.dad/AGENTS.md`.
+
+A copy of a file already loaded (also with other line ends or spacing) and a `CLAUDE.md` that only
+imports `@AGENTS.md` are left out, so nothing is read twice. **Settings → Instructions** lists
+every file with its state, switches each one on or off, opens it, and creates or edits DAD's own
+two files. Edits to a loaded file reach the next turn.
+
+When you tell an agent a lasting rule ("from now on, always…"), it asks to stage it for the
+narrowest place that fits; a card then shows the file and the change, lets you pick another place, and nothing is
+written until you click Apply. A shared file only gets a section marked `<!-- added by DAD -->`
+at its end. If the rule is already in a loaded file, the agent tells you instead. Facts about you
+or a project still go to the agents' memory.
 
 ### Browser and computer use
 

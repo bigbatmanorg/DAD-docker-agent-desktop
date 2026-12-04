@@ -31,15 +31,17 @@ describe('built-in agents', () => {
     expect(withHook).toEqual(['assistant.yaml:root', 'team.yaml:root', 'team.yaml:coder', 'team.yaml:reviewer', 'builder.yaml:root']);
   });
 
-  test('stage_instruction: the assistant and the team lead through instruction-tools, the builder through agent-tools; all allowed', () => {
+  test('stage_instruction: the assistant and the team lead through instruction-tools (it asks), the builder through agent-tools (its own tools run without asking, rule 9)', () => {
     const server = (arg: string) => `      - type: mcp\n        command: dad-mcp\n        args: [${arg}]\n`;
     expect(agents(text('assistant.yaml')).root).toContain(server('instruction-tools'));
     expect(agents(text('team.yaml')).root).toContain(server('instruction-tools'));
     expect(agents(text('team.yaml')).coder).not.toContain(server('instruction-tools'));
     expect(agents(text('builder.yaml')).root).toContain(server('agent-tools'));
-    for (const file of ['assistant.yaml', 'team.yaml', 'builder.yaml']) {
-      expect(text(file).slice(text(file).indexOf('\npermissions:\n'))).toMatch(/\n {2}allow:\n(?: {4}- .*\n)* {4}- stage_instruction\n/);
-    }
+    const allows = (file: string) => /\n {2}allow:\n(?: {4}- .*\n)* {4}- stage_instruction\n/.test(text(file).slice(text(file).indexOf('\npermissions:\n')));
+    expect(allows('builder.yaml')).toBe(true);
+    // No exception for the other agents until the user decides one (CLAUDE.md rule 9).
+    expect(allows('assistant.yaml')).toBe(false);
+    expect(allows('team.yaml')).toBe(false);
   });
 
   test('the _dad texts give the order and where to save a rule', () => {
