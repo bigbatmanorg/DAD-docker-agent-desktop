@@ -71,6 +71,8 @@ export function ToolsPanel({ onBuilder }: { onBuilder(prompt: string): void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const home = control?.home;
+  // A restart (after Apply) replaces the folder's api object: read the tools folder again then.
+  const api = useFolderApi(control?.folder);
   const load = useCallback(async () => {
     if (!home) return;
     setError(null);
@@ -81,7 +83,7 @@ export function ToolsPanel({ onBuilder }: { onBuilder(prompt: string): void }) {
       setGroups([]);
     }
   }, [home]);
-  useEffect(() => void load(), [load]);
+  useEffect(() => void load(), [load, api]);
 
   const del = async (what: string, path: string, body: string) => {
     const ok = await confirmAction({ title: `Delete ${what}?`, body, confirmLabel: 'Delete', destructive: true });

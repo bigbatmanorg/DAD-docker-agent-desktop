@@ -74,3 +74,13 @@ test('no groups: a hint to ask the builder', async () => {
   render(<ToolsPanel onBuilder={() => {}} />);
   expect(await screen.findByText(/No script tools yet/)).toBeTruthy();
 });
+
+test('reads the tools again when the runtime restarts (after Apply)', async () => {
+  files.clear();
+  render(<ToolsPanel onBuilder={() => {}} />);
+  await screen.findByText(/No script tools yet/);
+  files.set('/h/tools/web/title.py', TOOL);
+  const p = useRuntime.getState().projects['/f']!;
+  act(() => useRuntime.setState({ projects: { '/f': { ...p, api: { getAgentConfig: async () => ({}) } as never } } }));
+  expect(await screen.findByRole('region', { name: 'Group web' })).toBeTruthy();
+});
