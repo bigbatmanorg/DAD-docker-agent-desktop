@@ -186,3 +186,19 @@ describe('where a staged rule goes', () => {
     expect(appendRule(null, 'x', 'everywhere')).toBe(`${DAD_MARK}\nx\n`);
   });
 });
+
+describe('when saving a file needs a restart (GUI finding F3)', () => {
+  test('only a file every running folder already loads takes effect without one', async () => {
+    g.NL_OS = 'Linux';
+    const { loadedEverywhere } = await import('../src/runtime/instructions.ts');
+    const a = await stack({ '/home/u/.dad/AGENTS.md': 'x', '/home/u/code/app/.dad/AGENTS.md': '' });
+    expect(loadedEverywhere('/home/u/.dad/AGENTS.md', [a])).toBe(true);
+    // Empty when the runtime started: not in the hook's list, so an edit needs a restart.
+    expect(loadedEverywhere('/home/u/code/app/.dad/AGENTS.md', [a])).toBe(false);
+    // A new file, and a folder that does not load it yet.
+    expect(loadedEverywhere('/home/u/nope.md', [a])).toBe(false);
+    const b = await stack({}, {}, { ...L, folder: '/home/u/other' });
+    expect(loadedEverywhere('/home/u/.dad/AGENTS.md', [a, b])).toBe(false);
+    expect(loadedEverywhere('/home/u/.dad/AGENTS.md', [])).toBe(false);
+  });
+});

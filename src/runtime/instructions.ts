@@ -223,3 +223,11 @@ export function appendRule(before: string | null, rule: string, layer: LayerId):
   const body = (shared ? `${DAD_MARK}\n${text}\n` : `${text}\n`);
   return head + gap + (crlf ? body.replace(/\n/g, '\r\n') : body);
 }
+
+/**
+ * Whether every running folder's hook already loads this file, so that an edit reaches the next
+ * turn without a restart. A new file, or one left out at the last start (empty, a copy), needs one.
+ */
+export function loadedEverywhere(path: string, stacks: StackEntry[][], win = isWindows()): boolean {
+  return stacks.length > 0 && stacks.every((s) => s.some((e) => e.state === 'loaded' && samePath(e.path, path, win)));
+}

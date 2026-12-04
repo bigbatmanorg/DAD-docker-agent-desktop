@@ -12,7 +12,7 @@ import { writeEngineConfig } from './runtime/engine-config.ts';
 import { layerAgentNames, stageAgents, stagedAgentsDir, stagedFoldersToRemove, type StagedAgent } from './runtime/staging.ts';
 import { builderConfig, builderDir, builderFoldersToRemove, hasToolGroups, mcpEnv, pendingDirOf, writeBuilderConfig } from './runtime/builder.ts';
 import { useBuilder } from './stores/builder.ts';
-import { findCandidates, instructionList, LAYERS, parseLoadedRecord, resolveStack, targetFor, type InstructionFs, type StackEntry } from './runtime/instructions.ts';
+import { findCandidates, instructionList, LAYERS, loadedEverywhere, parseLoadedRecord, resolveStack, targetFor, type InstructionFs, type StackEntry } from './runtime/instructions.ts';
 import { useInstructions, type InstructionsDeps } from './stores/instructions.ts';
 import { exists, fileSize, mkdirp, readText, writeText } from './platform/fs.ts';
 import { dirname } from './platform/paths.ts';
@@ -408,13 +408,14 @@ function instructionDeps(bridge: string): InstructionsDeps {
     open: (path) => openWithSystem(bridge, path),
     read: async (path) => ((await exists(path)) ? readText(path) : ''),
     async write(path, text) {
-      const isNew = !(await exists(path));
-      // A loaded file's edits reach the next turn by themselves; a new file joins the stack at a restart.
-      if (isNew && !(await mayRestart('Creating an instruction file'))) return 'cancelled';
+      // A loaded file's edits reach the next turn by themselves; a new file, or one left out at the
+      // last start (empty, a copy), joins the hook's list at a restart (GUI finding F3).
+      const restart = !loadedEverywhere(path, [...runtimes.keys()].map((f) => lastStacks.get(f) ?? []));
+      if (restart && !(await mayRestart('Saving this instruction file'))) return 'cancelled';
       await mkdirp(dirname(path));
       await writeText(path, text);
       await log(`instructions: saved ${path}`);
-      if (isNew) await restartAllRuntimes('a new instruction file');
+      if (restart) await restartAllRuntimes('an instruction file to load');
       return 'done';
     },
     async setSwitches(next) {

@@ -50,7 +50,7 @@ function Item({ it, folder }: { it: PendingItem; folder: string }) {
         {open ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronRight className="size-3.5 shrink-0" />}
         <Badge variant={v.tone} className="text-[10px]">{v.text}</Badge>
         <span className="font-medium">{label}</span>
-        <span className="text-muted-foreground">· {where(it)}</span>
+        <span className={it.change.kind === 'instruction' ? 'min-w-0 truncate text-muted-foreground' : 'text-muted-foreground'} title={it.change.kind === 'instruction' ? it.target : undefined}>· {where(it)}</span>
         {it.change.summary ? <span className="min-w-0 truncate text-muted-foreground">— {it.change.summary}</span> : null}
       </button>
       {it.change.kind === 'instruction' ? (

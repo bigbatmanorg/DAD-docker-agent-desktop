@@ -136,6 +136,13 @@ const UI_BIG = `A large report:\n\n${FENCE}openui-lang\n${[
 
 export const DEFAULT_SCENARIOS: Record<string, MockScenario> = {
   activity: activityScenario(),
+  // GUI check of milestone 24: an agent stages a standing rule for the Apply card.
+  stagerule: {
+    steps: [
+      { kind: 'tools', calls: [{ name: 'stage_instruction', args: { layer: 'dad-project', text: '- Answer in English.', reason: 'You asked for English answers' } }] },
+      { kind: 'text', chunks: ['I staged the rule. Apply it in the card to save it.'] },
+    ],
+  },
   // The helper's part of [[activity]]: two reads, then its answer.
   subread: {
     steps: [

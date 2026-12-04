@@ -178,3 +178,32 @@ describe('the Apply card with a staged rule', () => {
     expect(screen.queryByText('1 staged change')).toBeNull();
   });
 });
+
+describe('GUI findings', () => {
+  test('F2: Save of a new file stays off while its text is empty', async () => {
+    render(<Instructions folder="/u/code/app" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit /u/.dad/AGENTS.md' }));
+    const area = await screen.findByRole('textbox', { name: 'Text of /u/.dad/AGENTS.md' });
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(area, { target: { value: '  \n' } });
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(area, { target: { value: 'Be brief.' } });
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test('F1: the Apply card keeps a rule\'s long path on one line (the full path in its title)', async () => {
+    const P = '/p/builder-1/pending';
+    const long = '/u/code/a very long folder name that would wrap the card/and deeper still/.dad/AGENTS.md';
+    files.set(`${P}/files/r.txt`, 'x\n');
+    files.set(`${P}/manifest.json`, JSON.stringify({ changes: [{ kind: 'instruction', name: 'rule-0a1b2c3d', layer: 'dad-project', file: 'r.txt' }], secrets: [] }));
+    useBuilder.setState({ pending: {}, busy: {} });
+    useBuilder.getState().setDeps({
+      where: async () => ({ pendingDir: P, places: { home: '/h', folder: '/f', userHome: '/u', staged: [], instructionTargets: { 'dad-project': long } } }),
+      saveKeys: async () => {}, restart: async () => null, toolsPublished: async () => {},
+    });
+    await act(async () => useBuilder.getState().refresh('/f'));
+    render(<ApplyCard folder="/f" />);
+    const where = screen.getByTitle(long);
+    expect(where.className).toContain('truncate');
+  });
+});

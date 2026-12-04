@@ -43,7 +43,7 @@ function Editor({ entry, onDone }: { entry: StackEntry; onDone(): void }) {
       <textarea aria-label={`Text of ${entry.path}`} className="min-h-28 rounded-md border border-input bg-background p-2 font-mono text-xs" value={text} spellCheck={false}
         onChange={(e) => setText(e.target.value)} />
       <div className="flex items-center gap-2">
-        <Button size="sm" onClick={() => void save()}>Save</Button>
+        <Button size="sm" disabled={!entry.exists && !text.trim()} onClick={() => void save()}>Save</Button>
         <Button size="sm" variant="ghost" onClick={onDone}>Cancel</Button>
         {status ? <span role="status" className="text-xs text-muted-foreground">{status}</span> : null}
       </div>
