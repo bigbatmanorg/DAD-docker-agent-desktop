@@ -131,7 +131,7 @@ func (b *builder) tools() []mcpTool {
 		}, "name", "layer", "yaml", "summary"), Call: b.stageAgent},
 		{Name: "delete_agent", Description: "Stage the removal of a global or project agent file.", Schema: schema(map[string][2]string{"name": {"string", "agent name"}, "summary": {"string", "one line: why"}}, "name"), Call: b.deleteAgent},
 		{Name: "list_staged", ReadOnly: true, Description: "List the changes staged so far and the keys the user will be asked for.", Schema: schema(nil), Call: b.listStaged},
-		{Name: "unstage", Description: "Drop one staged change.", Schema: schema(map[string][2]string{"kind": {"string", "agent, skill, tool or group"}, "name": {"string", "its name"}, "group": {"string", "for a tool: its group"}}, "kind", "name"), Call: b.unstage},
+		{Name: "unstage", Description: "Drop one staged change.", Schema: schema(map[string][2]string{"kind": {"string", "agent, skill, tool, group or instruction"}, "name": {"string", "its name"}, "group": {"string", "for a tool: its group"}}, "kind", "name"), Call: b.unstage},
 		{Name: "list_toolsets", ReadOnly: true, Description: "Start an agent's toolsets (MCP servers included) and list their tools. With staged true, uses the staged file, to see that a new MCP server starts before Apply.", Schema: schema(map[string][2]string{"name": {"string", "agent name"}, "staged": {"boolean", "use the staged version"}}, "name"), Call: b.listToolsets},
 		{Name: "list_skills", ReadOnly: true, Description: "List the skills an agent can use, with the path of each SKILL.md.", Schema: schema(map[string][2]string{"agent": {"string", "agent name"}}, "agent"), Call: b.listSkills},
 		{Name: "read_skill", ReadOnly: true, Description: "Read a SKILL.md that list_skills reported.", Schema: schema(map[string][2]string{"path": {"string", "the path list_skills gave"}}, "path"), Call: b.readSkill},
@@ -142,6 +142,7 @@ func (b *builder) tools() []mcpTool {
 		{Name: "read_chat", ReadOnly: true, Description: "Read a chat of this folder as text: user and assistant messages and the tools that were called.", Schema: schema(map[string][2]string{"id": {"string", "chat id from list_chats"}}, "id"), Call: b.readChat},
 		{Name: "need_secret", Description: "Record that a staged change needs a key or token. The user types it when applying; you never see it. Refer to it in YAML as ${env.NAME} or in a tool's env list.", Schema: schema(map[string][2]string{"name": {"string", "variable name, upper case"}, "purpose": {"string", "what it is for, shown to the user"}}, "name", "purpose"), Call: b.needSecret},
 	}
+	t = append(t, stageInstructionTool(b))
 	return append(t, b.scriptBuilderTools()...)
 }
 
