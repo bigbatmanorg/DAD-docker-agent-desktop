@@ -1581,7 +1581,7 @@ release"); it is built last, after milestone 21.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 22. Interface polish and accent colour | 0.8.0 | planned |
+| 22. Interface polish and accent colour | 0.8.0 | built; Windows check pending |
 
 ### Milestone 22 — Interface polish and accent colour (0.8.0)
 
@@ -1656,14 +1656,35 @@ Steps:
 
 Done when:
 
-- [ ] Contrast test passes for every preset in light and dark; unit and component tests;
+- [x] Contrast test passes for every preset in light and dark; unit and component tests;
       `npm run typecheck`, `npm test`.
-- [ ] Every "must" finding in `docs/UI-REVIEW.md` is closed with an after screenshot; open
+- [x] Every "must" finding in `docs/UI-REVIEW.md` is closed with an after screenshot; open
       "should" findings listed there.
-- [ ] Linux GUI check: switching the accent and light/dark repaints every open window at once;
+- [x] Linux GUI check: switching the accent and light/dark repaints every open window at once;
       the setting survives a restart; keyboard focus visible on every control of the chat and
       Settings.
-- [ ] Integration suite unchanged in behaviour (no test changed except for a recorded finding).
+- [x] Integration suite unchanged in behaviour (no test changed except for a recorded finding).
+
+Corrections (rule 3): the design said "section 9 for the UI rules"; section 9 is Security, so the
+rules are in section 8 (Frontend). The design assumed a settings file watch and a theme control;
+neither existed (`theme` was never applied), so the milestone adds both (`watchFolder` on
+`DAD_HOME` through Neutralino's folder watcher, and System/Light/Dark in Appearance, finding G2).
+Input borders were retuned to pass 3:1 (finding C1), the one visible change of the `blue` preset.
+
+Evidence (2026-12-04): `test/accent.test.ts` 28/28 (8 presets × light and dark, every text pair
+4.5:1, input borders, rings and the six chart series 3:1 on cards, read from `styles.css`; it first
+failed on the old input borders at 1.4–1.6:1); `npm run typecheck` clean; `npm test` 783/783 in 87
+files (new: `test/appearance.test.tsx`, `test/charts-size.test.tsx`, which failed at 52 units
+before the fix, and two finding tests in `test/components.test.tsx`; three settings tests gained
+the `accent` default); `go test ./...` ok; integration 113/113 in 30 files with no test changed.
+Linux GUI on a private Xvfb: 16 screens before in light and dark, after for blue, graphite and
+rose in light and dark (`docs/UI-REVIEW.md`), every must finding closed. Five outside writes of
+`theme`/`accent` to `settings.json`, as another window's Save does, each repainted the open window
+within a second (`dad.log`: "appearance: dark, blue (changed in another window)" and four more);
+after a restart the window came up dark with the rose accent while the system scheme was light;
+Tab showed the accent focus ring on the sidebar rows (their actions appear on focus), the header
+menus, the theme radios and the swatches. Not checked: two real DAD windows side by side (the
+other window is simulated by the outside write, which goes through the same watch).
 
 Check on Windows: the accent setting saved and applied after a restart, and the contrast test
 run there; layout and colours not verified on Windows.

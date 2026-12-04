@@ -230,6 +230,14 @@ only write them if their instructions ask for it.
 
 Both settings are kept in `settings.json` (`genUi`).
 
+## Appearance
+
+Settings (the gear at the top of the sidebar) → **Appearance**: System, Light or Dark, and an
+accent colour (blue, indigo, violet, rose, orange, green, teal or graphite) that tints buttons,
+links, focus rings and selections. The choice is saved in `settings.json` and applied at once in
+every open DAD window. Red, green and amber keep their meaning (errors, success, warnings) in
+every accent; each preset passes the WCAG AA contrast checks in light and dark.
+
 ## Agents
 
 | Name | What it is |

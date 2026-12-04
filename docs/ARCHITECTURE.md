@@ -820,6 +820,7 @@ an "Only problems" filter and Copy, and runs `dad-bridge doctor` for a folder (s
   "defaultAgent": "assistant",
   "recentFolders": [],
   "theme": "system",
+  "accent": "blue",
   "workspace": { "folders": [], "collapsed": [] },
   "chatView": { "mode": "compact", "collapse": true, "foldTurns": false },
   "genUi": { "render": "rich", "instructions": true },
@@ -831,6 +832,19 @@ an "Only problems" filter and Copy, and runs `dad-bridge doctor` for a folder (s
 restarts nothing. `genUi` (milestone 14, `docs/GENERATIVE-UI.md` section 12): `render` `"rich"` |
 `"plain"` is presentation only; `instructions` decides which `_dad/` files are staged (section 5),
 so changing it restarts every runtime of the window, asking first while a turn runs.
+
+`theme` (`system` | `light` | `dark`) and `accent` (0.8 milestone 22: `blue`, `indigo`, `violet`,
+`rose`, `orange`, `green`, `teal`, `graphite`; anything else reads as `blue`, the look before 0.8)
+are chosen in Settings → Appearance, saved at once and painted by `src/ui/appearance.ts`: the
+`dark` class and the variables `--accent-h`, `--accent-c` (chroma factor, 0 for graphite) and
+`--chart-1-h`…`--chart-6-h` on the document root (`src/runtime/accent.ts`). `styles.css` writes
+every neutral and accent token as `oklch(L C·--accent-c H)` (neutrals at the accent hue + 5°,
+a faint tint), so one preset tints the whole interface; destructive, success and warning keep
+fixed hues, and chart series 2–6 take categorical hues at least 30° from the accent and from each
+other. Every window watches `DAD_HOME` (Neutralino's folder watcher) and repaints when another
+window writes a different `theme` or `accent` to `settings.json`; only those two fields are taken
+over. `test/accent.test.ts` reads the tokens from `styles.css` and checks WCAG AA for every preset
+in light and dark (4.5:1 for text, 3:1 for input borders, focus rings and chart series on cards).
 
 `searchUrl` (0.8 milestone 19) is the address of the user's SearXNG, empty by default (web search
 off; the tool then tells the model to ask the user for one). It is edited in Settings under "Web
@@ -971,6 +985,17 @@ providers:
   through Neutralino's `os.open` (which builds a shell command from the address). Other schemes
   are copied to the clipboard instead.
 - Long timelines are virtualised with `@tanstack/react-virtual`, as in the old project.
+- **Interface rules (roadmap 0.8 milestone 22, `docs/UI-REVIEW.md`).** Colours come only from the
+  tokens in `styles.css` (section 7, accent); native controls follow the theme through
+  `color-scheme`. Settings sections use `SettingsSection` or the same `h3` (icon, 13 px,
+  semibold); empty screens use `EmptyState` (icon, title, a sentence with the next step). Long
+  names, paths and model ids truncate with the full value in `title`, never wrapping a bar: the
+  chat header is two fixed rows (title and state; model, permission, usage and actions), the
+  menu labels truncate, and the usage label is hidden below a 32rem-wide bar (it stays in the
+  Activity panel). Hover-only row actions lie over the row's end (`absolute`, shown on hover and
+  on keyboard focus) so titles keep the full width. With the builder drawer open in a pane
+  narrower than 56rem, the agent list steps aside. Every control keeps the `:focus-visible`
+  ring in the accent.
 - **Activity panel (roadmap 0.5 milestone 8).** A side panel of the open chat (tabs Usage,
   Agents, Queue, Events), opened from the header; beside the chat when the window is at least
   1024 px wide, over it otherwise. Usage sums come from the stored session (`usageRows()` in
@@ -1157,6 +1182,8 @@ physical (`--headed`) input, attaching to the user's Chrome, cloud browsers, age
 vault and recording, agent-desktop's `sandbox exec`, installing system libraries. Canvas (0.8):
 Mermaid or other diagrams, editing a canvas inside DAD, sharing or exporting a canvas; an app
 canvas calling other MCP servers of the user's agents (they need an MCP client in DAD).
+Appearance (0.8): a free colour picker, editing single tokens, imported themes, fonts beyond the
+current ones.
 
 v0.4 added (roadmap `docs/ROADMAP-0.4.md`): the fixes of `docs/REVIEW-0.3.md`, one `ProjectRuntime`
 per folder, and several folders in one window (section 2).

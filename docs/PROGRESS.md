@@ -2533,3 +2533,27 @@ exception (CLAUDE.md rule 9), so it asks for `assistant` and the `team` lead lik
 integration test approves the call). In the builder it is one of the builder's own tools, which
 run without asking by the user's decision of 2026-12-04. Whether it should run without asking for
 the other agents is a question for the user.
+
+## Milestone 22 — Interface polish and accent colour (2026-12-04, ships in 0.8.0)
+
+Done: `docs/UI-REVIEW.md` (16 screens before and after, light and dark; 12 findings, 8 must, all
+closed). The tokens in `src/ui/styles.css` are written on `--accent-h`/`--accent-c`; eight
+presets (`src/runtime/accent.ts`) with chart hues kept apart from the accent; `settings.json` gets
+`accent`; Settings opens with **Appearance** (System/Light/Dark and the swatches), and every
+window repaints at once (`src/ui/appearance.ts`, the `DAD_HOME` watch in `src/main.tsx`). Polish:
+the Settings dialog is titled Settings with `h3` sections; the chat header is two fixed rows;
+the agent list steps aside for the builder drawer on narrow panes; sidebar titles keep the full
+width; the message-search toggle is an icon; About paths truncate; the Agents empty state uses
+`EmptyState`; native controls follow the theme; the horizontal bar chart is readable.
+
+Design changes (rule 3): the UI rules went into architecture section 8, not 9 (Security). The
+theme setting was never applied and there was no settings watch; both were added because the
+design relies on them. Input borders were darkened to 3:1, the one visible change of `blue`. The
+screenshots stay out of git (size, local paths); `docs/UI-REVIEW.md` names each file.
+
+Evidence: see the milestone's "Evidence" paragraph in `docs/ROADMAP.md`.
+
+Not verified yet: two real DAD windows side by side (simulated by an outside write to
+`settings.json`); the "Check on Windows" list with the 0.8.0 candidate (the folder watcher on
+Windows, the setting after a restart, the contrast test there; layout and colours not verified on
+Windows).
