@@ -33,7 +33,7 @@ vi.mock('../../src/runtime/agent-ops.ts', async (orig) => {
     ...(await orig<typeof import('../../src/runtime/agent-ops.ts')>()),
     canvasRead: async (_b: string, root: string, p: string) => new Uint8Array(fs.readFileSync(path.join(root, ...p.split('/')))),
     // The real helper: one JSON line on stdin, events on stdout, as the app's spawnHelper uses it.
-    canvasCall: async (_b: string, base: object, tool: string, args: object, cwd: string) => {
+    canvasCall: async (_b: string, base: object, tool: string, args: object, cwd: string, canvasDir = "") => {
       helperCalls.push(tool);
       const call = new Promise<string>((ok, fail) => {
         const p = cp.spawn(path.resolve(process.env.DAD_BRIDGE!), ['canvas-call']);
@@ -41,7 +41,7 @@ vi.mock('../../src/runtime/agent-ops.ts', async (orig) => {
         p.stdout.on('data', (d) => (out += d));
         p.on('error', fail);
         p.on('close', () => ok(out));
-        p.stdin.end(JSON.stringify({ ...base, tool, args, cwd }) + '\n');
+        p.stdin.end(JSON.stringify({ ...base, tool, args, cwd, canvasDir }) + "\n");
       });
       running.add(call);
       const r = await call.finally(() => running.delete(call));
@@ -137,6 +137,34 @@ describe.skipIf(!process.env.DAD_BRIDGE || !uv)('app canvas: the app with the re
     const again = await screen.findByRole('region', { name: 'Tool grant' });
     expect(within(again).getByText('This app changed since you allowed its tools')).toBeTruthy();
     expect(screen.getByText('Markdown files: 0')).toBeTruthy();
+    await act(async () => {});
+    expect(helperCalls).toEqual([]);
+  }, 300_000);
+
+  it('milestone 25: runs the canvas\'s own script from its tools/ folder, and an edited script asks again', async () => {
+    const tools = await import('../../src/provision/tools.ts');
+    vi.spyOn(tools, 'pinnedToolPath').mockReturnValue(uv);
+    cleanup(); // the first test ends with its app still shown
+    await Promise.allSettled([...running]);
+    const dir = join(home, 'canvas', 'own');
+    mkdirSync(join(dir, 'tools'), { recursive: true });
+    const main = MAIN.replace('[text/word_count, text/save_note]', '[canvas/word_count]');
+    writeFileSync(join(dir, 'CANVAS.md'), main);
+    writeFileSync(join(dir, 'app.openui'), APP.replaceAll('text/word_count', 'canvas/word_count').replace(/\nsave = .*/, '').replace(', Button("Save note", Action([@Run(save), @Run(counts)]))', ''));
+    writeFileSync(join(dir, 'tools', 'word_count.py'), WORD_COUNT);
+    const front = parseCanvasFront(main);
+    const own: CanvasInfo = { ...canvas, name: 'own', dir, fields: front.fields };
+    const view = () => render(<><AppView canvas={own} bridge="b" home={home} folder={folder} onChat={() => {}} /><ConfirmHost /></>);
+    helperCalls.length = 0;
+    view();
+    fireEvent.click(within(await screen.findByRole('region', { name: 'Tool grant' })).getByRole('button', { name: 'Allow these tools for this canvas' }));
+    await screen.findByText('Files: 2', undefined, { timeout: 120_000 });
+    expect(helperCalls).toEqual(['canvas/word_count']);
+    cleanup();
+    writeFileSync(join(dir, 'tools', 'word_count.py'), WORD_COUNT.replace('Words per', 'Word count per'));
+    helperCalls.length = 0;
+    view();
+    expect(within(await screen.findByRole('region', { name: 'Tool grant' })).getByText('This app changed since you allowed its tools')).toBeTruthy();
     await act(async () => {});
     expect(helperCalls).toEqual([]);
   }, 300_000);
