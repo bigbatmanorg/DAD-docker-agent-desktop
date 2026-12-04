@@ -2448,8 +2448,9 @@ Design changes (rule 3):
   check) instead of a new `providers test` command: it already had the key handling, the
   scrubbing and the tests.
 - **Cloudflare's base URL is filled in from the catalog template** with the account and gateway
-  ids and written to `config.yaml`, not passed as an env variable: docker-agent v1.168.1 does not
-  expand the template for a custom block.
+  ids and written to `config.yaml`, not kept as an env variable: the ids are not secrets, the
+  form already has them, and a run showed the filled-in `base_url` is all the block needs
+  (`docs/DOCKER-AGENT-FACTS.md`, "Provider blocks").
 - **Vertex is a route id** (`vertex` → `provider: google` with project and location), since the
   catalog has no separate entry.
 - **Local servers become custom endpoints** with no key; the key falls back to the env variable
