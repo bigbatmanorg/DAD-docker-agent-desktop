@@ -86,7 +86,7 @@ Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/R
    switched auto-approve on for that chat. One exception, decided by the user on 2026-12-03: the
    built-in agents save to and update their shared memory (`add_memory`, `update_memory`) without
    asking (roadmap 0.5 milestone 4). Deleting a memory still asks. The user confirmed this
-   exception on 2026-12-04 as a deliberate exception to the global "writes always ask" rule. A second exception, decided by the user on
+   exception on 2026-12-04. A second exception, decided by the user on
    2026-12-04: the built-in `builder` agent's own tools (`dad-bridge agent-tools`) run without
    asking, because they only read or stage; staged changes reach agent files, skills or `.env`
    only through the Apply card the user clicks (roadmap milestone 16). A third exception, decided
@@ -94,9 +94,10 @@ Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/R
    reading page text, listing windows; roadmap milestone 18 names them one by one) run without
    asking. Clicking, typing, opening, and reading the clipboard, cookies or storage still ask. A fourth,
    decided the same day: `web_search` through the user's SearXNG runs without asking (roadmap
-   milestone 19); `fetch` still asks. Any new exception must be read-only, decided by the user,
-   and recorded here with its date. Everything that writes, deletes or acts asks every time, and
-   its approval card shows what will change (path, diff).
+   milestone 19); `fetch` still asks. This rule is about DAD's own users approving its agents'
+   tool calls, not about how Claude works on this repository (see "Working style"). Any new
+   exception is decided by the user and recorded here with its date; approval cards show what
+   will change (path, diff).
 10. **The old project is read-only.** `/home/toor/projects/docker-agent-desktop/` is a reference.
     Copy from it as `docs/PORTING.md` says; never edit it, never import from it.
 11. **docker-agent is pinned.** Use the version in `src/runtime.lock.json`. Check behaviour in the
@@ -130,8 +131,10 @@ when" lines ticked with evidence, report in `docs/PROGRESS.md`) → commit and p
   to `master` only; never force-push.
 - Write the test with the code, not afterwards.
 - When you fix a bug, first write a test that fails because of it.
-- Inside an approved scope, work without check-ins. Ask only for decisions or data only the user
-  has, as one short question at a milestone boundary, with a recommended default.
+- Work autonomously inside the approved scope and resolve problems to the best option yourself,
+  recording the choice in `docs/PROGRESS.md`. Involve the user only for conflicts between agents
+  or sessions, uncertainties that are the user's call, or data only the user has: one short
+  question with a recommended default, at a milestone boundary.
 - Keep documentation true: if you change behaviour described in `README.md` or `docs/`, update the
   text in the same commit.
 
