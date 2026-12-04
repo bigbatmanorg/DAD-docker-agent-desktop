@@ -2176,8 +2176,10 @@ hard coded … the first thing should be this check"):
 - Evidence:
   - `npm run typecheck`; `npm test`: 534 passed. New tests: the one-click replacement, and a menu
     without a list offering no ChatGPT model. The first-run test now expects an empty model before
-    the sign-in. Once, under full-suite load, the timing-limited OpenUI fuzz test failed; it passed
-    alone and in the next full run.
+    the sign-in. Twice under full-suite load (load average 58), the OpenUI fuzz test hit vitest's 5 s
+    default limit for the whole test (210 renders). It passed alone. Its own check, under 1 s for
+    each render, never failed. The test now has a 60 s overall limit; the check for each render
+    is unchanged.
   - `go vet`, `go test ./...`.
   - Linux integration suite: 22 files, 88 passed.
   - Linux GUI: the fake server listed `gpt-7-nova` and `gpt-7-mini`, names DAD has never seen.

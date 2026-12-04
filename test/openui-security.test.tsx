@@ -164,7 +164,9 @@ describe('(32) limits and fuzz: under 1 s each, the rest of the reply stays', ()
       }
     }
     expect(worst).toBeLessThan(1000);
-  });
+    // 210 renders: the limit that matters is each render's (above), not vitest's 5 s default for
+    // the whole test, which a loaded machine exceeded (0.7.2).
+  }, 60_000);
 });
 
 describe('static checks', () => {
