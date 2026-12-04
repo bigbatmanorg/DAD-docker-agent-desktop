@@ -338,7 +338,7 @@ milestone ends with the checks listed at the top of this file.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 5. Todo list of a chat | 0.5.1 | planned |
+| 5. Todo list of a chat | 0.5.1 | released |
 | 6. Agent slash commands | 0.5.2 | planned |
 | 7. Chat actions | 0.5.3 | planned |
 | 8. Usage and activity panel | 0.5.4 | planned |

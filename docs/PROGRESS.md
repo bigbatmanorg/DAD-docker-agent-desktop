@@ -1483,3 +1483,34 @@ memory for the built-in agents with a list and Delete on the Agents screen (0.5.
 carried forward: docker-agent's time-based memory ids collide for several `add_memory` calls in one
 batch on Windows (visible tool errors, nothing lost across runtimes). Not verified anywhere in
 this roadmap: window layout on Windows.
+
+### Milestone 5 — Todo list of a chat (0.5.1), released 2026-12-04
+
+**Done:** `src/client/todos.ts` (todo part of the old `plans/activity.ts`): one list per agent,
+taken only from the `all_todos` / `todos` of tool results or the result meta; calls without a
+result count as pending and change nothing; `not_found` ids are named; rejected calls ignored.
+`TodoChip` in the chat header ("Todo 1/3", opens the list with each item's state, labelled per
+agent in a team). Mock scenarios `[[todo]]` (with pauses between steps) and `[[todobad]]`; the
+mock's tool steps accept `delayMs`. README paragraph; facts in `docs/DOCKER-AGENT-FACTS.md` "Todo
+list".
+
+**Evidence**
+- Unit/component (`test/todos.test.tsx`, 13): every tool shape, pending call, unknown list before a
+  result, rejected and `not_found` errors (also partly unknown ids), meta fallback live and history,
+  one list per agent, history reload equals live; chip absent without todo calls, opens the list,
+  updates on new items, labels per agent in a team. Whole suite 287 passed.
+- Integration (`test/integration/todos.test.ts`, real docker-agent): no approval in the default
+  mode; live list = list from the reloaded history; only-unknown ids give an error with
+  `not_found` and leave the list. CI green on Linux and Windows (run 47232705961).
+- Linux GUI (Xvfb, AT-SPI, mock, built-in `assistant`): the chip read "Todo 0/3" and then
+  "Todo 1/3" during the turn (sampled every 0.6 s); after restarting the app and reopening the
+  chat it read "Todo 1/3" and the list showed completed / in progress / pending and
+  "Not found: todo_9".
+- Windows (lab machine, built copy, UI Automation): chip 0/3 during and 1/3 after the turn; after
+  restarting and reopening, 1/3 with each item's state and "Not found: todo_9". The first run found
+  "Not found" split into two text nodes; fixed (one string) and run again.
+- Release: CI green; `update.json` reports 0.5.1; the Linux sandbox copy and the lab machine's
+  installed copy updated from 0.5.0 to 0.5.1 (`dad.log`).
+
+**Not verified:** window layout on Windows. A `shared: true` todo toolset shows the same list under
+each agent that used it (DAD cannot see `shared` in the events).
