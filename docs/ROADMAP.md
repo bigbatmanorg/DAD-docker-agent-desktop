@@ -1581,24 +1581,24 @@ Done when:
 Check on Windows: the accent setting saved and applied after a restart, and the contrast test
 run there; layout and colours not verified on Windows.
 
-Release milestones 16–22 together: `npm run release -- minor` (0.8.0), then the report in
-`docs/PROGRESS.md`.
+Milestone 22 is built last (after milestone 23). Release milestones 16–23 together:
+`npm run release -- minor` (0.8.0), then the report in `docs/PROGRESS.md`.
 
-## v0.8.0 → v0.9.0 (every provider, easy to choose and set up)
+## Also in v0.8.0 (every provider, easy to choose and set up)
 
 Asked for by the user on 2026-12-04:
 
 > Analyze every model provider docker-agent has built in and bring them into our settings, so
 > there is a really rich selection of providers, easy to select, set up and use.
 
-Planned on 2026-12-04. Not started, not approved for release. If the user moves it into 0.8.0,
-build it before milestone 22, so the polish covers the new screens.
+Planned on 2026-12-04. The same day the user moved it into the 0.8.0 release ("add also
+milestone 23 to release"). It is built before milestone 22, so the polish covers the new screens.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 23. Every provider, easy to choose and set up | 0.9.0 | planned |
+| 23. Every provider, easy to choose and set up | 0.8.0 | planned |
 
-### Milestone 23 — Every provider, easy to choose and set up (0.9.0)
+### Milestone 23 — Every provider, easy to choose and set up (0.8.0)
 
 Goal: the providers screen offers everything docker-agent v1.168.1 can run, as a searchable,
 grouped gallery with a short description and a "get a key" link per provider; each provider is
@@ -1706,8 +1706,7 @@ Done when:
 Check on Windows: a key provider added and tested; local discovery with a fake server; Bedrock
 profile path with spaces in the user folder; layout not verified on Windows.
 
-Release after the user's go-ahead: `npm run release -- minor` (0.9.0), then the report in
-`docs/PROGRESS.md`.
+Milestone 23 ends with a commit and a push; then milestone 22, then the 0.8.0 release.
 
 ## After 0.6
 

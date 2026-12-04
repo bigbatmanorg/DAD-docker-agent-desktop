@@ -13,8 +13,8 @@ Vercel Labs' agent-browser and agent-desktop, web search through the user's Sear
 built, to be released together as 0.8.0 (see "Releasing"), with milestones 20 and 21 (canvases:
 document and OpenUI app canvases in `.dad/canvases/`), which the user moved into 0.8.0 the same
 day, and milestone 22 (interface polish and an accent colour setting), also moved into 0.8.0
-and built last. Milestone 23 (0.9.0: every docker-agent provider in a searchable gallery, set up
-and tested from Settings) is planned and waits for the user's go-ahead. "After 0.6"
+and built last, and milestone 23 (every docker-agent provider in a searchable gallery, set up
+and tested from Settings), moved into 0.8.0 too and built before milestone 22. "After 0.6"
 in `docs/ROADMAP.md` lists further candidates, to be planned with the user. Finished plans are also in
 `docs/ROADMAP-0.2.md`, `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 
@@ -135,7 +135,8 @@ else that leaves the machine (other repositories, issues elsewhere, messages, pa
 On 2026-12-04 the user gave the go-ahead to build milestones 16–19 and to release them together as
 0.8.0 ("build all what we were talking about and release it together"; "include them in the
 release altogether"), and later the same day added milestones 20 and 21 to that release ("add
-also 20 and 21 to release") and then milestone 22 ("add also milestone 22 to release"), under
+also 20 and 21 to release") then milestone 22 ("add also milestone 22 to release") and milestone 23 ("add also milestone 23
+to release"), under
 the same rules: local checks per milestone, a commit and a push to
 `master` after each, then one release with the CI suites and the self-update check.
 
