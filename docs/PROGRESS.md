@@ -2669,7 +2669,7 @@ Evidence: `go vet`, `go test ./...` ok; typecheck clean; `npm test` 789 passed, 
 (integration files without a runtime); the Linux integration suite 116/116 in 31 files (real
 runtime, mock model, real uv). Real check: run 6 built a working app unaided in 2 minutes with
 three approved writes and `check_canvas` ok; the project folder stayed empty. GUI screenshots in
-`.work/gui-m25/` (not committed), each read: grant card, data and Refresh, refused writes, a
+(read, then deleted with the test home): grant card, data and Refresh, refused writes, a
 failing script's error, the grant asked again, a changed script refused in an open app. Windows
 lab: the helper's Go tests (temp folder with a space) pass apart from the 4 lifecycle tests that
 need `go`; the milestone's tests 14 passed, 1 skipped (symbolic links); the two canvas

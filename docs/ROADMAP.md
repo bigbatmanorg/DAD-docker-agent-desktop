@@ -2118,7 +2118,7 @@ Done when:
       wrong `Card` choices, and the check then said ok.
 - [x] Linux GUI check: the app with data, the grant card listing `canvas/<name>`, a refused
       write's message, a failing script's error on the block.
-      Evidence: screenshots in `.work/gui-m25/` (not committed), each read: grant card listing
+      Evidence: screenshots (read, then deleted with the test home): grant card listing
       `canvas/sysmon` (w1), data after Allow and Refresh (w4, w5, x5), the refused `write_file`
       and `shell` in the chat (v5), a failing script's error on the block (w6), "This app changed
       since you allowed its tools" after an edit (w7), a script changed while the app was open
