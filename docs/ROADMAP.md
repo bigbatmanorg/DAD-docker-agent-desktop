@@ -906,6 +906,7 @@ the release is cut only after the user's go-ahead.
 | Milestone | Version | Status |
 |---|---|---|
 | 16. Agent builder and agent overview | 0.8.0 | planned |
+| 17. Script tools: DAD's own MCP toolbox | 0.8.0 | planned |
 
 ### Milestone 16 — Agent builder and agent overview (0.8.0)
 
@@ -1008,8 +1009,96 @@ Done when:
 Check on Windows: Apply with a folder path containing spaces; `DAD_BRIDGE` command starts with a
 `.exe` path; a staged MCP server listed; layout not verified on Windows.
 
-Release (after the user's go-ahead): `npm run release -- minor` (0.8.0), then the report in
-`docs/PROGRESS.md`.
+Milestone 16 ends with a commit and a push; 0.8.0 is released after milestone 17.
+
+### Milestone 17 — Script tools: DAD's own MCP toolbox (0.8.0)
+
+Asked for by the user on 2026-12-04: small scripts written ad hoc in a chat can be published as
+reusable tools of a DAD-internal MCP server, grouped so an agent loads only the groups it needs
+and the context is not flooded.
+
+Design (update architecture sections 3, 4, 5, 6 and 9 in the first commit):
+
+- **Scripts are uv scripts.** One Python file per tool, dependencies inline (PEP 723
+  `# /// script` block), run with `uv run --no-project --script`. uv installs Python itself on
+  Linux and Windows, so nothing else is needed. npm is not used: DAD ships no Node.js runtime, and
+  a Node tool needs a `node_modules` folder per tool.
+- **uv is pinned and downloaded like docker-agent:** `src/runtime.lock.json` gets a `uv` entry
+  (GitHub release of `astral-sh/uv`, sha256 for `linux_x64` and `win_x64`), installed into
+  `DAD_HOME/runtime/uv-<tag>/` on first use of a script tool, not at app start. uv's state is
+  isolated under DAD: `UV_CACHE_DIR=DAD_HOME/engine/uv-cache`,
+  `UV_PYTHON_INSTALL_DIR=DAD_HOME/engine/uv-python`. The first run of a tool downloads Python
+  and its dependencies (needs the network; the tool result says so on failure).
+- **The tool's contract.** A second block in the same file, `# /// dad-tool`, holds JSON:
+  `{"description": "...", "parameters": <JSON Schema>, "timeout": 60, "env": ["NAME", ...]}`.
+  The bridge passes the arguments as JSON on **stdin** (never on the command line, rule 6), the
+  chat's folder as working directory, and only the `env` names listed, with values from
+  `DAD_HOME/.env`. stdout is the result (cut at 100 KB, said so), stderr goes to the runtime log,
+  a non-zero exit or the timeout becomes a tool error. No shell is involved: the bridge starts uv
+  directly with the script path (derived from `DAD_HOME`) as an argument.
+- **Groups.** `DAD_HOME/tools/<group>/` holds `group.json` (`{"description": "..."}`) and the
+  `<tool>.py` files. Global only (project tool folders are an "After" candidate).
+- **`dad-bridge script-tools --group <name>`**: a stdio MCP server (the JSON-RPC code of
+  milestone 16) that lists the group's tools from their `dad-tool` blocks and runs them. An agent
+  uses a group with one toolset entry:
+  ```yaml
+  - type: mcp
+    command: ${env.DAD_BRIDGE}
+    args: [script-tools, --group, web]
+    defer: true          # optional: tools hidden behind search_tool/add_tool
+  ```
+  `defer` is docker-agent's own deferred loading (`pkg/tools/builtin/deferred`): the model sees
+  `search_tool`/`add_tool` and loads a tool only when it needs one. The builder adds `defer: true`
+  when an agent gets more than one group or a group has more than about ten tools.
+- **Approvals.** Running a script tool runs code on the user's machine, so it asks like any other
+  tool (rule 9), unless the chat is in auto-approve. The user's own agent files may allow named
+  tools as docker-agent permits.
+- **Builder tools (milestone 16) for scripts:**
+  - `list_tool_groups`, `read_tool(group, name)`.
+  - `read_script(path)`: a file inside the chat's folder, for "publish the script we just wrote".
+  - `stage_tool(group, name, text)`, `stage_group(group, description)`, `delete_tool`: checked
+    (both blocks parse, parameters are a JSON Schema of type object, name matches
+    `[a-z][a-z0-9_]*`) and staged in `pending/` like agent files; published by the Apply card,
+    which also asks for any `env` secret not yet in `.env`.
+  - `try_tool(group, name, args)`: runs a staged or published tool once. It runs code, so it is
+    the one builder tool that **asks** (the no-prompt decision covers only reading and staging).
+- **Agents overview (milestone 16):** a **Tools** section next to the agents: groups with their
+  description, each tool's name, description and dependencies, which agents use the group, and
+  the script read-only. Actions: Change with builder, Delete (confirmed). An agent's tool chips
+  show the groups it uses.
+
+Steps:
+
+1. **Fact check** into `docs/DOCKER-AGENT-FACTS.md` with **[run]**: `defer: true` on an MCP
+   toolset shows only `search_tool`/`add_tool` and a loaded tool can then be called; `uv run
+   --script` with a PEP 723 block and a second custom block on Linux and Windows; uv with the
+   two isolated folders leaves `~/.cache/uv` and `%LOCALAPPDATA%\uv` untouched.
+2. uv download and check (lock entry, sha256, Windows `.exe`), with tests like the docker-agent
+   download.
+3. `bridge/scripttools.go` with Go tests: block parsing, schema check, stdin arguments, `env`
+   filtering (an unlisted variable is absent), timeout kill (process tree on Windows), output
+   cut, non-zero exit, no secret in any output or log.
+4. Builder tools for scripts and the Apply card's tool diffs and secrets; component tests.
+5. Tools section of the Agents overview; component tests.
+
+Done when:
+
+- [ ] Go tests and unit/component tests above; `npm run typecheck`, `npm test`.
+- [ ] Integration test (mock model): the builder stages a tool, `try_tool` asks and runs it,
+      Apply publishes it into a group attached to an agent, a new chat on that agent calls it
+      after approval and gets the script's output.
+- [ ] Integration test: an agent with a deferred group sees only `search_tool`/`add_tool` until it
+      adds a tool.
+- [ ] Real check with the dev model: "write a tool that returns the word count of a file, publish
+      it to group `text`, attach it to `assistant`", then use it in a new chat.
+- [ ] Linux GUI check: Tools section lists the group and tool; Delete asks.
+
+Check on Windows: uv downloaded and verified; a tool with one dependency runs from a folder path
+with spaces; timeout kills the process; a listed `env` secret reaches the script and not
+`dad.log`; layout not verified on Windows.
+
+Release with milestone 16 (after the user's go-ahead): `npm run release -- minor` (0.8.0), then
+the report in `docs/PROGRESS.md`.
 
 ## After 0.6
 

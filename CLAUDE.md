@@ -7,8 +7,8 @@ usage panel, logs and doctor, files and diffs, MCP servers, skills, the compact 
 generative UI with OpenUI). Final reports are in `docs/PROGRESS.md`. v0.4.0 runs several folders
 in one window (architecture section 2). Milestone 15 (0.7.1: every built-in provider,
 ChatGPT sign-in) was released on 2026-12-04 with the user's go-ahead, and 0.7.2 the same day
-(ChatGPT models come only from the signed-in account). One real reply is still unchecked. Milestone 16 (0.8.0: the `builder` agent and the Agents
-overview) is planned in `docs/ROADMAP.md` and waits for the user's go-ahead. "After 0.6"
+(ChatGPT models come only from the signed-in account). One real reply is still unchecked. Milestones 16 and 17 (0.8.0: the `builder` agent, the
+Agents overview, and uv script tools served by DAD's own MCP server) are planned in `docs/ROADMAP.md` and wait for the user's go-ahead. "After 0.6"
 in `docs/ROADMAP.md` lists further candidates, to be planned with the user. Finished plans are also in
 `docs/ROADMAP-0.2.md`, `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 
