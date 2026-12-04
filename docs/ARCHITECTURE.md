@@ -280,6 +280,38 @@ Outputs are redacted and without colour codes as in 3.4e. docker-agent keeps the
 Credential Manager, Secret Service, KWallet) or, without one, in a file keyring in the same folder;
 DAD lists them only when the user asks (opening the keyring can show a password prompt).
 
+### 3.4i `dad-bridge agent-tools`, `script-tools` and `copy-self` (0.8 milestones 16 and 17)
+
+DAD's own MCP servers: stdio JSON-RPC (`initialize`, `ping`, `tools/list`, `tools/call`; standard
+library only, `bridge/mcpserver.go`). docker-agent does not expand `${env.…}` in an MCP `command`
+but finds a bare name on the `PATH` of its own environment, so at every runtime start DAD copies
+its helper once to `DAD_HOME/bin/mcp-<sha12>/dad-mcp[.exe]` (`copy-self --out <path>`) and lists
+that folder in `DAD_MCP_DIR`; `serve` puts the `DAD_MCP_DIR` folders first on docker-agent's
+`PATH`. Agent files therefore say `command: dad-mcp`.
+
+- `agent-tools` (the built-in `builder` agent's toolset): reads the JSON file `DAD_BUILDER_CONFIG`
+  names (`projects/<key>/builder-<host pid>/config.json`: DAD_HOME, folder, the staged agents with
+  their layers, the folder's `projectAgents` choice, the engine fields of 3.4e, `sessions.db`, the
+  tools folder and uv). Tools: `list_agents`, `read_agent`, `stage_agent` (checked as
+  `check-agent` does, next to a copy of `_dad/`; the error goes back to the model), `delete_agent`,
+  `list_toolsets` (also of a staged file), `list_skills`, `read_skill`, `stage_skill`,
+  `list_chats` / `read_chat` (this folder's `sessions.db`, read-only), `need_secret`,
+  `list_staged`, `unstage`, and for script tools `list_tool_groups`, `read_tool`, `read_script`
+  (a file inside the folder; links checked), `stage_group`, `stage_tool`, `delete_tool`,
+  `try_tool`. Staging writes only `builder-<host pid>/pending/` (`manifest.json` plus `files/`);
+  values of keys are never seen, output is redacted.
+- `script-tools --group <name>`: serves the tools of `DAD_TOOLS_DIR/<name>/` (section 4). Each tool
+  is a uv script: a PEP 723 `# /// script` block, an empty line, then a `# /// dad-tool` block with
+  JSON `{description, parameters (JSON Schema of type object), timeout (default 60, at most 600),
+  env: [NAME, …]}`. A call runs `uv run --no-project --quiet --script <file>` in the runtime's
+  working folder, arguments as JSON on stdin, with `UV_CACHE_DIR=DAD_HOME/engine/uv-cache`,
+  `UV_PYTHON_INSTALL_DIR=DAD_HOME/engine/uv-python`, `UV_NO_CONFIG=1`, no `DAD_*` variables and
+  only the listed `env` names from `DAD_HOME/.env`. stdout is the result (cut at 100 KB); a
+  non-zero exit or the timeout (the whole process tree is killed: process group on Linux,
+  `taskkill /T /F` on Windows) is a tool error. Secrets are redacted from every output.
+- `fetch --extract <member>` unpacks one file from a downloaded `.tar.gz` or `.zip` (uv's release
+  assets) and deletes the archive.
+
 ### 3.4h `dad-bridge chatgpt` (milestone 15)
 
 Signs in for docker-agent's `chatgpt` provider (a ChatGPT plan instead of an API key). One JSON
@@ -359,6 +391,10 @@ DAD_HOME/
   bin/dad-bridge-<sha12>[.exe]     helper binaries, one file per build, never overwritten; builds
                               of other versions older than 7 days and not running are deleted
                               at start
+  bin/mcp-<sha12>/dad-mcp[.exe]    copy of that helper on docker-agent's PATH (3.4i)
+  runtime/uv-<tag>/uv[.exe]   pinned uv (0.8), downloaded when the first tool group exists
+  tools/<group>/              script tools (0.8): group.json {"description"} and <tool>.py files
+  engine/uv-cache/ engine/uv-python/  uv's cache and the Pythons it installs
   runtime/<tag>/docker-agent[.exe] pinned docker-agent binaries
   engine/config/config.yaml   written by DAD on every runtime start (section 7)
   engine/data/  engine/cache/ docker-agent's own state, isolated from any CLI install
@@ -376,6 +412,8 @@ DAD_HOME/
                               start, removed when the window closes; folders of windows that no
                               longer run, and the shared `agents/` of 0.3.2 and older, are removed
                               at start)
+    builder-<host pid>/       the builder's config.json and pending/ (staged changes until Apply
+                              or Discard); removed like agents-<host pid>/
     runtime.log               docker-agent output for this folder
     project.json              this folder's settings (both optional): { "defaultAgent": "<name>",
                               "projectAgents": "allow" | "deny" } (section 5)
@@ -408,20 +446,20 @@ as one canonical string, produced by a single function in
 `/`), no trailing separator. That string is used for `workingDir`, for `working_dir` in API
 calls, and as the input of `<key>`.
 
-DAD does not create `.dad` inside a project by itself; only "Customize for this folder" and
-"New agent" in this folder (Agents screen) write `<folder>/.dad/agents/<name>.yaml`, after a
-confirmation that says so. Skills (`.agents/skills`, `.claude/skills`,
-`~/.agents/skills`) and `AGENTS.md` are discovered by docker-agent; DAD adds no convention for them.
-The Skills section of the Agents screen (0.5 milestone 12) creates a skill only in a folder
-docker-agent searches: `<folder>/.agents/skills`, `~/.agents/skills`, or a local folder a listed
-skill lives in, after the user chose it.
+DAD does not create `.dad` inside a project by itself; only Edit YAML saved "In this folder"
+(Agents screen, after a confirmation that says so) and the builder's Apply card for a change the
+builder staged in the `project` layer write `<folder>/.dad/agents/<name>.yaml`. Skills
+(`.agents/skills`, `.claude/skills`, `~/.agents/skills`) and `AGENTS.md` are discovered by
+docker-agent; DAD adds no convention for them. The builder stages skills only for
+`<folder>/.agents/skills` or `~/.agents/skills`; Apply writes them.
 
 ## 5. Agents
 
 Three layers, later ones win when the file name (without extension) is the same:
 
-1. Built-in: `resources/agents/*.yaml`, shipped in the app. `assistant` (default agent) and `team`
-   (default team). They were validated against docker-agent v1.168.1 and are committed files.
+1. Built-in: `resources/agents/*.yaml`, shipped in the app. `assistant` (default agent), `team`
+   (default team) and, since 0.8, `builder` (creates and changes agents, skills, MCP servers and
+   script tools; below). They were validated against docker-agent v1.168.1 and are committed files.
 2. Global: `DAD_HOME/agents/`.
 3. Project: `<folder>/.dad/agents/`. A repository can ship these files, and an agent file can
    replace the default agent and run commands through docker-agent hooks without an approval.
@@ -461,13 +499,36 @@ deletes them through `dad-bridge memory` (section 3.4d).
 - docker-agent reads the folder once at startup, so "Reload agents" = restart the helper.
 - An agent file must be self-contained: paths written inside it resolve against the staged
   copy, not the original location.
-- The Agents screen (a third main view) lists the staged agents with their layer, shows the YAML,
-  and changes files: Customize (copy a built-in or global file into a writable layer), New agent
-  (from a single-agent or team template), Edit (plain text; checked with `check-agent`, then
-  written, then the runtime restarts; if the restarted runtime still rejects the file the previous
-  text is written back and the runtime restarts again), Open in editor and Reveal folder
-  (`dad-bridge open`), Delete, and the default agent: `defaultAgent` in settings, or per folder in
-  `projects/<key>/project.json` (wins in that folder). A restart while a turn runs asks first.
+- The Agents screen (a third main view) is an overview since 0.8 (milestone 16): per agent the
+  team tree (root through `sub_agents`, each member with its model, description and built-in
+  tools as chips, script-tool groups as their own chips), its MCP servers and skills, read-only.
+  Actions: **Change with builder** (a builder chat in a drawer of the screen, started with one line
+  naming the agent; it is a normal chat), **Edit YAML** in a modal window (plain text; checked with
+  `check-agent`, then written, then the runtime restarts; if the restarted runtime still rejects
+  the file the previous text is written back and the runtime restarts again; for a built-in agent
+  the user first picks "In all folders" or "In this folder", and the copy is written there),
+  Open in editor and Reveal folder (`dad-bridge open`), Delete, and the default agent:
+  `defaultAgent` in settings, or per folder in `projects/<key>/project.json` (wins in that
+  folder). "New agent" opens the builder too. A restart while a turn runs asks first. Below the
+  agents, "Script tools" lists the groups in `DAD_HOME/tools` with each tool's description,
+  dependencies and script (read-only), which agents use the group, Change with builder, and
+  Delete after a confirmation.
+- **The builder (0.8 milestones 16 and 17).** `resources/agents/builder.yaml`, one agent with
+  `model: auto`, `instruction_file: [_dad/builder.md]`, the `fetch` toolset and DAD's MCP server
+  `dad-mcp agent-tools` (3.4i); no `shell`, no `filesystem`. It looks with the read tools and
+  stages agent files, skills, tool groups, tools and needed key names in
+  `projects/<key>/builder-<host pid>/pending/`. When a builder turn ends with staged changes the
+  chat shows the **Apply card**: each change with its target (computed by the window from the
+  kind, name and layer; nothing in the manifest is used as a path) and a line diff, a password
+  field per needed key, Apply and Discard. Apply writes the files, saves the keys with
+  `write-private`, installs uv when a tool was published, and restarts the folder's runtime; if
+  the restarted runtime rejects an agent file, every change is undone and the runtime restarted
+  again. Discard empties `pending/`. Other folders' runtimes see a changed global agent at their
+  next restart.
+- **Script tools (0.8 milestone 17).** An agent uses a group with
+  `- type: mcp`, `command: dad-mcp`, `args: [script-tools, --group, <name>]`, optionally
+  `defer: true` (docker-agent then offers only `search_tool` and `add_tool` until the model adds a
+  tool). Running a script tool asks like any tool call.
 - The agent a chat uses is fixed when the chat's first message is sent (docker-agent ignores a
   different agent afterwards), so the agent is chosen when a chat is created.
 - docker-agent does not store which agent a chat used, and DAD restarts it often. DAD therefore
@@ -492,6 +553,11 @@ Both are provisioned by the app into `DAD_HOME`, not by the installers.
   | windows x64 | `docker-agent-windows-amd64.exe` | `3b8d1be12d5fdd746271baa068c2df6227e857a0c76b1d63f3db08be3d547475` | 140083752 |
 
   URL pattern: `https://github.com/docker/docker-agent/releases/download/<tag>/<asset>`.
+- `src/tools.lock.json` (committed, imported; a separate file so `fetch-runtime.mjs --write-lock`
+  leaves it alone): other pinned programs, downloaded on first use with `dad-bridge fetch
+  --extract` into `DAD_HOME/runtime/<name>-<tag>/`. 0.8: uv 0.13.12 (`astral-sh/uv` release
+  archives for linux x64 and windows x64), fetched when a runtime starts and a tool group exists,
+  or when Apply publishes a tool.
 
 Startup order (each step finishes before the next):
 
@@ -659,7 +725,8 @@ providers:
   searches (not the engine cache, where remote skills are kept); the file keeps its line ends and
   is written through a temporary file and a rename, then listed again. "New skill" writes
   `<root>/<name>/SKILL.md` in a folder named in section 4. Calls of `read_skill`,
-  `read_skill_file` and `run_skill` in the folder's open chats are listed.
+  `read_skill_file` and `run_skill` in the folder's open chats are listed. Since 0.8 the section is
+  read-only (no Edit, no New skill): the builder creates and changes skills (section 5).
 - **MCP servers (roadmap 0.5 milestone 11).** A section of an agent on the Agents screen
   (`src/ui/agents/McpPanel.tsx`, helpers in `src/runtime/mcp.ts`): the MCP toolsets of the resolved
   file (`GET /api/agents/:id`; env and header values are dropped before display), "Show tools"
@@ -668,6 +735,7 @@ providers:
   toolset into `agents.<agent>.toolsets` of the file as text (comments and other lines kept; a file
   written in flow style is refused) and saves it through the screen's check-then-replace path. A
   secret goes to `DAD_HOME/.env` through `write-private` first; the YAML refers to `${NAME}`.
+  Since 0.8 the add form is gone: the builder adds servers (section 5).
 - **Files and changes (roadmap 0.5 milestone 10).** A dialog per workspace folder, read-only,
   opened from the folder menu and from a file in the header's changed-files list. "Files": a lazy
   tree read through Neutralino's file system API (`src/runtime/files.ts` for paths on both systems,
@@ -778,15 +846,19 @@ Screens:
 - Tool calls are never approved automatically unless the user chose a permission mode for the
   chat that allows them (docker-agent safety policies; the default asks before every call that
   is not read-only).
+- The builder's tools run without asking (decided by the user on 2026-12-04, `CLAUDE.md` rule 9)
+  because they only read or write `pending/`; `try_tool` runs code and asks. Nothing staged
+  reaches an agent file, skill, tool or `.env` before the user clicks Apply on the card.
+- Script tools run with only the `env` names their file lists; DAD's own variables are removed.
 - Both tokens exist only in memory. docker-agent's token is visible in the process list to other
   processes of the same user; this is accepted (they can already read `DAD_HOME/.env`).
 
 ## 10. Not in v0.4
 
-Visual agent editing (schema forms, agent graph), model catalog screen, editing or removing MCP
-servers other than in the YAML (0.5 milestone 11 lists them and adds one), deleting or
-moving skills, editing remote or inline skills (0.5 milestone 12 lists, shows, creates and edits
-local ones), editing files, a Git panel (branches, commits; 0.5 milestone 10 adds a read-only file
+Visual agent editing (schema forms, agent graph; 0.8 shows a read-only team tree and changes
+agents through the builder), form-based creation of agents, skills or MCP servers (removed in 0.8
+in favour of the builder), project-level script-tool folders, a script tool calling another MCP
+server, model catalog screen, editing remote or inline skills, editing files, a Git panel (branches, commits; 0.5 milestone 10 adds a read-only file
 browser and diff viewer),
 plans, evaluations, agent sharing, protocol servers, remote runtimes, in-app runtime version
 switching, session cost history, PDF and binary attachments, macOS, ARM. For several folders: one

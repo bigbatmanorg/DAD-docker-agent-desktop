@@ -16,8 +16,11 @@ What it does (v0.4):
   safety policies, from "Ask for everything" to "Allow everything"), attachments (text files and
   images), and steering or queueing messages while the agent works.
 - One shared memory for the built-in agents, listed and deleted on the Agents screen.
-- An agent manager: built-in, global and project agents; customize, create from a template, edit
-  the YAML with a check by docker-agent before saving, open in your editor, set the default.
+- A **builder** agent that creates and changes your agents, teams, skills, MCP servers and small
+  script tools from a conversation; you review its changes and click **Apply**.
+- An agents overview: built-in, global and project agents with their team, tools, MCP servers and
+  skills; **Change with builder** in one click, the YAML in an editor window when you want it.
+- Script tools: small Python scripts (uv) that DAD serves as MCP tools, in groups.
 - Links in replies open in your browser; after each turn in a Git folder you see how many files
   changed, and the diff of each. A read-only file browser previews text, Markdown and images. A
   folder can also open in a window of its own.
@@ -238,36 +241,61 @@ through hooks, and a downloaded repository may ship them. The first time DAD ope
 has them it asks whether to use them; the Agents screen shows the answer and can change it.
 
 The **Agents** button (robot icon, top of the sidebar, or **Agents** in a folder's menu) opens the
-agent manager for one folder (a picker at its top switches the folder): the list with each
-agent's layer, model and sub-agents, its YAML, and these actions:
+agents overview for one folder (a picker at its top switches the folder): each agent with its
+layer and description, and for the chosen one:
 
-- **Customize** a built-in (for this folder or for all folders) or a global agent (for this
-  folder): copies the file into `.dad/agents` or `~/.dad/agents`. This and "New agent" in this
-  folder are the only cases where DAD creates `.dad` in your project; it asks first.
-- **New agent**: a name, a one-line description, single agent or team; written from a template.
-- **Edit**: the YAML as text. Save checks the file with docker-agent first and shows its error
-  next to the editor; only a valid file is saved, then the runtime restarts (it asks first when a
-  turn is running). **Open in editor** uses your default program (Notepad when `.yaml` has none on
-  Windows); **Reveal folder**, **Delete**.
-- **Make default** (all folders) and **Default in this folder**.
+- **Team**: the lead and its sub-agents as an indented list, each with its model, description and
+  built-in tools (filesystem, shell, memory, …) as small labels; script-tool groups show as
+  "tools: <group>".
 - **MCP servers**: the servers the agent uses (a local command, a remote address or a catalog
   entry; names of environment variables and headers, never their values). **Show tools** starts
   them and lists their tools; for remote servers it also shows whether you are signed in, with
   **Sign in** (your browser opens the server's sign-in page) and **Sign out**. **Restart servers**
-  restarts the folder's runtime (docker-agent cannot restart one server). **Add a server** (global
-  and project agents; customize a built-in first): a name, a local command with its arguments or a
-  remote address, an optional tool filter and an optional secret. The secret is stored in
-  `~/.dad/.env` and the agent file refers to it by name (`${NAME}` as an environment variable of a
-  local server, or `Authorization: Bearer ${NAME}` for a remote one); the file is checked by
-  docker-agent before it is saved.
+  restarts the folder's runtime (docker-agent cannot restart one server).
 - **Skills**: which skills the agent uses (`skills:` in its file) and **Show skills**, the skills
   docker-agent finds for the folder (in `.agents/skills` and `.github/skills` of the folder and its
   parents, the folder's `.claude/skills`, and `~/.agents/skills`, `~/.claude/skills`,
-  `~/.codex/skills`).
-  Choosing one shows its SKILL.md: the frontmatter and the text as Markdown. **Edit** changes a
-  local SKILL.md (line ends kept); **New skill** creates `<name>/SKILL.md` in the folder's
-  `.agents/skills`, in `~/.agents/skills` or next to a listed skill. Remote and inline skills are
-  shown, not edited. Skills read or run in the folder's open chats are listed below.
+  `~/.codex/skills`). Choosing one shows its SKILL.md: the frontmatter and the text as Markdown.
+  Skills read or run in the folder's open chats are listed below.
+
+Actions:
+
+- **Change with builder**: opens a short chat with the builder beside the overview, starting with
+  the agent's name; say what you want ("give it the GitHub MCP server", "add a reviewer to this
+  team", "make a skill from yesterday's chat about releases"). **New agent** does the same for a
+  new one. The chat stays in the folder's chat list.
+- **Edit YAML**: the file in an editor window. Save checks the file with docker-agent first and
+  shows its error; only a valid file is saved, then the runtime restarts (it asks first when a turn
+  is running). For a built-in agent you first choose **In all folders** (`~/.dad/agents`) or **In
+  this folder** (`.dad/agents`, the only case besides the builder where DAD creates `.dad` in your
+  project; it asks first); the edited copy replaces the built-in one there.
+- **Open in editor** uses your default program (Notepad when `.yaml` has none on Windows);
+  **Reveal folder**, **Delete**, **Make default** (all folders) and **Default in this folder**.
+
+### The builder
+
+`builder` is a built-in agent for changing agents by talking. It reads your agents, skills, MCP
+servers, script tools and this folder's chats, and prepares changes: agent and team files, skills,
+MCP servers attached to agents, and script tools. It checks each agent file with docker-agent and
+fixes its own mistakes. Its reading and preparing run without asking; trying out a script tool
+asks, because it runs code.
+
+Nothing changes until you click **Apply** on the card at the end of its reply: it lists every
+change with a diff, asks for any key a server or tool needs (saved in `~/.dad/.env`, never shown
+to the model), then writes the files and restarts the folder's runtime. If docker-agent rejects a
+changed agent file, everything is put back. **Discard** drops the prepared changes.
+
+### Script tools
+
+Small Python scripts that DAD serves as tools, grouped by topic (for example `text`, `web`). Ask
+the builder: "write a tool that counts the words of a file, put it in group text and give it to
+assistant". Each tool is one file in `~/.dad/tools/<group>/` with its dependencies written inside
+(uv's script format); DAD downloads uv and, on a tool's first run, Python and the dependencies into
+`~/.dad`. A tool gets its arguments on stdin, runs in the chat's folder, sees only the keys its
+file lists, and asks before each run like any other tool. An agent whose file says `defer: true`
+for a group loads its tools only when it needs them, which keeps long tool lists out of the
+model's context. **Script tools** at the bottom of the Agents list shows the groups, their tools,
+dependencies and scripts, which agents use them, and deletes a tool or group after asking.
 
 `AGENTS.md` in the folder and skills (`.agents/skills`, `.claude/skills`, `~/.agents/skills`) are
 found by docker-agent itself.
@@ -296,6 +324,8 @@ shows in the chat as **Remembered: …**. Deleting a memory from a chat asks fir
   .env                          API keys
   agents/                       your global agents
   bin/dad-bridge-<hash>         helper builds, one per DAD version (old ones removed after 7 days)
+  bin/mcp-<hash>/dad-mcp        a copy of the helper that serves DAD's own MCP tools
+  tools/<group>/                your script tools
   runtime/<tag>/docker-agent    the pinned docker-agent
   engine/                       docker-agent's own config, data and cache (separate from a CLI install)
   memory/memory.db              what the built-in agents remember (all folders)
