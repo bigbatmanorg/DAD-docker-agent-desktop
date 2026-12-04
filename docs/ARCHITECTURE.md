@@ -255,6 +255,25 @@ docker-agent found issues, not a helper error. Outputs are redacted and without 
 3.4e. Timeout and bad input: `{"event":"error","message":"…"}`. The "Logs and doctor" dialog (roadmap
 0.5 milestone 9) shows the report.
 
+### 3.4g `dad-bridge toolsets` and `dad-bridge oauth`
+
+For the MCP servers of an agent (roadmap 0.5 milestone 11), with the engine fields of 3.4e:
+
+- `toolsets` with `"file"` (the agent as staged for the folder's runtime): `<runtime> debug toolsets
+  --json <engine flags> -- <file>`, 90 s limit (it starts the agent's MCP servers), prints
+  `{"event":"done","output":"<JSON>"}`; a non-zero exit is an error with docker-agent's last lines.
+- `oauth` with `"action"`: `list` runs `debug oauth list --json` and prints
+  `{"event":"done","tokens":[{resource_url, expires_at, expired, has_refresh_token, scope}]}`
+  (docker-agent prints a shortened access token; the helper drops it); `remove` with `"url"` (http
+  or https) runs `debug oauth remove -- <url>`; `login` with `"file"` and `"server"` runs `debug
+  oauth login -- <file> <server>`, in which docker-agent opens the browser and waits (5 minutes at
+  most). 30 s limit for the others.
+
+Outputs are redacted and without colour codes as in 3.4e. docker-agent keeps the sign-ins in
+`DAD_HOME/engine/config/mcp-oauth-tokens.enc`, sealed with a key in the system keyring (Windows
+Credential Manager, Secret Service, KWallet) or, without one, in a file keyring in the same folder;
+DAD lists them only when the user asks (opening the keyring can show a password prompt).
+
 ### 3.5 `dad-bridge check-agent`
 
 Reads one JSON line `{"runtime","file","configDir","dataDir","cacheDir"}` from stdin and runs
@@ -570,6 +589,14 @@ providers:
   unreported cost, a `context_limit` of 0 or a cost of $0 for tokens is shown as unknown. The raw
   event log is kept for the latest turn only (the previous turn's log is dropped when the next one
   starts) and shown redacted.
+- **MCP servers (roadmap 0.5 milestone 11).** A section of an agent on the Agents screen
+  (`src/ui/agents/McpPanel.tsx`, helpers in `src/runtime/mcp.ts`): the MCP toolsets of the resolved
+  file (`GET /api/agents/:id`; env and header values are dropped before display), "Show tools"
+  through `dad-bridge toolsets` on the staged file (tools grouped by the `<name>_` prefix), sign-in
+  state, sign in and out through `dad-bridge oauth`, and "Add a server", which inserts a block-style
+  toolset into `agents.<agent>.toolsets` of the file as text (comments and other lines kept; a file
+  written in flow style is refused) and saves it through the screen's check-then-replace path. A
+  secret goes to `DAD_HOME/.env` through `write-private` first; the YAML refers to `${NAME}`.
 - **Files and changes (roadmap 0.5 milestone 10).** A dialog per workspace folder, read-only,
   opened from the folder menu and from a file in the header's changed-files list. "Files": a lazy
   tree read through Neutralino's file system API (`src/runtime/files.ts` for paths on both systems,
@@ -676,8 +703,8 @@ Screens:
 
 ## 10. Not in v0.4
 
-Visual agent editing (schema forms, agent graph), model catalog screen, MCP manager, skills
-manager, editing files, a Git panel (branches, commits; 0.5 milestone 10 adds a read-only file
+Visual agent editing (schema forms, agent graph), model catalog screen, editing or removing MCP
+servers other than in the YAML (0.5 milestone 11 lists them and adds one), skills manager, editing files, a Git panel (branches, commits; 0.5 milestone 10 adds a read-only file
 browser and diff viewer),
 plans, evaluations, agent sharing, protocol servers, remote runtimes, in-app runtime version
 switching, session cost history, PDF and binary attachments, macOS, ARM. For several folders: one

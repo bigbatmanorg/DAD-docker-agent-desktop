@@ -1734,3 +1734,47 @@ runs code (list in `bridge/open.go`) or they are executable on Linux. "Reveal fo
 
 **Not verified:** "Open in editor" with a real program on either system (the check in the helper
 is unit-tested; starting an editor was left out); layout on Windows beyond the screenshots.
+
+## 0.5 milestone 11: MCP servers (2026-12-04, ships in 0.7.0)
+
+**Done.** A section "MCP servers" under each agent on the Agents screen: the servers of the
+resolved file (local command, remote address, catalog ref; names of env variables and headers,
+never their values), **Show tools** (starts them through the new `dad-bridge toolsets`, which runs
+`docker-agent debug toolsets --json`; tools grouped by the `<name>_` prefix, read-only and
+destructive badges), sign-in state and **Sign in**/**Sign out** for remote servers through the new
+`dad-bridge oauth` (list without any token text, remove, login), **Restart servers** (the runtime;
+docker-agent has no restart of one server), and **Add a server**: the form inserts a block-style
+toolset into the agent file as text (comments and CRLF kept, flow style refused), saves it through
+the screen's check-then-replace path and restarts. A secret goes to `DAD_HOME/.env` through
+`write-private`; the YAML refers to `${NAME}` (env of a local server, `Authorization: Bearer` of a
+remote one). Built-in agents say to customize first. Architecture 3.4g and section 8; facts
+"MCP servers".
+
+**Problems found.** (1) Listing sign-ins opens the system keyring. On the private test D-Bus,
+`debug oauth list` started kwalletd, whose dialog appeared on the test display and caught typed
+text. Only that process (on the private bus) was stopped. DAD now lists sign-ins only when the
+user asks ("Show tools and sign-ins", after sign-in/out), never when the screen opens; the
+integration test runs the helper without a session bus. (2) The `tools:` filter takes prefixed
+names (`["echo"]` on a toolset named `filt` keeps nothing); the form writes the prefix.
+(3) `AgentsScreen` save was split into `saveText(next, reason)` so the panel reuses the
+check-write-restart-rollback path.
+
+**Evidence**
+- Go (`bridge/mcp_test.go`): argument order with `--`, failure text redacted, time limit, list
+  drops the token, remove refuses non-http and "-", login argument checks. `go test` passed,
+  `go vet` for Windows clean.
+- Unit (`test/mcp.test.ts`, 8; `test/mcp-panel.test.tsx`, 3). Whole suite 359 passed, typecheck
+  clean. Integration (real docker-agent, fixture MCP server): toolsets lists `fixture_*` without
+  the secret; the resolved config names the env variables; a chat calls `fixture_write_note` only
+  after approval; `oauth list` gives `[]` and remove of an unknown address succeeds. Suite 70
+  passed.
+- Linux GUI (Xvfb, AT-SPI): customized the built-in assistant, added server `fixture` (node and
+  the bundled fixture, secret `FIXTURE_TOKEN`), restart, Show tools listed the 4 tools with
+  read-only badges, a chat with the approval and "note stored: from DAD"; the secret is in neither
+  `dad.log` nor `runtime.log`, the YAML has `${FIXTURE_TOKEN}`, `.env` has the value.
+- Windows (lab machine, built copy, server path with a space): customized, added, restarted;
+  the YAML names the secret without its value; tools listed (4); approval asked, turn finished,
+  note written (screenshot); the secret absent from both logs.
+
+**Not verified:** sign-in with a real OAuth server (needs an account at a hosted MCP server);
+layout on Windows beyond the screenshots.

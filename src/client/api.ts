@@ -24,9 +24,21 @@ import { AgentClientError, errorFromResponse, fromPlatformError } from './errors
 import { EventDecoder, type DecodedEvent } from './decode.ts';
 import { SseParser } from './sse.ts';
 
+/** A toolset of an agent file (upstream latest.Toolset; only what DAD reads). */
+export interface ToolsetConfig {
+  type?: string;
+  name?: string;
+  command?: string;
+  args?: string[];
+  ref?: string;
+  tools?: string[];
+  env?: Record<string, string>;
+  remote?: { url?: string; transport_type?: string; headers?: Record<string, string>; oauth?: unknown };
+}
+
 /** The parts of GET /api/agents/:id DAD shows (upstream config.Config; `Name` has no JSON tag). */
 export interface AgentFileConfig {
-  agents?: { Name?: string; name?: string; model?: string; description?: string; sub_agents?: string[]; toolsets?: { type?: string }[] }[];
+  agents?: { Name?: string; name?: string; model?: string; description?: string; sub_agents?: string[]; toolsets?: ToolsetConfig[] }[];
   models?: Record<string, { provider?: string; model?: string }>;
 }
 

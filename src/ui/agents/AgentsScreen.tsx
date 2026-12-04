@@ -19,6 +19,7 @@ import { useToasts } from '../../stores/toasts.ts';
 import { useDefaultAgent } from '../chat/AgentPicker.tsx';
 import { Badge } from '../kit/badge.tsx';
 import { AgentModelMenu } from '../chat/ChatMenus.tsx';
+import { McpPanel } from './McpPanel.tsx';
 import { MemoryNavItem, MemoryPanel } from './MemoryPanel.tsx';
 
 /** The Agents screen's selection that shows the shared memory instead of an agent. */
@@ -264,15 +265,16 @@ function AgentDetail({ agent }: { agent: AgentInfo }) {
     select(agent.name);
   });
 
-  const save = () => guard(async () => {
-    if (!control || editing === null || text === null) return;
+  /** Checks `next` with docker-agent, replaces the file and restarts; puts the old file back on failure. */
+  const saveText = async (next: string, reason: string) => {
+    if (!control || text === null) return;
     // 1. docker-agent checks the new text without touching the running runtime.
-    const err = await checkAgentText(control.bridge, control.runtime, control.home, agent.name, editing);
+    const err = await checkAgentText(control.bridge, control.runtime, control.home, agent.name, next);
     if (err) throw new Error(err);
     // 2. Replace the file and restart; if docker-agent still rejects it, put the old file back.
-    await writeText(agent.path, editing);
+    await writeText(agent.path, next);
     await log(`agents: saved ${agent.path}`);
-    const r = await restartAfter(`Saved “${agent.name}”.`, agent.path);
+    const r = await restartAfter(reason, agent.path);
     if (r === 'cancelled') {
       await writeText(agent.path, text);
       throw new Error('Not saved: the restart was cancelled, so the previous file was put back.');
@@ -282,7 +284,12 @@ function AgentDetail({ agent }: { agent: AgentInfo }) {
       await restartAfter(`Put the previous “${agent.name}” back.`, null);
       throw new Error(`docker-agent rejected the file; the previous version is back in place.\n\n${r}`);
     }
-    setText(editing);
+    setText(next);
+  };
+
+  const save = () => guard(async () => {
+    if (editing === null) return;
+    await saveText(editing, `Saved “${agent.name}”.`);
     setEditing(null);
   });
 
@@ -372,6 +379,7 @@ function AgentDetail({ agent }: { agent: AgentInfo }) {
         </Button>
       </div>
       {problem ? <pre className="max-h-40 shrink-0 overflow-auto whitespace-pre-wrap rounded-md bg-destructive/10 p-2 text-xs text-destructive" role="alert">{problem}</pre> : null}
+      {editing === null ? <McpPanel agent={agent.name} config={config} control={control} text={text} writable={writable} saveText={saveText} /> : null}
       {editing !== null ? (
         <div className="flex min-h-80 flex-1 flex-col gap-2">
           <Textarea aria-label="Agent YAML" spellCheck={false} wrap="off" className="min-h-80 flex-1 whitespace-pre font-mono text-xs" value={editing} onChange={(e) => setEditing(e.target.value)} />

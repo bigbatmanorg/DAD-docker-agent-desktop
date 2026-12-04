@@ -53,6 +53,13 @@ export const DEFAULT_SCENARIOS: Record<string, MockScenario> = {
   slow: { steps: [{ kind: 'text', chunks: Array.from({ length: 200 }, (_, i) => `tick${i} `), delayMs: 100 }] },
   // A short slow stream (3 s): target for steering and follow-up messages.
   slow3: { steps: [{ kind: 'text', chunks: Array.from({ length: 30 }, (_, i) => `t${i} `), delayMs: 100 }] },
+  // A call of the MCP fixture's write_note (destructive: needs approval), then a final answer.
+  mcpnote: {
+    steps: [
+      { kind: 'tools', calls: [{ name: 'fixture_write_note', args: { note: 'from DAD' } }] },
+      { kind: 'text', chunks: ['Note ', 'stored.'] },
+    ],
+  },
   // A read-only tool call (read_file is annotated read-only).
   read: {
     steps: [

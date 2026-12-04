@@ -9,7 +9,7 @@ import { parseProjectAgents, parseProjectDefault, type ProjectAgentsChoice } fro
  * Runs `dad-bridge <command>` (a constant word) with one JSON line on stdin. Returns the error
  * message or null, and the `output` field of the done event.
  */
-async function helperRun(bridge: string, command: 'open' | 'check-agent' | 'git' | 'title' | 'doctor', request: object): Promise<{ error: string | null; output: string; done: Record<string, unknown> }> {
+async function helperRun(bridge: string, command: 'open' | 'check-agent' | 'git' | 'title' | 'doctor' | 'toolsets' | 'oauth', request: object): Promise<{ error: string | null; output: string; done: Record<string, unknown> }> {
   const proc = await spawnHelper(bridge, [command]);
   let error: string | null = null;
   let done = false;
@@ -78,6 +78,34 @@ export async function runDoctor(bridge: string, req: EngineRun & { file: string 
   const r = await helperRun(bridge, 'doctor', req);
   if (r.error) throw new Error(r.error);
   return { output: r.output, stderr: String(r.done.stderr ?? ''), code: Number(r.done.code ?? 0) };
+}
+
+/** The tools of every agent of a file (`docker-agent debug toolsets --json`; starts its MCP servers). */
+export async function listToolsets(bridge: string, req: EngineRun & { file: string }): Promise<string> {
+  const r = await helperRun(bridge, 'toolsets', req);
+  if (r.error) throw new Error(r.error);
+  return r.output;
+}
+
+export interface OAuthToken { resource_url: string; expires_at?: string; expired: boolean; has_refresh_token: boolean; scope?: string }
+
+/** Stored MCP OAuth tokens (never the token text: dad-bridge drops it). */
+export async function oauthList(bridge: string, req: EngineRun): Promise<OAuthToken[]> {
+  const r = await helperRun(bridge, 'oauth', { ...req, action: 'list' });
+  if (r.error) throw new Error(r.error);
+  return (r.done.tokens as OAuthToken[] | undefined) ?? [];
+}
+
+/** Signs out of a remote MCP server (removes its stored token). */
+export async function oauthRemove(bridge: string, req: EngineRun, url: string): Promise<void> {
+  const r = await helperRun(bridge, 'oauth', { ...req, action: 'remove', url });
+  if (r.error) throw new Error(r.error);
+}
+
+/** Signs in to a remote MCP server of an agent file; docker-agent opens the browser (5 minutes at most). */
+export async function oauthLogin(bridge: string, req: EngineRun, file: string, server: string): Promise<void> {
+  const r = await helperRun(bridge, 'oauth', { ...req, action: 'login', file, server });
+  if (r.error) throw new Error(r.error);
 }
 
 /** Opens an http(s) address in the system browser (the helper checks the address again). */

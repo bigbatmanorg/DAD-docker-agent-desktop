@@ -191,6 +191,16 @@ agent's layer, model and sub-agents, its YAML, and these actions:
   turn is running). **Open in editor** uses your default program (Notepad when `.yaml` has none on
   Windows); **Reveal folder**, **Delete**.
 - **Make default** (all folders) and **Default in this folder**.
+- **MCP servers**: the servers the agent uses (a local command, a remote address or a catalog
+  entry; names of environment variables and headers, never their values). **Show tools** starts
+  them and lists their tools; for remote servers it also shows whether you are signed in, with
+  **Sign in** (your browser opens the server's sign-in page) and **Sign out**. **Restart servers**
+  restarts the folder's runtime (docker-agent cannot restart one server). **Add a server** (global
+  and project agents; customize a built-in first): a name, a local command with its arguments or a
+  remote address, an optional tool filter and an optional secret. The secret is stored in
+  `~/.dad/.env` and the agent file refers to it by name (`${NAME}` as an environment variable of a
+  local server, or `Authorization: Bearer ${NAME}` for a remote one); the file is checked by
+  docker-agent before it is saved.
 
 `AGENTS.md` in the folder and skills (`.agents/skills`, `.claude/skills`, `~/.agents/skills`) are
 found by docker-agent itself.
@@ -274,8 +284,8 @@ manifest.
   use take about 0.9–1.1 GB with the window.
 - Message search covers only folders whose runtime runs; folders cannot be reordered by dragging.
 - Several windows (also on the same folder) are fine; they share the list of folders in settings.
-- No visual agent editor (agents are edited as YAML), MCP manager, skills manager or remote
-  runtimes. The file browser and diff viewer are read-only (no editing, branches or commits); a
+- No visual agent editor (agents are edited as YAML), skills manager or remote runtimes. MCP
+  servers are added with a form but changed or removed in the YAML. The file browser and diff viewer are read-only (no editing, branches or commits); a
   symbolic link to a folder is shown as the folder it points to.
 - PDFs and other binary files cannot be attached.
 - Links other than http and https are copied, not opened.

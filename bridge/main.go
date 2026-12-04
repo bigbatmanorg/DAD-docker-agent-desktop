@@ -33,7 +33,7 @@ var version = "dev"
 func main() {
 	out := newEmitter(os.Stdout)
 	if len(os.Args) < 2 {
-		out.emit(map[string]any{"event": "error", "message": "usage: dad-bridge serve|fetch|write-private|open|git|check-agent|list-models|memory|title|doctor|version"})
+		out.emit(map[string]any{"event": "error", "message": "usage: dad-bridge serve|fetch|write-private|open|git|check-agent|list-models|memory|title|doctor|toolsets|oauth|version"})
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -57,6 +57,10 @@ func main() {
 		os.Exit(runTitle(os.Stdin, out))
 	case "doctor":
 		os.Exit(runDoctor(os.Stdin, out))
+	case "toolsets":
+		os.Exit(runToolsets(os.Stdin, out))
+	case "oauth":
+		os.Exit(runOAuth(os.Stdin, out))
 	case "version":
 		out.emit(map[string]any{"version": version})
 	default:

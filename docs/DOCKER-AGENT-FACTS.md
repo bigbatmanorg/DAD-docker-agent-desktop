@@ -390,6 +390,33 @@ Checked in the source (`cmd/root/doctor.go` of the pinned checkout) and with the
 - docker-agent writes its log (`runtime.log`) only with `--debug` in full; DAD runs it without, so
   the file holds start messages, warnings and crashes.
 
+## MCP servers (0.5 milestone 11)
+
+Checked in the source (`cmd/root/debug.go`, `debug_oauth.go`, `pkg/tools/mcp/keyringstore`) and
+with the real binary (`test/integration/mcp.test.ts`, the MCP fixture `test/integration/mcp-server.ts`
+as a local stdio server):
+
+- `debug toolsets --json <file>` loads the team, starts every toolset and prints
+  `[{"agent","tools":[{"name","category","description","parameters","annotations",…}]}]`; MCP
+  tools have `category: "mcp"`. A remote server that cannot be reached is left out silently.
+- A toolset with `name: fixture` prefixes its tools: `fixture_echo`. Without a name the tools keep
+  their own names. The `tools:` filter takes the prefixed names: `tools: ["echo"]` on a named
+  toolset leaves no tool, `tools: ["filt_echo"]` keeps one.
+- `headers` belong under `remote:`; at the toolset level docker-agent rejects them ("headers can
+  only be used with type 'openapi', 'a2a' or 'fetch'").
+- `GET /api/agents/:id` returns the toolsets with their `env` and `remote.headers` values; DAD
+  shows only the names.
+- A destructive MCP tool (`destructiveHint`) asks for approval in a chat like a built-in tool;
+  read-only ones (`readOnlyHint`) run without asking in the default mode.
+- `debug oauth list --json` prints `resource_url`, `expires_at`, `expired`, `has_refresh_token`,
+  `scope` and a shortened `access_token`; `debug oauth remove <url>` of an unknown address exits 0;
+  `debug oauth login <file> <server>` opens the browser itself. Sign-ins live in
+  `<config dir>/mcp-oauth-tokens.enc`; its key is in the system keyring (`docker-agent-oauth`), or
+  in `<config dir>/mcp-oauth-keyring` when there is none. Opening the keyring on a Linux desktop can
+  start KWallet or GNOME Keyring and show a dialog (seen with KWallet on the test display), so DAD
+  lists sign-ins only on request.
+- There is no way to restart one MCP server (old gap MCP-013): restarting the runtime restarts them.
+
 ## Windows
 
 - Release assets include `docker-agent-windows-amd64.exe` (raw binary, about 140 MB). There is no
