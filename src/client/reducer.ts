@@ -188,6 +188,8 @@ export class RunState {
   private byShell = new Map<string, number>();
   private byRag = new Map<string, number>();
   private delegations = new Map<string, number>();
+  /** Item indexes of transfer_task calls already matched to the sub-session they started. */
+  private claimedTransfers = new Set<number>();
   private sawStop = false;
   /** User decisions sent for tool calls (recorded before the HTTP call to avoid races with runtime events). */
   private decisions = new Map<string, 'approve' | 'reject'>();
@@ -478,7 +480,18 @@ export class RunState {
     switch (e.type) {
       case 'stream_started': {
         const sid = e.session_id ?? ctx.sessionId ?? this.rootSessionId;
+        const fresh = !this.sessions.has(sid);
         const n = this.node(sid);
+        // A sub-session belongs to the session whose running transfer_task names its agent: two
+        // transfers of one batch run side by side (milestone 26 finding G1); the stack is the fallback.
+        if (fresh && sid !== this.rootSessionId && ctx.agent) {
+          const by = this.items.find((it, i) => it.kind === 'tool' && it.name === 'transfer_task' && it.status === 'running' && !this.claimedTransfers.has(i)
+            && typeof it.args === 'object' && it.args !== null && (it.args as { agent?: unknown }).agent === ctx.agent && it.sessionId !== sid);
+          if (by) {
+            this.claimedTransfers.add(this.items.indexOf(by));
+            if (by.sessionId) n.parentSessionId = by.sessionId;
+          }
+        }
         n.streaming = true;
         n.agent = ctx.agent ?? n.agent;
         this.stack.push({ sessionId: sid, agent: ctx.agent });

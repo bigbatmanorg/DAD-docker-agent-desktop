@@ -106,6 +106,21 @@ describe('RunState reducer', () => {
 });
 
 describe('raw event log cap', () => {
+  it('parallel transfers: each sub-session hangs under the session that transferred to it (milestone 26 finding G1)', () => {
+    // The canvas lead sent two transfer_task calls in one batch; the frontend's session showed up
+    // inside the backend's, because a new session took the top of the stack as its parent.
+    const s = new RunState(R);
+    const transfer = (id: string, agent: string, sid: string) => ev({ type: 'tool_call', tool_call: { id, type: 'function', function: { name: 'transfer_task', arguments: JSON.stringify({ agent, task: 't' }) } }, session_id: sid, agent_name: 'lead' });
+    s.apply(ev({ type: 'stream_started', session_id: R, agent_name: 'root' }));
+    s.apply(ev({ type: 'tool_call', tool_call: { id: 't0', type: 'function', function: { name: 'transfer_task', arguments: '{"agent":"lead","task":"x"}' } }, session_id: R, agent_name: 'root' }));
+    s.apply(ev({ type: 'stream_started', session_id: 'L', agent_name: 'lead' }));
+    s.apply(transfer('t1', 'back', 'L'));
+    s.apply(transfer('t2', 'front', 'L'));
+    s.apply(ev({ type: 'stream_started', session_id: 'B', agent_name: 'back' }));
+    s.apply(ev({ type: 'stream_started', session_id: 'F', agent_name: 'front' }));
+    const parent = (child: string) => s.items.find((i) => i.kind === 'delegation' && i.childSessionId === child)?.sessionId;
+    expect([parent('L'), parent('B'), parent('F')]).toEqual([R, 'L', 'L']);
+  });
   it('keeps at most maxLog (2000) raw events however long the stream is', () => {
     const s = new RunState(R);
     s.apply(ev({ type: 'stream_started', session_id: R, agent_name: 'a' }));
