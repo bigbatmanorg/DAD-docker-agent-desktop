@@ -58,19 +58,26 @@ Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/R
    `docs/PROGRESS.md`, correct the wrong document, and continue. Stop and wait for the user only
    when the design itself cannot work (for example the helper cannot be made to work on Windows).
 4. **Evidence, not claims.** A check counts only when you ran it and saw the result. In every
-   report list what you ran, what passed, what failed, and what you could not check. Run the
+   report list what you ran, how many passed, what failed, and what you could not check. Distrust
+   a result that looks too good (a suite done in milliseconds, nothing collected, a mock answering
+   where the real runtime should): prove it exercised the real thing before counting it. Run the
    Windows checks yourself on the lab machine (`docs/WINDOWS-TESTING.md`). Window layout cannot
    be seen there: say "layout not verified on Windows" rather than guessing.
 5. **Never touch the user's real data.** Tests and trial runs set `DAD_HOME` to a folder under
    `.work/` and `DAD_NO_UPDATE=1`. Never put scratch files in `.tmp/`: `neu build` packs that
    folder into the released `resources.neu` and then deletes it. Do not read, write or delete `~/.dad`, `~/.cagent`,
-   `~/.config/cagent` or an installed copy of DAD.
+   `~/.config/cagent` or an installed copy of DAD. At each milestone end stop the test apps,
+   displays and servers you started (by executable path under `.work/`); never stop the user's
+   own DAD or other processes.
 6. **No command lines built from data.** Never put user input, model output, file content or API
    keys into a shell command string. Pass values on stdin, in environment variables, or in the
    helper's JSON config. Paths derived from the install folder or `DAD_HOME` may be passed as
    quoted arguments with the existing `q()` helper.
 7. **Secrets.** API keys go only into `DAD_HOME/.env` through `dad-bridge write-private`. Never log
-   them, never store them in settings, never print them in a report.
+   them, never store them in settings, never print them in a report. The user's own host names,
+   addresses and accounts (their SearXNG, dev model, lab machines) never go into committed files,
+   tests included: write "the user's SearXNG", use `example.test` hosts in tests, and keep real
+   values in `.work/` or Claude's memory.
 8. **Model output is untrusted.** Render it as sanitized Markdown or plain text; from milestone 14
    also as `openui-lang` blocks through DAD's registered OpenUI components only
    (`docs/GENERATIVE-UI.md`). Never `dangerouslySetInnerHTML`, never `eval`, never loosen the
@@ -86,7 +93,9 @@ Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/R
    reading page text, listing windows; roadmap milestone 18 names them one by one) run without
    asking. Clicking, typing, opening, and reading the clipboard, cookies or storage still ask. A fourth,
    decided the same day: `web_search` through the user's SearXNG runs without asking (roadmap
-   milestone 19); `fetch` still asks.
+   milestone 19); `fetch` still asks. Any new exception must be read-only, decided by the user,
+   and recorded here with its date. Everything that writes, deletes or acts asks every time, and
+   its approval card shows what will change (path, diff).
 10. **The old project is read-only.** `/home/toor/projects/docker-agent-desktop/` is a reference.
     Copy from it as `docs/PORTING.md` says; never edit it, never import from it.
 11. **docker-agent is pinned.** Use the version in `src/runtime.lock.json`. Check behaviour in the
@@ -103,10 +112,25 @@ Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/R
 
 ## Working style
 
+Every milestone follows the loop in `~/.claude/CLAUDE.md` ("The milestone loop"). Here it means:
+fact check in the pinned docker-agent source or a real service response, with a trimmed sample
+saved as a fixture → Go code in `bridge/` with tests (happy path, every refusal and error message,
+limits, timeouts) → pure TypeScript modules with unit tests → store, then component, with jsdom
+tests and mocked I/O → wiring (runtime env, agent files, instruction lines) with a test pinning
+the entries → integration test on the real runtime with the scripted mock model and a fake
+service, asserting on observable effects → Linux GUI check with screenshots on a private display
+(`.work/gui/`), every state including errors, each screenshot read; every finding fixed and
+pinned by a component test → real check against the user's service, asking once for data only
+the user has → docs (`docs/ARCHITECTURE.md`, `README.md`, `docs/DOCKER-AGENT-FACTS.md`, "Done
+when" lines ticked with evidence, report in `docs/PROGRESS.md`) → commit and push.
+
 - Commit after each roadmap step that leaves `npm run typecheck && npm test` green. One step per
-  commit, message in the imperative ("Add update plan function and tests").
+  commit, message in the imperative ("Add update plan function and tests"). Fast-forward pushes
+  to `master` only; never force-push.
 - Write the test with the code, not afterwards.
 - When you fix a bug, first write a test that fails because of it.
+- Inside an approved scope, work without check-ins. Ask only for decisions or data only the user
+  has, as one short question at a milestone boundary, with a recommended default.
 - Keep documentation true: if you change behaviour described in `README.md` or `docs/`, update the
   text in the same commit.
 
