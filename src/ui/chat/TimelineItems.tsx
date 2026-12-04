@@ -15,6 +15,7 @@ import { Badge } from '../kit/badge.tsx';
 import { Button } from '../kit/button.tsx';
 import { Tooltip } from '../kit/menu.tsx';
 import { CodeBlock, Markdown } from '../Markdown.tsx';
+import { ResponseText } from './ResponseText.tsx';
 import { cn, formatTime } from '../utils.ts';
 import { ElicitationCard } from './ElicitationCard.tsx';
 
@@ -185,7 +186,7 @@ const AssistantItem = memo(function AssistantItem({ item, textOnly = false }: { 
           {showReasoning ? <div className="mt-1 whitespace-pre-wrap border-l-2 pl-2 text-xs text-muted-foreground">{item.reasoning}</div> : null}
         </div>
       ) : null}
-      {item.text ? <Markdown text={item.text} onLink={linkClicked} /> : !item.done ? <span className="text-xs text-muted-foreground">…</span> : null}
+      {item.text ? <ResponseText item={item} /> : !item.done ? <span className="text-xs text-muted-foreground">…</span> : null}
       {item.text && item.done ? (
         <div className="mt-0.5 flex justify-end opacity-60 hover:opacity-100">
           <CopyButton text={item.text} label="Copy message" />

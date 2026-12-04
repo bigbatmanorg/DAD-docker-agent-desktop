@@ -27,6 +27,7 @@ import { ActivityProvider, CompactRow, rowKeys, ViewMenu } from './ActivityView.
 import { foldTurns, itemKey, projectActivity, rowItemIds, type Row } from '../../client/activity.ts';
 import { useSettings } from '../../stores/settings.ts';
 import { useActivityView } from '../../stores/activity-view.ts';
+import { ReplyContext, type ReplyInfo } from '../../openui/Renderer.tsx';
 
 const STATUS_LABEL: Record<string, { text: string; variant: 'default' | 'primary' | 'success' | 'warning' | 'destructive' | 'outline' }> = {
   idle: { text: 'idle', variant: 'outline' },
@@ -68,6 +69,18 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
     const projected = projectActivity(items, { active: turnActive });
     return view.foldTurns ? foldTurns(projected, { active: turnActive, stoppedUsers }) : projected;
   }, [items, view.mode, view.foldTurns, turnActive, stoppedUsers]);
+  // The latest assistant reply of the chat: only its interface actions send directly (milestone 14).
+  const reply: ReplyInfo = useMemo(() => {
+    let latest: string | null = null;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i]!;
+      if (it.kind === 'assistant' && it.text.trim()) {
+        latest = itemKey(it);
+        break;
+      }
+    }
+    return { chatId: sessionId, latestReply: latest, turnActive };
+  }, [items, sessionId, turnActive]);
   const parentRef = useRef<HTMLDivElement>(null);
   const [follow, setFollow] = useState(true);
   const v = useVirtualizer({ count: rows.length, getScrollElement: () => parentRef.current, estimateSize: () => 80, overscan: 8, getItemKey: (i) => rows[i]!.key });
@@ -211,6 +224,7 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
               Write a message below to start a turn{agent ? ` with ${agent}` : ''}.
             </EmptyState>
           ) : (
+            <ReplyContext.Provider value={reply}>
             <ActivityProvider value={{ chatId: sessionId, groups: children, active: turnActive, collapse: view.collapse }}>
               <div style={{ height: v.getTotalSize(), position: 'relative' }} className="mx-auto max-w-4xl">
                 {v.getVirtualItems().map((vi) => {
@@ -223,6 +237,7 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
                 })}
               </div>
             </ActivityProvider>
+            </ReplyContext.Provider>
           )}
           {entry.pending.length ? (
             <div className="mx-auto flex max-w-4xl flex-col gap-1 px-3 pb-2" aria-label="Pending messages">
