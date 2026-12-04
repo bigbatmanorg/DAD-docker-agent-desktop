@@ -6,6 +6,7 @@ import { join } from '../../platform/paths.ts';
 import { chatgptLogin, chatgptLogout, chatgptStatus, type ChatGPTStatus } from '../../runtime/agent-ops.ts';
 import { useAgents } from '../../stores/agents.ts';
 import { Button } from '../kit/button.tsx';
+import { Label } from '../kit/input.tsx';
 
 /** "Signed in as …, plus plan" or "Not signed in". */
 export function signInText(s: ChatGPTStatus | null): string {
@@ -69,7 +70,7 @@ export function ChatGPTSignIn() {
 
   return (
     <div className="grid grid-cols-[8rem_1fr] items-start gap-x-3 gap-y-1" aria-label="ChatGPT sign-in">
-      <span className="pt-1.5 text-sm font-medium">Account</span>
+      <Label className="pt-1.5">Account</Label>
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <span className="flex-1 text-[13px]" role="status">{run ? 'Waiting for the sign-in in your browser…' : signInText(status)}</span>
