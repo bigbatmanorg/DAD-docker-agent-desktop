@@ -63,8 +63,14 @@ export function customIdFromLabel(label: string, taken: Iterable<string>): strin
 /** DAD_KEY_<ID>: upper case, "-" becomes "_". */
 export const customKeyVar = (id: string) => `DAD_KEY_${id.toUpperCase().replace(/-/g, '_')}`;
 
-/** The catalog key variable of a provider name (first envVars entry), or null. */
-export const catalogKeyVar = (name: string) => STARTER_PROVIDERS.find((p) => p.name === name)?.envVars[0] ?? null;
+/**
+ * Catalog providers that take a browser sign-in instead of a key: docker-agent reads the login from
+ * its config folder (`dad-bridge chatgpt`, architecture section 3.4h).
+ */
+export const SIGN_IN_PROVIDERS: ReadonlySet<string> = new Set(['chatgpt']);
+
+/** The catalog key variable of a provider name (first envVars entry), or null (also for sign-in providers). */
+export const catalogKeyVar = (name: string) => (SIGN_IN_PROVIDERS.has(name) ? null : STARTER_PROVIDERS.find((p) => p.name === name)?.envVars[0] ?? null);
 
 function validBaseUrl(u: unknown): u is string {
   if (typeof u !== 'string') return false;
@@ -87,7 +93,8 @@ export function parseProviders(v: unknown): ProviderEntry[] {
     const keyVar = typeof o.keyVar === 'string' && VAR.test(o.keyVar) ? o.keyVar : null;
     let entry: ProviderEntry | null = null;
     if (o.kind === 'environment') entry = { id: 'environment', kind: 'environment' };
-    else if (o.kind === 'catalog' && typeof o.id === 'string' && CATALOG_IDS.has(o.id)) entry = { id: o.id, kind: 'catalog', keyVar };
+    // A sign-in provider never has a key (0.7.0 saved CHATGPT_OAUTH_TOKEN for chatgpt).
+    else if (o.kind === 'catalog' && typeof o.id === 'string' && CATALOG_IDS.has(o.id)) entry = { id: o.id, kind: 'catalog', keyVar: SIGN_IN_PROVIDERS.has(o.id) ? null : keyVar };
     else if (o.kind === 'custom' && typeof o.id === 'string' && !customIdProblem(o.id, []) && validBaseUrl(o.baseUrl)) {
       entry = { id: o.id, kind: 'custom', label: typeof o.label === 'string' && o.label.trim() ? o.label.trim() : o.id, baseUrl: o.baseUrl, keyVar };
     }
@@ -182,7 +189,7 @@ export function saveProviderDraft(s: ProviderSettings, editId: string | null, d:
     const id = old?.kind === 'catalog' ? old.id : d.name;
     if (!CATALOG_IDS.has(id)) return { error: 'Choose a provider.' };
     if (others.some((p) => p.id === id)) return { error: `${id} is in the list already.` };
-    entry = { id, kind: 'catalog', keyVar: catalogKeyVar(id) ?? (old?.kind === 'catalog' ? old.keyVar : null) };
+    entry = { id, kind: 'catalog', keyVar: SIGN_IN_PROVIDERS.has(id) ? null : catalogKeyVar(id) ?? (old?.kind === 'catalog' ? old.keyVar : null) };
   } else {
     const label = d.label.trim();
     if (!label) return { error: 'Enter a name for the endpoint.' };
