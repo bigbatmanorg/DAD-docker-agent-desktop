@@ -5,8 +5,12 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -584,5 +588,41 @@ func TestMCPDirList(t *testing.T) {
 		if strings.HasPrefix(kv, "PATH=") && kv != "PATH=/a:/b:/bin" {
 			t.Fatal(kv)
 		}
+	}
+}
+
+// try_tool may run before the window installed uv: the runner downloads the pinned archive (hash
+// checked) and unpacks uv next to where it is expected; without a pin it says uv is missing.
+func TestToolRunnerFetchesMissingUV(t *testing.T) {
+	var zb bytes.Buffer
+	zw := zip.NewWriter(&zb)
+	w, _ := zw.Create("uvbin")
+	_, _ = w.Write([]byte("BIN"))
+	zw.Close()
+	sum := sha256.Sum256(zb.Bytes())
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(zb.Bytes()) }))
+	defer srv.Close()
+	old := fetchClient
+	fetchClient = srv.Client()
+	defer func() { fetchClient = old }()
+
+	uv := filepath.Join(t.TempDir(), "uv-0.1", "uvbin")
+	if err := (toolRunner{UV: uv}).ensureUV(); err == nil || !strings.Contains(err.Error(), "not installed") {
+		t.Fatalf("no pin: %v", err)
+	}
+	r := toolRunner{UV: uv, Fetch: &pinnedAsset{Name: "uv.zip", URL: srv.URL + "/uv.zip", SHA256: hex.EncodeToString(sum[:]), Extract: "uvbin"}}
+	bad := r
+	bad.Fetch = &pinnedAsset{Name: "uv.zip", URL: srv.URL + "/uv.zip", SHA256: strings.Repeat("0", 64), Extract: "uvbin"}
+	if err := bad.ensureUV(); err == nil || !strings.Contains(err.Error(), "download") {
+		t.Fatalf("wrong hash: %v", err)
+	}
+	if err := r.ensureUV(); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(uv); string(b) != "BIN" {
+		t.Fatalf("%q", b)
+	}
+	if err := r.ensureUV(); err != nil {
+		t.Fatal(err)
 	}
 }

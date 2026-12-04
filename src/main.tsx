@@ -12,7 +12,7 @@ import { writeEngineConfig } from './runtime/engine-config.ts';
 import { layerAgentNames, stageAgents, stagedAgentsDir, stagedFoldersToRemove, type StagedAgent } from './runtime/staging.ts';
 import { builderConfig, builderDir, builderFoldersToRemove, hasToolGroups, mcpEnv, pendingDirOf, writeBuilderConfig } from './runtime/builder.ts';
 import { useBuilder } from './stores/builder.ts';
-import { ensureMcpCommand, ensurePinnedTool, pinnedToolPath, pruneOldMcpDirs } from './provision/tools.ts';
+import { assetOf, ensureMcpCommand, ensurePinnedTool, pinnedToolPath, pruneOldMcpDirs } from './provision/tools.ts';
 import { runningPids } from './platform/proc.ts';
 import { getEnv, hostPid } from './platform/env.ts';
 import { startPerfProbe } from './ui/perf.ts';
@@ -309,7 +309,7 @@ async function builderEnv(rt: ProjectRuntime, base: { env: Record<string, string
   const cfg = builderConfig({
     home: p.home, folder: rt.folder, projectDir: rt.projectDir, agentsDir: last?.agentsDir ?? stagedAgentsDir(rt.projectDir, hostPid()), dir,
     userHome: await getEnv(isWindows() ? 'USERPROFILE' : 'HOME'), projectAgents: await loadProjectAgents(rt.projectDir),
-    staged: last?.staged ?? [], runtime: p.runtime, envFile: base.envFile, env: base.env, uv,
+    staged: last?.staged ?? [], runtime: p.runtime, envFile: base.envFile, env: base.env, uv, uvAsset: assetOf('uv'),
   });
   const cfgPath = await writeBuilderConfig(dir, cfg);
   return mcpEnv({ home: p.home, mcpDirs: [p.mcpDir], builderConfig: cfgPath, uv, envFile: base.envFile, pathSep: isWindows() ? ';' : ':' });

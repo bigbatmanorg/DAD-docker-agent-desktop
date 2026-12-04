@@ -9,9 +9,9 @@ import { quotePath } from '../platform/shell.ts';
 import { errText } from './bridge.ts';
 
 export type PinnedTool = keyof typeof lock;
-interface ToolAsset { name: string; url: string; sha256: string; extract: string }
+export interface ToolAsset { name: string; url: string; sha256: string; extract: string }
 
-const assetOf = (key: PinnedTool, platform = platformKey()): ToolAsset => (lock[key].assets as Record<string, ToolAsset>)[platform]!;
+export const assetOf = (key: PinnedTool, platform = platformKey()): ToolAsset => (lock[key].assets as Record<string, ToolAsset>)[platform]!;
 
 /** DAD_HOME/runtime/<tool>-<tag>/ */
 export const pinnedToolDir = (home: string, key: PinnedTool): string => join(home, 'runtime', `${key}-${lock[key].tag}`);

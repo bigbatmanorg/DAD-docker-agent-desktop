@@ -138,16 +138,50 @@ type toolRunner struct {
 	EnvFile   string
 	CacheDir  string
 	PythonDir string
+	// Fetch, when set, downloads and checks uv into UV's folder when it is missing (try_tool, which
+	// may run before the first tool group made the window install uv).
+	Fetch *pinnedAsset
+}
+
+// pinnedAsset is one platform's entry of src/tools.lock.json, passed by the window.
+type pinnedAsset struct {
+	Name    string `json:"name"`
+	URL     string `json:"url"`
+	SHA256  string `json:"sha256"`
+	Extract string `json:"extract"`
+}
+
+// ensureUV downloads the pinned uv next to r.UV when it is missing and Fetch is set.
+func (r toolRunner) ensureUV() error {
+	const missing = "uv is not installed yet: DAD installs it when the first tool group exists; restart the folder's runtime"
+	if r.UV != "" {
+		if _, err := os.Stat(r.UV); err == nil {
+			return nil
+		}
+	}
+	if r.UV == "" || r.Fetch == nil {
+		return errors.New(missing)
+	}
+	if filepath.Base(r.UV) != r.Fetch.Extract || strings.ContainsAny(r.Fetch.Name, `/\`) {
+		return errors.New(missing)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	archive := filepath.Join(filepath.Dir(r.UV), r.Fetch.Name)
+	if err := fetchFile(ctx, httpsClient(fetchClient), r.Fetch.URL, r.Fetch.SHA256, archive, 0o644, nil); err != nil {
+		return fmt.Errorf("could not download uv: %v", err)
+	}
+	if err := extractMember(archive, r.Fetch.Extract, 0o755); err != nil {
+		return fmt.Errorf("could not unpack uv: %v", err)
+	}
+	return nil
 }
 
 // run starts `uv run --no-project --quiet --script <file>` in dir with args on stdin. The result is
 // stdout; a non-zero exit, a timeout or no uv is an error carrying the end of stderr.
 func (r toolRunner) run(file, dir string, spec toolSpec, args []byte) (string, error) {
-	if r.UV == "" {
-		return "", errors.New("uv is not installed yet: DAD installs it when the first tool group exists; restart the folder's runtime")
-	}
-	if _, err := os.Stat(r.UV); err != nil {
-		return "", errors.New("uv is not installed yet: DAD installs it when the first tool group exists; restart the folder's runtime")
+	if err := r.ensureUV(); err != nil {
+		return "", err
 	}
 	timeout := spec.Timeout
 	if timeout == 0 {
@@ -550,6 +584,6 @@ func (b *builder) tryTool(raw json.RawMessage) (string, error) {
 	if len(args) == 0 || string(args) == "null" {
 		args = []byte("{}")
 	}
-	r := toolRunner{UV: b.cfg.UV, EnvFile: b.cfg.Engine.EnvFile, CacheDir: filepath.Join(b.cfg.Home, "engine", "uv-cache"), PythonDir: filepath.Join(b.cfg.Home, "engine", "uv-python")}
+	r := toolRunner{UV: b.cfg.UV, EnvFile: b.cfg.Engine.EnvFile, CacheDir: filepath.Join(b.cfg.Home, "engine", "uv-cache"), PythonDir: filepath.Join(b.cfg.Home, "engine", "uv-python"), Fetch: b.cfg.UVAsset}
 	return r.run(file, b.cfg.Folder, spec, args)
 }

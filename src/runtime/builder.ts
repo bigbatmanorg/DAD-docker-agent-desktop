@@ -195,11 +195,14 @@ export interface BuilderConfig {
   engine: { runtime: string; configDir: string; dataDir: string; cacheDir: string; envFile: string; env: Record<string, string> };
   toolsDir: string;
   uv: string;
+  /** The pinned uv download, so try_tool can install uv before the first group exists. */
+  uvAsset?: { name: string; url: string; sha256: string; extract: string };
 }
 
 export function builderConfig(o: {
   home: string; folder: string; projectDir: string; agentsDir: string; dir: string; userHome: string;
   projectAgents: string | null; staged: StagedAgent[]; runtime: string; envFile: string; env: Record<string, string>; uv: string;
+  uvAsset?: { name: string; url: string; sha256: string; extract: string };
 }): BuilderConfig {
   return {
     home: o.home, folder: o.folder, projectDir: o.projectDir, agentsDir: o.agentsDir,
@@ -211,6 +214,7 @@ export function builderConfig(o: {
       cacheDir: join(o.home, 'engine', 'cache'), envFile: o.envFile, env: o.env,
     },
     toolsDir: toolsDirOf(o.home), uv: o.uv,
+    ...(o.uvAsset ? { uvAsset: o.uvAsset } : {}),
   };
 }
 

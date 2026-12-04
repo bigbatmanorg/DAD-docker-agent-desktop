@@ -35,6 +35,7 @@ type builderConfig struct {
 	Engine        engineRequest           `json:"engine"`
 	ToolsDir      string                  `json:"toolsDir"`
 	UV            string                  `json:"uv"`
+	UVAsset       *pinnedAsset            `json:"uvAsset"`
 }
 
 type builderLayer struct {

@@ -141,7 +141,9 @@ test('builderConfig and mcpEnv', () => {
   expect(JSON.stringify(cfg)).not.toMatch(/key|token/i);
   const env = mcpEnv({ home: '/h', mcpDirs: ['/a', '/b'], builderConfig: '/c.json', uv: '/uv', envFile: '/h/.env', pathSep: ':' });
   expect(env.DAD_MCP_DIR).toBe('/a:/b');
-  expect(env.DAD_TOOLS_DIR).toBe(join('/h', 'tools'));
+  expect(env.DAD_TOOLS_DIR).toBe(join('/h', 'tools'));  // The pinned uv download goes into the config so try_tool can install uv itself.
+  const asset = { name: 'uv.zip', url: 'https://example.com/uv.zip', sha256: 'a'.repeat(64), extract: 'uv.exe' };
+  expect(builderConfig({ home: '/h', folder: '/f', projectDir: '/p', agentsDir: '/a', dir: '/d', userHome: '/u', projectAgents: null, staged: [], runtime: '/rt', envFile: '/e', env: {}, uv: '/uv', uvAsset: asset }).uvAsset).toEqual(asset);
 });
 
 test('lineDiff', () => {
