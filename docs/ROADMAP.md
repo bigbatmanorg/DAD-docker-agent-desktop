@@ -2005,8 +2005,9 @@ model in the installed 0.8.0:
 > One sub-agent writes the backend script, another the front end; the team is a sub-agent of the
 > assistant and the coding team, which send it a specification.
 
-Planned on 2026-12-04 ("Yes, add both"). Not yet approved for building or releasing; the version
-is decided with the user.
+Planned on 2026-12-04 ("Yes, add both"). Milestone 25 was approved for building the same day ("Yes,
+build 25"), with a commit and a push to `master` and no release; milestone 26 and the release
+version are still to be decided with the user.
 
 **What went wrong (the user's two chats, read 2026-12-04).** Request: "an app I can refresh any
 time to see RAM and processor use". The assistant (dev model) spent about 50k input tokens, with
@@ -2033,7 +2034,7 @@ error. Milestone 25 fixes that; milestone 26 adds the team on top.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 25. Self-contained, checked app canvas | to be decided | planned 2026-12-04 |
+| 25. Self-contained, checked app canvas | to be decided | built and pushed 2026-12-04, not released |
 | 26. Canvas agent team | to be decided | planned 2026-12-04 |
 
 ### Milestone 25 — Self-contained, checked app canvas
@@ -2070,9 +2071,9 @@ Design (update architecture sections 3, 6 and 9, and milestone 21's text in
   may be written later in the same canvas: `canvas/<name>` is checked by `check_canvas`, not
   here). The refusal says what is allowed.
 - **Shell.** The step 1 fact check settles which shell docker-agent's `shell` tool runs on Linux
-  and Windows; if it follows the user's login shell, DAD's runtime start sets it to `/bin/sh` on
-  Linux (a POSIX shell is what models write for), and the environment text names the shell on
-  both systems.
+  and Windows; if it follows the user's login shell, DAD's runtime start sets it on Linux to a
+  POSIX shell (what models write for): `/bin/bash` when it exists, else `/bin/sh` (built that
+  way; see `docs/PROGRESS.md`), and the tool description names the shell on both systems.
 
 Steps:
 
@@ -2090,19 +2091,49 @@ Steps:
 
 Done when:
 
-- [ ] Go, unit and component tests above; `npm run typecheck`, `npm test`.
-- [ ] Integration test (real runtime, scripted mock model, test home under `.work/`): the mock
+- [x] Go, unit and component tests above; `npm run typecheck`, `npm test`.
+      Evidence (2026-12-04): `go vet` and `go test ./...` in `bridge/` pass (`canvascheck_test.go`:
+      every problem with its message, 16 cases, a passing canvas, Mutation-only and user tools not
+      run, timeout, a linked script refused, CRLF in a project folder with a space, a changed
+      script refused by `canvas-call`); typecheck clean; `npm test` 789 passed, 116 skipped (the
+      integration files without a runtime).
+- [x] Integration test (real runtime, scripted mock model, test home under `.work/`): the mock
       writes `tools/stats.py`, `CANVAS.md` and `app.openui` with one wrong key; `check_canvas`
       names that key; after the fix it answers ok with the output; opening the app shows the
       data after the grant; editing the script asks again.
-- [ ] Real check with the dev model: the user's request ("an app I can refresh any time to see
+      Evidence: `test/integration/canvas-check.test.ts` (also: `write_file`, `edit_file` and
+      `shell` into a canvas refused without a card, a `CANVAS.md` naming `shell/shell` refused,
+      no card for `check_canvas`, nothing written outside the canvas, the runtime's shell is
+      `sh`) and `test/integration/app-canvas-view.test.tsx` (data after the grant, the grant
+      asked again after an edit, the same call with the old hash refused). Full suite: 31 files,
+      116 passed.
+- [x] Real check with the dev model: the user's request ("an app I can refresh any time to see
       RAM and processor use") gives a working app; no file is written outside the canvas folder;
       `check_canvas` says ok before the reply.
-- [ ] Linux GUI check: the app with data, the grant card listing `canvas/<name>`, a refused
+      Evidence: six GUI runs with the dev model; findings F1–F8 fixed (`docs/PROGRESS.md`). Run 6,
+      unaided: `app_canvas_guide`, one `write_file` refused without a card, three approved writes
+      (script, `app.openui`, `CANVAS.md`) in the global layer, `check_canvas` ok with the real
+      readings, reply with the link, in 2 minutes; the project folder stayed empty; the app shows
+      CPU, RAM, bars and a table. A seventh chat fixed run 5's app after `check_canvas` named two
+      wrong `Card` choices, and the check then said ok.
+- [x] Linux GUI check: the app with data, the grant card listing `canvas/<name>`, a refused
       write's message, a failing script's error on the block.
+      Evidence: screenshots in `.work/gui-m25/` (not committed), each read: grant card listing
+      `canvas/sysmon` (w1), data after Allow and Refresh (w4, w5, x5), the refused `write_file`
+      and `shell` in the chat (v5), a failing script's error on the block (w6), "This app changed
+      since you allowed its tools" after an edit (w7), a script changed while the app was open
+      refused (x6).
 
 Check on Windows: a canvas tool in a global canvas and in a project folder with spaces; CRLF
 scripts; `check_canvas` with a script that times out; layout not verified on Windows.
+Evidence (2026-12-04, lab machine, from `C:\dadwork\repo 25`): the helper's Go tests as a
+Windows test binary with the temp folder in `C:\dadwork\w25\go tmp` all pass apart from the 4
+lifecycle tests that build fakes with `go` (skipped as in 0.8.0); the milestone's tests verbose:
+14 passed (timeout, CRLF in a project folder with a space, a changed script refused), the
+linked-script test skipped (no symbolic links without privilege). `canvas-check.test.ts` and
+`app-canvas-view.test.tsx` with the Windows helper and the pinned runtime: 3 passed, 1 skipped
+(the Linux-only shell test); uv was Chocolatey's 0.13.9 on the lab's PATH. Layout not verified on
+Windows.
 
 Decision (2026-12-04, the user: "Yes, no asking"): `check_canvas` runs without asking, for every
 agent that has the canvas tools. It runs only the canvas's own scripts, which reached the folder

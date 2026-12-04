@@ -2620,3 +2620,63 @@ model), which need the user.
   0.7.2 to 0.8.0, restarted and logged the same "Up to date" line.
 - Open: the real checks of milestones 23 (a key provider with the user's key) and 24 (the user's
   own global instruction file with a real model); layout not verified on Windows.
+
+## Milestone 25 — Self-contained, checked app canvas (2026-12-04, built, not released)
+
+Approved by the user on 2026-12-04 ("Yes, build 25"; `check_canvas` without asking: "Yes, no
+asking"). Commits `9031432`…`7460e66` plus this report, pushed to `master`; no release.
+
+Done: a canvas carries its own Python backend (`tools/<name>.py`, used as `canvas/<name>`, run by
+`dad-bridge canvas-call` from the canvas folder); the grant covers the scripts' text; `check_canvas`
+runs the Query scripts once and answers ok with their real output or exact problems; the guide
+starts with the glue rule, the steps and a complete example; `write_canvas_file` refuses a tools
+list naming a tool DAD does not have; `canvas` is a reserved group; the runtime gets a POSIX shell
+on Linux.
+
+Findings of the real runs with the dev model (six app requests in the GUI, each read from the chat
+record and screenshots), each fixed and pinned by a test:
+
+1. F1: the model ran its script with `shell` to see the output. `check_canvas` now always shows
+   the outputs, also next to problems; a missing `app.openui` says the check runs the script; the
+   guide says not to run it.
+2. F2: "app" was read as a web app for the project. The instruction line names app, dashboard,
+   monitor and widget, "not code for the project in this folder".
+3. F3: `write_file` into `.dad/canvas`. Deny rules in the built-in agent files (no card).
+4. F4: `shell` with `cd …/.dad/canvas/… && python3 …`. A `shell:cmd` deny rule.
+5. F5: the model wrote to the project layer while it was off, which cost a card. The guide's answer
+   now says which layer works.
+6. F6: `check_canvas` said ok while the window showed `Card variant "column"`. It now names
+   unknown components and wrong literal choices from `bridge/openui-components.json`, generated
+   from the registry with the guide (a test fails when it is stale).
+7. F7: with an app open, a script changed on disk ran under the old grant (the open view keeps its
+   decision; reopening asked again). The window now sends the allowed script's SHA-256 with each
+   call and `canvas-call` refuses a different file.
+8. F8: the model fixed a `check_canvas` problem with `edit_file` on "global/<name>/app.openui"
+   (a path without `.dad/canvas`). `write_file`/`edit_file` on any `app.openui` are refused, and
+   the problem list says to fix with `write_canvas_file`.
+
+Design changes and why:
+
+- The runtime shell on Linux is `/bin/bash` when it exists, else `/bin/sh` (the roadmap said
+  `/bin/sh`): any POSIX shell meets the goal, and bash also runs the bash forms models often
+  write. Windows is unchanged (docker-agent picks PowerShell and names it).
+- The deny rules (F3, F4, F8) and the component check (F6) were not in the milestone's design;
+  they are the smallest changes that keep a weak model on `write_canvas_file` and `check_canvas`.
+  The full grammar check stays in the window.
+- The grant check at call time (F7) adds `scriptSha256` to `canvas-call`.
+
+Evidence: `go vet`, `go test ./...` ok; typecheck clean; `npm test` 789 passed, 116 skipped
+(integration files without a runtime); the Linux integration suite 116/116 in 31 files (real
+runtime, mock model, real uv). Real check: run 6 built a working app unaided in 2 minutes with
+three approved writes and `check_canvas` ok; the project folder stayed empty. GUI screenshots in
+`.work/gui-m25/` (not committed), each read: grant card, data and Refresh, refused writes, a
+failing script's error, the grant asked again, a changed script refused in an open app. Windows
+lab: the helper's Go tests (temp folder with a space) pass apart from the 4 lifecycle tests that
+need `go`; the milestone's tests 14 passed, 1 skipped (symbolic links); the two canvas
+integration tests 3 passed, 1 skipped (Linux-only shell test).
+
+Not verified: layout on Windows; the real check on Windows (no model there); the step 1 facts
+were checked with the real runtime in the integration test, not saved as a separate trimmed
+fixture; the Windows integration tests used the lab's Chocolatey uv 0.13.9, not the pinned
+0.13.12 the app downloads. Model quality left as is: run 5's script labelled MB as "GB", and
+run 6 defined a Refresh button it did not place (the app refreshes every 10 s).

@@ -335,7 +335,9 @@ request.
   v0.2 behaviour (`tools_approved` false, `[[write]]` asks again). **[run]**
 - An old chat that never chose a mode but has `tools_approved: true` (v0.2 auto-approve switch)
   behaves as `autonomous` (`Session.GetSafetyPolicy`). **[source]**
-- Custom permission rules in the agent file win over the mode. DAD does not write any. **[source]**
+- Custom permission rules in the agent file win over the mode. DAD's built-in agent files have
+  `allow` and `deny` lists (memory, web search, look-only tools, canvas rules; `CLAUDE.md`
+  rule 9). **[source]**
 - "Ask for everything" is `strict`.
 
 ## Steering and follow-up
@@ -745,6 +747,25 @@ with the real `Renderer` (`test/openui-tools-fact.test.tsx`, fixture
 - `ParseResult.queryStatements` and `mutationStatements` hold the tool name as `toolAST`
   (`{k: 'Str', v}` for a literal) and the interval as `refreshAST`; DAD reads them to list the
   tools an app uses before anything runs.
+
+## Shell and deny rules (0.8 milestone 25)
+
+Checked on 2026-12-04 in the pinned source and with the real runtime
+(`test/integration/canvas-check.test.ts`):
+
+- On Linux the `shell` tool runs `$SHELL`, else `/bin/sh` (`pkg/shellpath/shellpath.go`
+  `DetectUnixShell`), and its description names it: with `SHELL=/bin/sh` the model received
+  "Executes the given shell command with sh on Linux." A user whose login shell is fish therefore
+  got fish, and models write POSIX commands; DAD sets `SHELL` for the runtime (architecture
+  section 6). **[run]**
+- A rule `tool:arg=glob` in `permissions.deny` refuses the call before any approval card, with the
+  result text "Tool '<name>' is denied by permissions configuration." and an error flag; deny is
+  checked before allow. **[run]**
+- The glob (`pkg/permissions/permissions.go` `matchGlob`) is case-insensitive, and `*` and `?` also
+  match `/`, `\` and line breaks; a pattern that ends in `*` with no other glob character is a plain
+  prefix match. So `shell:cmd=*.dad?canvas?*` matches a multi-line command naming
+  `.dad/canvas/` or `.dad\canvas\`, and `edit_file:path=*app.openui` matches any path ending in
+  `app.openui`. **[source]** **[run]**
 
 ## Windows
 

@@ -29,7 +29,9 @@ artifacts, dashboards and their editing, generated applications, live data bindi
 (`Query`, `Mutation`, `@Run`), MCP tools called from components, scripting, any extra service.
 Roadmap 0.8 milestone 21 adds the first of these outside conversations: app canvas, persistent
 programs with `Query` and `Mutation` on DAD's own tools behind a grant (ARCHITECTURE section 5,
-"App canvas"). Blocks in chat stay as described here, without tools.
+"App canvas"). Milestone 25 lets an app canvas carry its own Python backend (`tools/<name>.py`,
+named `canvas/<name>`) and adds `check_canvas`, which runs it and names what does not fit
+(ARCHITECTURE section 3.4l). Blocks in chat stay as described here, without tools.
 
 Two independent switches, never mixed up:
 - **Rendering capability** (the app): any assistant message from any agent that contains an
