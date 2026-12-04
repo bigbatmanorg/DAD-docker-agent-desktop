@@ -241,7 +241,8 @@ describe.skipIf(!haveRuntime)('builder agent', () => {
       ].join('\n') + '\n');
     });
     expect(out).toContain('"name":"word_count"');
-    expect(out).toContain('"text":"4\\n"');
+    // Python prints CRLF on Windows.
+    expect(out).toMatch(/"text":"4(\\r)?\\n"/);
   }, 300_000);
 
   it.skipIf(!uv)('a new chat on an agent with the deferred group finds, adds and runs the tool after approval', async () => {
