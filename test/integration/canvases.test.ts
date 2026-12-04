@@ -39,6 +39,10 @@ describe.skipIf(!haveRuntime)('canvases', () => {
           { kind: 'tools', calls: [{ name: 'write_canvas_file', args: { canvas: 'onboarding', layer: 'global', path: 'docs/setup.md', text: SETUP } }] },
           { kind: 'text', chunks: ['Done: [Onboarding](canvas:global/onboarding).'] },
         ] },
+        parallel: { steps: [
+          { kind: 'tools', calls: ['a', 'b', 'c'].map((n) => ({ name: 'write_canvas_file', args: { canvas: 'three', layer: 'global', path: `${n}.md`, text: `# ${n}\n\n${'long line '.repeat(200)}\n` } })) },
+          { kind: 'text', chunks: ['Three written.'] },
+        ] },
         projectoff: { steps: [
           { kind: 'tools', calls: [{ name: 'write_canvas_file', args: { canvas: 'x', layer: 'project', path: 'CANVAS.md', text: '# x' } }] },
           { kind: 'text', chunks: ['Could not.'] },
@@ -100,6 +104,26 @@ describe.skipIf(!haveRuntime)('canvases', () => {
     expect(c).toMatchObject({ name: 'onboarding', title: 'Onboarding', description: 'How to start here', files: ['CANVAS.md', 'docs/setup.md'] });
     // The main page's link opens the second document.
     expect(resolveCanvasLink('CANVAS.md', 'docs/setup.md')).toEqual({ kind: 'doc', path: 'docs/setup.md', anchor: null });
+  }, 180_000);
+
+  it('parallel writes: one row per call, and each approval carries the whole text', async () => {
+    const s = await h.api.createSession({ working_dir: h.project });
+    const t = new TurnController(h.api, s.id!);
+    await t.start({ agentId: 'assistant', messages: [{ role: 'user', content: '[[parallel]] three files' }] });
+    const texts: unknown[] = [];
+    while (t.active) {
+      await waitFor(() => t.state.status === 'waiting-approval' || !t.active, 120_000, 'approval or end');
+      if (!t.active) break;
+      const [sessionId, pending] = [...t.state.approvals.entries()][0]!;
+      texts.push((pending.args as { text?: unknown } | undefined)?.text);
+      await t.approve('approve', { sessionId });
+      await waitFor(() => t.state.status !== 'waiting-approval' || !t.active, 60_000, 'resumed');
+    }
+    await t.finished;
+    const rows = t.state.items.filter((i) => i.kind === 'tool') as unknown as (ToolRow & { args: { path?: string } })[];
+    expect(rows.map((r) => r.args.path)).toEqual(['a.md', 'b.md', 'c.md']);
+    expect(texts).toHaveLength(3);
+    for (const x of texts) expect(String(x)).toMatch(/^# [abc]\n\n(long line ){200}/);
   }, 180_000);
 
   it('a rejected write leaves nothing, and the project layer is refused while the folder is not allowed', async () => {

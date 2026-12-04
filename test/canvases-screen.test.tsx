@@ -92,6 +92,17 @@ test('lists both layers, opens a canvas, follows a link, goes back, refuses a li
   await screen.findByLabelText('Document docs/setup.md');
 });
 
+test('a link written as canvas:<name>/<doc> (no layer, no extension) opens that document', async () => {
+  files.set('/h/canvases/onboarding/CANVAS.md', '# Onboarding\n\nSee [setup](canvas:onboarding/docs/setup).\n');
+  useCanvasView.getState().go({ layer: null, name: 'onboarding', path: 'CANVAS.md', anchor: null }, true);
+  render(<CanvasesScreen />);
+  const main = await screen.findByLabelText('Document CANVAS.md');
+  fireEvent.click(within(main).getByText('setup'));
+  await screen.findByLabelText('Document docs/setup.md');
+  expect(useCanvasView.getState().place).toMatchObject({ layer: 'global', name: 'onboarding', path: 'docs/setup.md' });
+  expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toMatch(/^onboarding.*docs.*setup\.md.*global$/);
+});
+
 test('a canvas: link from a chat opens the screen there; Change with agent starts a chat with one line', async () => {
   const createSession = vi.fn(async () => 'chat-1');
   const setDraft = vi.fn();
@@ -120,4 +131,9 @@ test('the approval card of a canvas write shows where and the diff against the c
   cleanup();
   render(<ToolArgs item={{ name: 'write_canvas_file', args: { ...args, path: 'new.md' }, argsText: '', argsValid: true }} pending />);
   expect(await screen.findByText('New file.')).toBeTruthy();
+  cleanup();
+  // A model that sends `content` instead of `text` (seen with the dev model): the card says so.
+  render(<ToolArgs item={{ name: 'write_canvas_file', args: { canvas: 'onboarding', layer: 'global', path: 'x.md', content: 'x' }, argsText: '', argsValid: true }} pending />);
+  expect(screen.getByText('This call has no text, so it will fail.')).toBeTruthy();
+  expect(screen.queryByLabelText('Changes')).toBeNull();
 });

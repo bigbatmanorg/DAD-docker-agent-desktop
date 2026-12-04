@@ -42,8 +42,9 @@ export function CanvasArgs({ name, a, live }: { name: string; a: Record<string, 
     <div className="flex flex-col gap-1 text-xs">
       <div className="font-mono">{where}</div>
       {name === 'delete_canvas_file' ? <div className="text-destructive">The file is deleted.</div> : null}
+      {write && typeof a.text !== 'string' ? <div className="text-warning">This call has no text, so it will fail.</div> : null}
       {write && !live ? <pre className="max-h-64 overflow-auto rounded-md border bg-code p-2 font-mono">{newText}</pre> : null}
-      {write && live ? (
+      {write && live && typeof a.text === 'string' ? (
         ops === null ? <div className="text-muted-foreground">Reading the current file…</div> : (
           <>
             {current === '' ? <div className="text-muted-foreground">New file.</div> : null}

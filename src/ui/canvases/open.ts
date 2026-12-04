@@ -21,7 +21,7 @@ export function showCanvases(): void {
   useAgents.getState().setView('canvases');
 }
 
-export function openCanvas(layer: CanvasLayer, name: string, path: string = CANVAS_MAIN, anchor: string | null = null): void {
+export function openCanvas(layer: CanvasLayer | null, name: string, path: string = CANVAS_MAIN, anchor: string | null = null): void {
   showCanvases();
   useCanvasView.getState().go({ layer, name, path, anchor }, true);
 }

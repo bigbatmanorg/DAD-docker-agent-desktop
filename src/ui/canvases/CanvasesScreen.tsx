@@ -71,7 +71,7 @@ export function CanvasesScreen() {
   const place = useCanvasView((s) => s.place);
   const [rev, setRev] = useState(0);
   const { canvases, error, reload } = useCanvasList(rev);
-  const current = place && canvases ? canvases.find((c) => c.layer === place.layer && c.name === place.name) ?? null : null;
+  const current = place && canvases ? canvases.find((c) => (place.layer === null || c.layer === place.layer) && c.name === place.name) ?? null : null;
   return (
     <div className="flex h-full min-h-0">
       <div className="flex w-60 shrink-0 flex-col gap-1 border-r p-2">
@@ -107,7 +107,7 @@ export function CanvasesScreen() {
       <div className="flex min-w-0 flex-1 flex-col">
         {!control ? <EmptyState icon={<LayoutTemplate />} title="No folder">Add a folder to see its canvases.</EmptyState>
           : place && current ? <CanvasView key={`${current.layer}/${current.name}`} canvas={current} place={place} onChanged={() => setRev((r) => r + 1)} />
-            : place && canvases ? <EmptyState icon={<LayoutTemplate />} title="Canvas not found">There is no canvas “{place.name}” in the {layerLabel(place.layer)} layer.</EmptyState>
+            : place && canvases ? <EmptyState icon={<LayoutTemplate />} title="Canvas not found">There is no canvas “{place.name}”{place.layer ? ` in the ${layerLabel(place.layer)} layer` : ''}.</EmptyState>
               : <EmptyState icon={<LayoutTemplate />} title="No canvas selected">Choose a canvas on the left.</EmptyState>}
       </div>
     </div>
@@ -187,20 +187,24 @@ function CanvasView({ canvas, place, onChanged }: { canvas: CanvasInfo; place: C
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" aria-label={`Canvas ${canvas.title}`}>
-      <div className="flex flex-wrap items-center gap-1 border-b px-3 py-2">
-        <Button size="icon-sm" variant="ghost" aria-label="Back" disabled={!back} onClick={() => useCanvasView.getState().goBack()}><ArrowLeft /></Button>
-        <Button size="icon-sm" variant="ghost" aria-label="Forward" disabled={!forward} onClick={() => useCanvasView.getState().goForward()}><ArrowRight /></Button>
-        <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-0.5 truncate text-[13px]">
-          <button type="button" className="font-semibold hover:underline" onClick={() => useCanvasView.getState().go({ ...place, path: CANVAS_MAIN, anchor: null })}>{canvas.title}</button>
-          {place.path !== CANVAS_MAIN ? crumbs.map((c, i) => (
-            <span key={i} className="flex items-center gap-0.5 text-muted-foreground"><ChevronRight className="size-3" />{c}</span>
-          )) : null}
-          <Badge variant={canvas.layer === 'global' ? 'default' : 'primary'} className="ml-1">{layerLabel(canvas.layer)}</Badge>
-        </nav>
-        <Button size="sm" disabled={!folder} onClick={() => void changeWithAgent()}><Wand2 /> Change with agent</Button>
-        <Button size="sm" variant="outline" onClick={() => void open(join(canvas.dir, ...place.path.split('/')), 'file')}><ExternalLink /> Open in editor</Button>
-        <Button size="sm" variant="outline" onClick={() => void open(canvas.dir, 'folder')}><FolderOpen /> Reveal folder</Button>
-        <Button size="icon-sm" variant="ghost" aria-label="Delete the canvas" title="Delete the canvas" onClick={() => void del()}><Trash2 /></Button>
+      <div className="flex flex-col gap-1 border-b px-3 py-2">
+        <div className="flex min-w-0 items-center gap-1">
+          <Button size="icon-sm" variant="ghost" aria-label="Back" disabled={!back} onClick={() => useCanvasView.getState().goBack()}><ArrowLeft /></Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Forward" disabled={!forward} onClick={() => useCanvasView.getState().goForward()}><ArrowRight /></Button>
+          <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-0.5 text-[13px]">
+            <button type="button" className="truncate font-semibold hover:underline" onClick={() => useCanvasView.getState().go({ ...place, path: CANVAS_MAIN, anchor: null })}>{canvas.title}</button>
+            {place.path !== CANVAS_MAIN ? crumbs.map((c, i) => (
+              <span key={i} className="flex shrink-0 items-center gap-0.5 text-muted-foreground"><ChevronRight className="size-3" />{c}</span>
+            )) : null}
+            <Badge variant={canvas.layer === 'global' ? 'default' : 'primary'} className="ml-1 shrink-0">{layerLabel(canvas.layer)}</Badge>
+          </nav>
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          <Button size="sm" disabled={!folder} onClick={() => void changeWithAgent()}><Wand2 /> Change with agent</Button>
+          <Button size="sm" variant="outline" onClick={() => void open(join(canvas.dir, ...place.path.split('/')), 'file')}><ExternalLink /> Open in editor</Button>
+          <Button size="sm" variant="outline" onClick={() => void open(canvas.dir, 'folder')}><FolderOpen /> Reveal folder</Button>
+          <Button size="sm" variant="ghost" className="ml-auto text-destructive" aria-label="Delete the canvas" onClick={() => void del()}><Trash2 /> Delete</Button>
+        </div>
       </div>
       <div className="flex min-h-0 flex-1">
         <nav aria-label="Canvas documents" className="w-52 shrink-0 overflow-y-auto border-r p-2 text-[12px]">
@@ -273,7 +277,7 @@ function Doc({ canvas, place, bridge }: { canvas: CanvasInfo; place: CanvasPlace
       case 'external':
         return void openLink(l.href);
       case 'canvas':
-        return useCanvasView.getState().go({ layer: l.layer, name: l.name, path: l.path ?? CANVAS_MAIN, anchor: null });
+        return useCanvasView.getState().go({ layer: l.layer ?? (l.name === canvas.name ? canvas.layer : null), name: l.name, path: l.path ?? CANVAS_MAIN, anchor: null });
       case 'anchor':
         return useCanvasView.getState().go({ ...place, anchor: l.anchor });
       case 'doc':

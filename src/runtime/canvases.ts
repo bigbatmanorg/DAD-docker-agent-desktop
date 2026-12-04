@@ -66,12 +66,16 @@ export type CanvasLink =
   | { kind: 'anchor'; anchor: string }
   | { kind: 'doc'; path: string; anchor: string | null }
   | { kind: 'file'; path: string }
-  | { kind: 'canvas'; layer: CanvasLayer; name: string; path: string | null }
+  | { kind: 'canvas'; layer: CanvasLayer | null; name: string; path: string | null }
   | { kind: 'refused'; reason: string };
 
-/** A `canvas:<layer>/<name>[/<path>]` link, or null. */
-export function parseCanvasHref(href: string): { layer: CanvasLayer; name: string; path: string | null } | null {
-  const m = /^canvas:(global|project)\/([^/#?]+)(?:\/([^#?]+))?$/.exec(href.trim());
+/**
+ * A `canvas:<layer>/<name>[/<path>]` link, or null. Models also write `canvas:<name>/<doc>` (seen
+ * with the dev model): without a layer the canvas is found by name (layer null), and a document
+ * path without an extension means its `.md` file.
+ */
+export function parseCanvasHref(href: string): { layer: CanvasLayer | null; name: string; path: string | null } | null {
+  const m = /^canvas:(?:(global|project)\/)?([^/#?]+)(?:\/([^#?]+))?$/.exec(href.trim());
   if (!m || !isCanvasName(m[2]!)) return null;
   let path: string | null = null;
   if (m[3]) {
@@ -83,8 +87,9 @@ export function parseCanvasHref(href: string): { layer: CanvasLayer; name: strin
     }
     path = canvasJoin('', raw);
     if (!path) return null;
+    if (!path.split('/').pop()!.includes('.')) path += '.md';
   }
-  return { layer: m[1] as CanvasLayer, name: m[2]!, path };
+  return { layer: (m[1] as CanvasLayer | undefined) ?? null, name: m[2]!, path };
 }
 
 /** What a link in the canvas document at `from` (a path inside the canvas) points to. */

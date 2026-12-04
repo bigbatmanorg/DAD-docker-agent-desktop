@@ -42,7 +42,10 @@ describe('resolveCanvasLink', () => {
 test('canvas: hrefs', () => {
   expect(parseCanvasHref('canvas:project/onboarding')).toEqual({ layer: 'project', name: 'onboarding', path: null });
   expect(parseCanvasHref('canvas:global/a/../../b')).toBeNull();
-  expect(parseCanvasHref('canvas:system/a')).toBeNull();
+  // Without a layer (models write this): found by name; a document without extension is its .md.
+  expect(parseCanvasHref('canvas:onboarding/project-overview')).toEqual({ layer: null, name: 'onboarding', path: 'project-overview.md' });
+  expect(parseCanvasHref('canvas:onboarding')).toEqual({ layer: null, name: 'onboarding', path: null });
+  expect(parseCanvasHref('canvas:Bad/x')).toBeNull();
 });
 
 test('canvasEnv sets the project folder only when its agents are allowed', () => {

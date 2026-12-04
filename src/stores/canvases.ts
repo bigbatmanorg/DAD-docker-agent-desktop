@@ -66,7 +66,8 @@ export async function listCanvases(io: CanvasIo, layer: CanvasLayer, layerDir: s
 }
 
 /** What the screen shows: a canvas and one of its documents, with back and forward. */
-export interface CanvasPlace { layer: CanvasLayer; name: string; path: string; anchor: string | null }
+/** layer null: a link without a layer; the screen opens the canvas of that name (this folder's first). */
+export interface CanvasPlace { layer: CanvasLayer | null; name: string; path: string; anchor: string | null }
 
 interface CanvasView {
   place: CanvasPlace | null;

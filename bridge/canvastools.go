@@ -217,7 +217,7 @@ func (c *canvasTools) tools() []mcpTool {
 		{Name: "read_canvas_file", ReadOnly: true, Description: "Read a text file of a canvas, for example CANVAS.md (the main page).", Schema: schema(with(layer, map[string][2]string{
 			"canvas": {"string", "canvas name"}, "path": {"string", "file path inside the canvas, such as CANVAS.md or docs/setup.md"},
 		}), "canvas", "path"), Call: c.read},
-		{Name: "write_canvas_file", Description: "Create or replace a text file of a canvas; creates the canvas when missing. CANVAS.md is the main page and may start with --- frontmatter (title, description). Link other documents with relative Markdown links. The user approves each write.", Schema: schema(map[string][2]string{
+		{Name: "write_canvas_file", Description: "Create or replace a text file of a canvas; creates the canvas when missing. CANVAS.md is the main page and may start with --- frontmatter (title, description). Link the canvas's documents to each other with relative Markdown links such as [Setup](setup.md). The user approves each write.", Schema: schema(map[string][2]string{
 			"canvas": {"string", "canvas name: lower-case letters, digits and dashes"}, "layer": {"string", "global (every folder) or project (this folder only)"},
 			"path": {"string", "file path inside the canvas"}, "text": {"string", "the complete file (at most 1 MB)"},
 		}, "canvas", "layer", "path", "text"), Call: c.write},
@@ -276,10 +276,31 @@ func (c *canvasTools) list(json.RawMessage) (string, error) {
 }
 
 type canvasArgs struct {
-	Canvas string `json:"canvas"`
-	Layer  string `json:"layer"`
-	Path   string `json:"path"`
-	Text   string `json:"text"`
+	Canvas string  `json:"canvas"`
+	Layer  string  `json:"layer"`
+	Path   string  `json:"path"`
+	Text   *string `json:"text"`
+}
+
+// decodeCanvasArgs refuses unknown keys: a model that sends `content` instead of `text` gets told
+// so instead of writing an empty file. Null values count as missing.
+func decodeCanvasArgs(raw json.RawMessage, a *canvasArgs) error {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return fmt.Errorf("invalid arguments: %v", err)
+	}
+	for k, v := range m {
+		switch k {
+		case "canvas", "layer", "path", "text":
+			if string(v) == "null" {
+				delete(m, k)
+			}
+		default:
+			return fmt.Errorf("unknown argument %q: use canvas, layer, path and text", k)
+		}
+	}
+	b, _ := json.Marshal(m)
+	return decodeArgs(b, a)
 }
 
 // target resolves canvas, layer and path to a file path, refusing links and escapes.
@@ -310,7 +331,7 @@ func (c *canvasTools) target(a canvasArgs, mustExist bool) (string, string, stri
 
 func (c *canvasTools) read(raw json.RawMessage) (string, error) {
 	var a canvasArgs
-	if err := decodeArgs(raw, &a); err != nil {
+	if err := decodeCanvasArgs(raw, &a); err != nil {
 		return "", err
 	}
 	p, _, _, err := c.target(a, true)
@@ -337,10 +358,13 @@ func (c *canvasTools) read(raw json.RawMessage) (string, error) {
 
 func (c *canvasTools) write(raw json.RawMessage) (string, error) {
 	var a canvasArgs
-	if err := decodeArgs(raw, &a); err != nil {
+	if err := decodeCanvasArgs(raw, &a); err != nil {
 		return "", err
 	}
-	if len(a.Text) > canvasMaxFile {
+	if a.Text == nil {
+		return "", errors.New("text is missing: pass the whole file as text")
+	}
+	if len(*a.Text) > canvasMaxFile {
 		return "", errors.New("text is larger than 1 MB")
 	}
 	p, layer, rel, err := c.target(a, false)
@@ -350,15 +374,15 @@ func (c *canvasTools) write(raw json.RawMessage) (string, error) {
 	if fi, err := os.Stat(p); err == nil && fi.IsDir() {
 		return "", fmt.Errorf("%s is a folder", a.Path)
 	}
-	if err := writeAtomic(p, []byte(a.Text)); err != nil {
+	if err := writeAtomic(p, []byte(*a.Text)); err != nil {
 		return "", fmt.Errorf("cannot write %s: %v", a.Path, shortPathErr(err))
 	}
-	return fmt.Sprintf("Wrote %s/%s/%s (%d bytes). Link the canvas in your reply as [title](canvas:%s/%s).", layer, a.Canvas, rel, len(a.Text), layer, a.Canvas), nil
+	return fmt.Sprintf("Wrote %s/%s/%s (%d bytes). Link the canvas in your reply as [title](canvas:%s/%s).", layer, a.Canvas, rel, len(*a.Text), layer, a.Canvas), nil
 }
 
 func (c *canvasTools) delete(raw json.RawMessage) (string, error) {
 	var a canvasArgs
-	if err := decodeArgs(raw, &a); err != nil {
+	if err := decodeCanvasArgs(raw, &a); err != nil {
 		return "", err
 	}
 	p, layer, rel, err := c.target(a, true)

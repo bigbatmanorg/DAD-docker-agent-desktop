@@ -85,6 +85,8 @@ func TestCanvasRefusals(t *testing.T) {
 		{"size", c.write, map[string]any{"canvas": "a", "layer": "global", "path": "big.md", "text": strings.Repeat("x", canvasMaxFile+1)}, "larger than 1 MB"},
 		{"empty path", c.write, map[string]any{"canvas": "a", "layer": "global", "path": " ", "text": "y"}, "must not be empty"},
 		{"folder", c.delete, map[string]any{"canvas": "a", "path": "."}, "must name a file"},
+		{"no text", c.write, map[string]any{"canvas": "a", "layer": "global", "path": "n.md"}, "text is missing"},
+		{"content instead of text", c.write, map[string]any{"canvas": "a", "layer": "global", "path": "n.md", "content": "x"}, `unknown argument "content"`},
 	}
 	for _, k := range cases {
 		t.Run(k.name, func(t *testing.T) {
