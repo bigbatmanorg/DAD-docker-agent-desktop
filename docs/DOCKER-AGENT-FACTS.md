@@ -545,6 +545,36 @@ pinned Linux binary, `dad-bridge chatgpt` and a fake auth server plus mock Codex
   file), which starts the official `claude` CLI with `--dangerously-skip-permissions`
   (`docker-agent setup` text). **[source]**
 
+## Builder tools and script tools (0.8 milestones 16 and 17)
+
+Checked with the pinned binary on Linux (`.work/fact16`, `.work/fact17`) and in the source:
+
+- A `type: mcp` toolset's `command` is **not** expanded: `command: ${env.X}` is passed as typed
+  and the server does not start (`debug toolsets --json` lists no tools; `debug config` prints the
+  text unchanged). Only `env` values are expanded (`pkg/tools/mcp/mcp.go` `createToolSet`). **[run]**
+- A bare command name is looked up on the `PATH` of docker-agent's own environment: with a
+  folder holding `factnode` prepended to `PATH`, `command: factnode` started the server and its
+  four tools were listed. **[run]** So DAD puts a copy of its helper named `dad-mcp` on that
+  `PATH` and agent files say `command: dad-mcp`.
+- A local MCP server inherits docker-agent's whole environment plus the toolset's `env`
+  (`mergeChildEnv` = `os.Environ()` + configured), and runs in the toolset's `working_dir` or else
+  the runtime's `--working-dir` (`workingdir.Resolve`). **[source]**
+- `defer: true` on a toolset replaces its tools with `search_tool` and `add_tool` (category
+  `deferred`); the model searches by name or description and activates a tool by name
+  (`pkg/tools/builtin/deferred`). `defer` may also be a list of tool names. **[run]** for the
+  listing; activation **[source]**.
+- `sessions.db`: table `sessions` (`id`, `created_at`, `title`, `working_dir`, `parent_id`, …) and
+  `session_items` (`session_id`, `position`, `item_type` = `message` for messages, `agent_name`,
+  `message_json` with `role`, `content`, `tool_calls`, `tool_call_id`, `created_at`). Read with
+  SQLite read-only (`mode=ro`) while the runtime runs. **[run]**
+- uv (`uv run --no-project --script <file>`): PEP 723 blocks must be separated by a line that is
+  not a `#` comment; two adjacent blocks (`# ///` followed directly by `# /// dad-tool`) are read
+  as one and fail ("TOML parse error"). With an empty line between them uv ignores the
+  `dad-tool` block, installs the `dependencies` into `UV_CACHE_DIR` and runs the script with stdin
+  passed through. **[run]** (uv 0.13.10; DAD pins 0.13.12.)
+- uv release assets: `uv-x86_64-unknown-linux-gnu.tar.gz` (folder `uv-x86_64-unknown-linux-gnu/`
+  with `uv` and `uvx`) and `uv-x86_64-pc-windows-msvc.zip`, each with a `.sha256` file. **[run]**
+
 ## Windows
 
 - Release assets include `docker-agent-windows-amd64.exe` (raw binary, about 140 MB). There is no
