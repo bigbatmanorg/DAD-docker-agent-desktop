@@ -505,6 +505,9 @@ pinned Linux binary, `dad-bridge chatgpt` and a fake auth server plus mock Codex
 - With the file removed, the next run is refused before it starts (HTTP error on the stream:
   "failed to get models: chatgpt provider: not signed in with a ChatGPT account; sign in with
   `docker agent setup` …"). **[run]**
+- `docker-agent doctor --json --config-dir <dir>` with such a file reports `chatgpt` as
+  `found: true`, `source: "chatgpt-login"` and prints no token; without the file `found: false`.
+  **[run]**
 - Not run: the token refresh against the real auth.openai.com (needs a real account).
 
 - The catalog entry `chatgpt` (`pkg/model/provider/catalog/providers.json`): `base_url`

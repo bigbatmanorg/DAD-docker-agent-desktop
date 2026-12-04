@@ -2063,3 +2063,64 @@ docker-agent joins them, as the system prompt; no tools were offered.
   release workflow publishing without waiting for the test jobs. Fixed afterwards with the user's
   approval (2026-12-04): the `build` job, which publishes, now `needs: bridge-tests`, so a failing
   test on either system stops the release.
+
+## Milestone 15 — Every built-in provider, ChatGPT sign-in (0.7.1, not released)
+
+Done on 2026-12-04 at the user's request ("Yes, build it"). Not released: cutting 0.7.1 needs the
+user's go-ahead.
+
+**What was done:**
+- `dad-bridge chatgpt` (`bridge/chatgpt.go`, architecture 3.4h): `login`, `status`, `logout`.
+  A standard-library port of upstream `pkg/chatgpt` (Apache-2.0): PKCE S256, `state`, the fixed
+  callback `127.0.0.1:1455`, a 10-minute limit, the upstream file shape, written owner-only by the
+  same writer as `.env`. A callback with a wrong state is refused without ending the sign-in. A
+  port in use gives a clear error. The token endpoint's response body is never shown. Test-only
+  variables (`DAD_TEST_CHATGPT_*`) accept loopback addresses only.
+- Providers: `scripts/gen-providers.mjs` regenerates `providers.generated.ts` from the pinned
+  catalog: 38 providers, adding `xai`, `requesty`, `minimax`, `nebius` and `nvidia`. `defaultModel`
+  may be null, and the form then asks for a model. Left out: `azure`, `ollama`, `dmr` and both
+  Cloudflare entries (their base URL needs an account id).
+- `chatgpt` has no key variable. The edit form shows the account state with "Sign in with ChatGPT",
+  "Cancel sign-in" and "Sign out", plus a line saying the sign-in imitates Codex CLI. Saving
+  removes a stale `CHATGPT_OAUTH_TOKEN` from `.env`. Removing the provider signs out.
+- Excluded: the Claude subscription. docker-agent's only route is the Claude Code harness, which
+  runs `--dangerously-skip-permissions` (rule 9).
+
+**Evidence (all run on 2026-12-04):**
+- `npm run typecheck`. `npm test`: 61 files, 530 tests passed.
+- `go vet ./...`; `go test ./...` with and without `DAD_RUNTIME`.
+- Integration suite on Linux: 22 files, 87 tests passed, including the new `chatgpt.test.ts`. It
+  signs in through a fake auth server and runs one turn on a mock Codex endpoint, with no restart
+  (Bearer token, `chatgpt-account-id`, `originator: codex_cli_rs`). After logout the run is refused.
+- `docker-agent doctor --json` reports `chatgpt` found through `chatgpt-login` with the file, and
+  not found without it. Its output holds no token.
+- `npm run build` succeeded.
+- Linux GUI (Xvfb, scratch `DAD_HOME`):
+  - Added ChatGPT and signed in against the fake server. The file was written with mode 0600.
+  - The row shows "signed in as gui@example.com, plus plan", and the model menu lists
+    `chatgpt/gpt-5.6`.
+  - Added `xai` with a key and a typed model.
+  - Signed out from the edit form, and the file was removed.
+  - `dad.log` and `runtime.log` hold no token.
+- Windows lab machine:
+  - `chatgpt.test.ts` and the providers integration test passed (6/6) with the Windows bridge and
+    runtime. The port-in-use error and status without a sign-in were checked separately.
+  - Built copy (`C:\dadwork\w15`), driven through UIA:
+    - Not signed in, then signed in, the file written, the state shown.
+    - Saved, which removed a stale `CHATGPT_OAUTH_TOKEN` from `.env` after the restart.
+    - Signed out, and the file was removed.
+    - `dad.log` holds no token or code, and the app closed cleanly.
+  - ACL: inside the user profile only SYSTEM, Administrators and the owner can read the file, as for
+    `.env`. Under `C:\dadwork` it also inherits Users:RX from the folder, again as for `.env`.
+
+**Not verified:**
+- A real sign-in with the user's ChatGPT account, a reply from `chatgpt/gpt-5.6`, and the token
+  refresh against auth.openai.com. All need the user present.
+- The real browser opening. The GUI checks on both systems used the test "browser" (an HTTP fetch
+  of the sign-in address), so they never opened the user's browser.
+- Layout not verified on Windows.
+
+**Noted:**
+- docker-agent's not-signed-in error tells the user to run `docker agent setup`, and DAD shows it
+  unchanged.
+- The `dad.log` line `removed=CHATGPT_OAUTH_TOKEN` also appears when no such line was in `.env`.

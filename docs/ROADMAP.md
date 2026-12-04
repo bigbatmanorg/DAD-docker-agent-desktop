@@ -765,13 +765,13 @@ Release: `npm run release -- minor` (0.7.0), then the report in
 
 ## v0.7.0 → v0.7.1 (every built-in provider, ChatGPT sign-in)
 
-**Status: planned on 2026-12-04 at the user's request ("expose it and plan next mini release").
-Cutting 0.7.1 still needs the user's go-ahead** (`CLAUDE.md` "Releasing" covers releases up to
+**Status: planned on 2026-12-04 at the user's request ("expose it and plan next mini release");
+built the same day ("Yes, build it"), report in `docs/PROGRESS.md`. Cutting 0.7.1 still needs the user's go-ahead** (`CLAUDE.md` "Releasing" covers releases up to
 0.7.0 only). Every milestone check listed at the top of this file applies.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 15. Every built-in provider, ChatGPT sign-in | 0.7.1 | planned |
+| 15. Every built-in provider, ChatGPT sign-in | 0.7.1 | done, not released |
 
 Why: docker-agent v1.168.1 already supports more than DAD offers, so this milestone exposes what
 the engine has and ports nothing new into it. What was checked in the source
@@ -832,8 +832,10 @@ Design (update architecture sections 3 and 7 in the first commit):
   Removing the provider signs out. Signing in or out restarts nothing: docker-agent reads the file
   on every request (`chatgpt-login` source). Saving the provider removes a `CHATGPT_OAUTH_TOKEN`
   line that 0.7.0 may have written to `.env`, which would win over the sign-in.
-- **Codegen:** `starter-providers.mjs` keeps every entry with `token_env_vars` that does not need
-  `requires_configuration`. `defaultModel` becomes optional, and the form asks for a model when
+- **Codegen:** `scripts/gen-providers.mjs` (new; the ported `starter-providers.mjs` stays in the
+  old project) keeps every entry with `token_env_vars` that does not need
+  `requires_configuration` and whose `base_url` has no `${…}` placeholder (the two Cloudflare
+  entries need `CLOUDFLARE_ACCOUNT_ID` in the URL, so they stay out like `azure`). `defaultModel` becomes optional, and the form asks for a model when
   there is none. Regenerate `providers.generated.ts`.
 
 Steps:
@@ -856,14 +858,19 @@ Steps:
 
 Done when:
 
-- [ ] Go tests for `dad-bridge chatgpt`; unit tests for the codegen and the settings shape.
-- [ ] Integration test: fake auth server plus mock Codex endpoint (`base_url` override in a test
+- [x] Go tests for `dad-bridge chatgpt`; unit tests for the codegen and the settings shape.
+- [x] Integration test: fake auth server plus mock Codex endpoint (`base_url` override in a test
       `config.yaml`); sign in, then one chat turn on `chatgpt/<model>` reaches the mock with
       `Authorization: Bearer <fake token>`.
-- [ ] GUI check (Linux): add ChatGPT, sign in against the fake server, state shows the email; sign
+- [x] GUI check (Linux): add ChatGPT, sign in against the fake server, state shows the email; sign
       out; add `xai` with a key and a typed model.
 - [ ] Real check, once and by hand with the user present: sign in with the user's ChatGPT account,
       one reply from `chatgpt/gpt-5.6`, `dad.log` holds no token.
+
+Open problems:
+- The real check above is not done yet: it needs the user's ChatGPT account.
+- The token refresh against the real auth.openai.com is unverified for the same reason
+  (docker-agent refreshes against a fixed address, so a fake server cannot stand in).
 
 Check on Windows: sign-in against the fake server writes an owner-only `chatgpt-auth.json`; the
 browser opens; port 1455 in use gives the error; one turn on the mock; layout not verified on
