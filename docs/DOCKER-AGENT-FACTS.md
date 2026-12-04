@@ -456,8 +456,9 @@ mock model) and in the source:
 - `created_at` is stored to the second (`…:12Z`, no fraction) and is the time the message was
   added to the session; the live arrival times are milliseconds a few hundred ms later. Durations
   are therefore only computed from two times of the same kind (both live or both stored).
-- A parallel batch: all `tool_call` events come before any `tool_call_response`, and the calls do
-  not come in the model's order (seen: list_directory, read_file, search_files_content for a batch
+- A parallel batch: locally all `tool_call` events came before any `tool_call_response`, but on
+  a CI runner (0.7.0) a response came before the batch's last `tool_call`: the interleaving depends
+  on timing, and DAD does not rely on it. The calls do not come in the model's order (seen: list_directory, read_file, search_files_content for a batch
   sent as read_file, search_files_content, list_directory).
 - An unknown tool name: no `tool_call` event, only a `tool_call_response` with an error; DAD's item
   is a `tool` item with status `error`.

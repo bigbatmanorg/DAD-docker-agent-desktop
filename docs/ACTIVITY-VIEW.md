@@ -520,7 +520,9 @@ details in `docs/DOCKER-AGENT-FACTS.md` "Activity view"):
    the agent boundary.
 3. `created_at` is the time the message was added, to the second. "Worked for" uses two times of
    the same kind only (section 4.8), so a turn of under a second reads "<1s" from history.
-4. Yes: all `tool_call` events of a batch come before any response, and not in the model's order.
+4. Locally yes: all `tool_call` events of a batch came before any response, and not in the model's
+   order. On a CI runner a response came earlier (0.7.0); the interleaving depends on timing, and
+   the view counts running members in any order.
 
 One finding changed the design (section 4.3, "failed"): a failing `shell` command is a normal
 result (`is_error: false`) whose text starts with `Error executing command:` (or `Command timed

@@ -8,6 +8,10 @@ import { DockerAgentApi } from '../../src/client/api.ts';
 import { fetchTransport, type Endpoint } from '../../src/client/transport.ts';
 import { startMockModelServer, type MockModelServer } from './mock-model-server.ts';
 
+// The platform helpers (src/platform/paths.ts) read Neutralino's NL_OS, which plain Node does not
+// set; the app always has it. Without it, Windows paths were handled with Linux rules (0.7.0 CI).
+Object.assign(globalThis, { NL_OS: process.platform === 'win32' ? 'Windows' : 'Linux' });
+
 export const haveRuntime = !!(process.env.DAD_BRIDGE && process.env.DAD_RUNTIME);
 
 export interface Harness {

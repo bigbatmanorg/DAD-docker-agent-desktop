@@ -99,8 +99,16 @@ describe.skipIf(!haveRuntime)('activity scenario', () => {
     // (4) The raw events of the parallel batch: all tool_call events before any response?
     const types = t.state.log.filter((e) => e.kind === 'known').map((e) => ({ type: e.type, name: ((e.raw as { tool_call?: { function?: { name?: string } } }).tool_call?.function?.name) ?? '' }));
     const calls = types.filter((e) => e.type === 'tool_call' || e.type === 'tool_call_response');
-    const at = calls.findIndex((e, i) => e.type === 'tool_call' && calls[i + 1]?.type === 'tool_call' && calls[i + 2]?.type === 'tool_call');
-    const batch = calls.slice(at, at + 6);
+    // The three calls of the batch and their three responses, in six events; docker-agent may send a
+    // response before the last call event when a tool finishes fast (seen on CI), so the interleaving
+    // is not asserted.
+    const BATCH = ['list_directory', 'read_file', 'search_files_content'];
+    const j = calls.findIndex((e) => e.type === 'tool_call' && (e.name === 'search_files_content' || e.name === 'list_directory'));
+    let batch: typeof calls = [];
+    for (let k = Math.max(0, j - 2); k <= j && !batch.length; k++) {
+      const w = calls.slice(k, k + 6);
+      if (w[0]?.type === 'tool_call' && JSON.stringify(w.filter((e) => e.type === 'tool_call').map((e) => e.name).sort()) === JSON.stringify(BATCH) && w.filter((e) => e.type === 'tool_call_response').length === 3) batch = w;
+    }
     // The unknown tool: a response without a tool_call event.
     const unknown = t.state.items.find((i) => i.kind === 'tool' && (i as { name: string }).name === 'no_such_tool') ?? t.state.items.find((i) => i.kind === 'notice' && /no_such_tool/.test((i as { text: string }).text));
     console.log('[unknown tool item]', JSON.stringify(unknown && { kind: unknown.kind, status: (unknown as { status?: string }).status, eventType: (unknown as { eventType?: string }).eventType }));
@@ -110,8 +118,8 @@ describe.skipIf(!haveRuntime)('activity scenario', () => {
     expect(facts.liveIdsInHistory).toBe(facts.liveAssistant);
     expect(facts.historyHasHelperItems).toBe(true);
     expect(user.receivedAt % 1000).toBe(0);
-    expect(batch.map((e) => e.type)).toEqual(['tool_call', 'tool_call', 'tool_call', 'tool_call_response', 'tool_call_response', 'tool_call_response']);
-    expect(batch.slice(0, 3).map((e) => e.name).sort()).toEqual(['list_directory', 'read_file', 'search_files_content']);
+    expect(batch.length).toBe(6);
+    expect(batch.filter((e) => e.type === 'tool_call').map((e) => e.name).sort()).toEqual(BATCH);
   });
 
   /** The top-level items as the chat shows them (delegated children go under their delegation). */
