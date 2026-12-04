@@ -188,7 +188,8 @@ function AppBody({ canvas, bridge, home, folder, onChat, source }: AppViewProps 
       setRenderErrors((r) => [...r, `could not save the grant: ${errText(e)}`]);
     }
   };
-  const fix = () => onChat(`Fix the app canvas \`${canvas.name}\` (${canvas.layer} layer). DAD reports:\n${problems.map((p) => `- ${p}`).join('\n')}\n`);
+  // Milestone 26: the chat starts with the folder's agent, and the text names the canvas team.
+  const fix = () => onChat(`Ask \`canvas\` to fix the app canvas \`${canvas.name}\` (${canvas.layer} layer). DAD reports:\n${problems.map((p) => `- ${p}`).join('\n')}\n`);
 
   if (hash === null || grant === undefined || initial === null) return <Spinner />;
   const needsGrant = !grant && listed.tools.length > 0;

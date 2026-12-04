@@ -20,7 +20,8 @@
     "test": "vitest run",
     "release": "node scripts/release.mjs",
     "mock-model": "node scripts/mock-model.mjs",
-    "gen:openui": "node scripts/gen-openui-prompt.mjs"
+    "gen:openui": "node scripts/gen-openui-prompt.mjs",
+    "gen:agents": "node scripts/gen-canvas-team.mjs"
   },
   "dependencies": {
     "@neutralinojs/lib": "6.11.0",

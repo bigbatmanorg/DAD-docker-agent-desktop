@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { engineEnv, engineSetup, memoryDbPath } from '../src/runtime/engine-config.ts';
+import { CANVAS_TEAM } from '../src/runtime/canvas-team.ts';
 
 const P = { providers: [{ id: 'local', kind: 'custom' as const, label: 'L', baseUrl: 'http://h/v1', keyVar: null }], defaultModel: 'local/m' };
 const norm = (p: string) => p.replace(/\\/g, '/');
@@ -25,7 +26,8 @@ describe('built-in agent files', () => {
     for (const [name, agents] of [['assistant', 1], ['team', 4]] as const) {
       const text = file(name);
       expect(text.match(/- type: memory\n {8}path: \$\{env\.DAD_MEMORY_DB\}\n/g)?.length).toBe(agents);
-      expect(text.match(/^ {4}toolsets:$/gm)?.length).toBe(agents);
+      // The canvas team (milestone 26) has the canvas tools only: it never talks to the user.
+      expect(text.match(/^ {4}toolsets:$/gm)?.length).toBe(agents + CANVAS_TEAM.length);
     }
   });
   test('saving and updating run without asking; deleting is not allowed here (it asks)', () => {

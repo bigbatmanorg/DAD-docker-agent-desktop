@@ -58,10 +58,10 @@ describe('openui-lang.md', () => {
     expect(guide).toContain('Do not run or test the script yourself (no shell, no python command): `check_canvas` runs it and shows its real output.');
   });
 
-  test.each(['assistant.md', 'team-lead.md'])('%s sends live data to an app canvas through the app_canvas_guide tool (GUI finding, milestone 21)', (file) => {
-    // The dev model typed the counts into a document canvas and called read_canvas_file for the guide.
-    expect(dad(file)).toContain('first call the `app_canvas_guide` tool (a tool, not a file)');
-    expect(dad(file)).toContain('Do not compute the data yourself');
+  test.each(['assistant.md', 'team-lead.md'])('%s sends live data to an app canvas, built by the canvas team (milestones 21 and 26)', (file) => {
+    // The dev model typed the counts into a document canvas (milestone 21); since milestone 26 the
+    // canvas team builds it (test/canvas-team.test.ts pins the transfer).
+    expect(dad(file)).toContain('do not compute the data; the app fetches it when the user opens it');
     // GUI finding F2 (milestone 25): "make me an app I can refresh" became a local web app.
     expect(dad(file)).toContain('When the user asks for an app, artifact, dashboard, monitor or widget they can open and refresh (not code for the project in this folder), or when a canvas should show live data');
   });
