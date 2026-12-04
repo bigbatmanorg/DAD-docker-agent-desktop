@@ -48,6 +48,7 @@ jobs:
           go test -v -count=1 ./...
 
       - run: npm ci
+        env: { OPENUI_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
 
       - name: Integration tests (client against docker-agent through dad-bridge)
         shell: bash
@@ -72,6 +73,7 @@ jobs:
           cache-dependency-path: bridge/go.sum
 
       - run: npm ci
+        env: { OPENUI_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
       - run: npx neu update
       - run: npm test
       - run: npm run build

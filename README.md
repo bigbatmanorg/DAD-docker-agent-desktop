@@ -358,6 +358,9 @@ npm run mock-model   # deterministic OpenAI-compatible mock model on port 18765
   `DAD_EXIT_AFTER_MS` are used by tests and checks; `docs/ROADMAP-0.2.md` shows the GUI check commands.
 - Code: `src/` (TypeScript + React, bundled by esbuild), `bridge/` (Go helper), `test/` (vitest),
   `test/integration/` (against the real docker-agent and the mock model).
+- `.npmrc` sets `ignore-scripts=true`: no package install script runs (the OpenUI parser's
+  postinstall would send install telemetry). The build does not need any. If you ever install
+  with scripts on, set `OPENUI_TELEMETRY_DISABLED=1` and `DO_NOT_TRACK=1` first, as CI does.
 - Scratch files go under `.work/`. Never put anything in `.tmp/`: `neu build` packs that folder
   into `resources.neu`.
 - Design and plan: `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`; Windows checks:

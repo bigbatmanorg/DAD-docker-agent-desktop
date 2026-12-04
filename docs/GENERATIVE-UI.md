@@ -8,9 +8,7 @@ agents keep working exactly as before. This file is the precise spec; the roadma
 milestone, its steps and its "Done when" list; architecture section 8 ("Assistant responses")
 holds the design summary.
 
-Status: **planned, not started.** Nothing in this file is implemented. No dependency has been
-added to `package.json`; the packages named here were only installed in a scratch folder to read
-and measure them.
+Status: **in progress** (roadmap milestone 14). Step 1 results are in section 17.
 
 ## 1. Goal and boundaries
 
@@ -503,3 +501,44 @@ What it shows (one run each, so only indications):
 - A reasoning model can exhaust `max_tokens` before writing anything; long interfaces were cut
   off (`length`) — the "Incomplete interface" path of section 7 is a normal case, not an edge.
 
+
+## 17. Step 1 results (2026-12-04)
+
+- **Versions.** `@openuidev/react-lang` 1.2.0 and `@openuidev/lang-core` 1.2.0 (the latest 1.x)
+  and `zod` 4.6.7, all exact. Peers: `zod ^3.25 || ^4`, `react *`, `react-dom *` (optional),
+  `react-native *` and `@modelcontextprotocol/sdk` (optional, not installed). There is no zustand
+  among them (option B). react-lang also installs `@openuidev/devtools` 0.3.1 (with its own
+  lucide-react 0.575) and `@openuidev/observability` 0.0.4. Neither is in any bundle: devtools
+  only loads when `NODE_ENV` is "development", and observability is 2.4 KB with no network code.
+- **Telemetry.** Only `lang-core` has an install script, `postinstall.cjs`. It does nothing when
+  `OPENUI_TELEMETRY_DISABLED` or `DO_NOT_TRACK` is truthy (`isTelemetryDisabled`). Decision:
+  `.npmrc` has `ignore-scripts=true`, so no install script runs for anyone; CI sets both
+  variables as well.
+  - None of DAD's install scripts is needed: esbuild, @parcel/watcher, bufferutil,
+    utf-8-validate and es5-ext. A fresh `npm ci` without scripts was followed by typecheck, the
+    unit suite and both bundles on Linux, and by esbuild and Tailwind on the Windows lab machine.
+  - Proof: `npm ci --offline --foreground-scripts` with the variables set ran lang-core's
+    postinstall under `strace -f -e trace=connect` with 0 AF_INET connections. A control showed
+    that the trace does see Node's `fetch`. No `~/.config/openui/telemetry.json` was written on
+    either system.
+- **Bundle.** Both bundle scripts now go through `scripts/bundle.mjs` and define `NODE_ENV` as
+  "production", the development bundle too, so devtools can never be included.
+  - A proof of concept with `<Renderer>`, `createLibrary` and five components grew the release
+    `main.js` by **560 KB**, and zod alone was 455 KB of it.
+  - Of zod's share, 264 KB were its ~45 locale files. They stay in the bundle because lang-core
+    imports zod's namespace objects (`import { z } from "zod/v4"`, `import * as z from
+    "zod/v4/core"`).
+  - `scripts/bundle.mjs` resolves zod's locale index to English only. The proof of concept then
+    grows the bundle by **298 KB**. No PostHog host or `phc_` key is in the bundle.
+- **`zod/mini`** brings nothing: lang-core imports classic zod (`zod/v4`) and calls `.optional()`
+  on its own schemas, so the classic API is in the bundle either way. DAD's registry uses
+  `zod/v4`.
+- **Open question 6.**
+  - `@ToAssistant` carries `formState` as `{ <form name>: { <field name>: { value, componentType
+    } } }`: field names, not labels. DAD takes each field's label from the parse result (the
+    `FormControl` whose input has that name).
+  - Invalid props reach `onError` as `type-mismatch`, `missing-required` or `excess-args`
+    (validated by lang-core for every component), and unknown components as
+    `unknown-component`. Component-level problems such as an empty chart are DAD's own notes.
+- Generated prompt size and rendering in WebKitGTK and WebView2 are measured with the real
+  registry (steps 3, 5 and 9); see `docs/PROGRESS.md`.
