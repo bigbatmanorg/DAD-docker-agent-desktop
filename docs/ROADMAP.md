@@ -633,7 +633,7 @@ approved in advance under the rules in `CLAUDE.md` "Releasing". Every milestone 
 
 | Milestone | Version | Status |
 |---|---|---|
-| 14. Generative UI in conversations (OpenUI) | 0.7.0 | planned |
+| 14. Generative UI in conversations (OpenUI) | 0.7.0 | done (release pending) |
 
 Why here: it renders the assistant's text rows that milestone 13 introduces and must keep that
 milestone's grouping, fold and scroll rules intact; a minor version because it changes what the
@@ -691,16 +691,16 @@ Steps (one commit each, tests with the code):
 Done when (numbers are the user's acceptance list of 2026-12-04; deterministic fixtures in
 `test/fixtures/openui/`, no live model in the automated suites):
 
-- [ ] Unit tests of the splitter: (1) plain text and (2) Markdown give one Markdown segment and
+- [x] Unit tests of the splitter: (1) plain text and (2) Markdown give one Markdown segment and
       render exactly as before (snapshot against today's `Markdown`); (3) one block; (4) several
       blocks; (5) text before, between and after; (6) ```` ```openui-example ````, ```` ```ts ````
       with `x = y()`, a four-backtick fence around an `openui-lang` fence, an indented fence and
       prose with `root =` are never blocks; (7) an unterminated last block while streaming and
       after `done` (8); CRLF line endings.
-- [ ] Unit tests of the projection and of search/export (21): words inside a block are found,
+- [x] Unit tests of the projection and of search/export (21): words inside a block are found,
       component names are not; the export has the projection and the original fence; export,
       branch ordinals and Copy of a plain Markdown chat are byte-identical to before (20).
-- [ ] Component tests (jsdom): (9) malformed syntax, (10) unknown component and invalid props
+- [x] Component tests (jsdom): (9) malformed syntax, (10) unknown component and invalid props
       render the rest with an error note, (11) a component throwing stays inside its block and the
       Markdown around it still renders; (12) Table, Metric, BarChart, LineChart, PieChart render
       fixture data; (13) Form with Input, Select, RadioGroup, CheckBoxGroup, Slider, DatePicker;
@@ -713,14 +713,14 @@ Done when (numbers are the user's acceptance list of 2026-12-04; deterministic f
       interactive component is reachable with Tab and works with Enter/Space/arrow keys, the
       Source toggle is a button with `aria-expanded`; (7) a block growing over 20 states keeps
       the identity of its finished elements (no remount of a filled-in form above the tail).
-- [ ] Unit tests of the instructions: (22) `openui-lang.md` equals a fresh generation (stale file
+- [x] Unit tests of the instructions: (22) `openui-lang.md` equals a fresh generation (stale file
       fails `npm test`) and is within the token budget; (23) every registered component and
       action, and only those, appear in it; the staged folder of a start contains `_dad/` and the
       built-in YAML with `instruction_file`; (24) a global or project agent file is staged
       byte-identical; (25) a global `assistant.yaml` with its own `instruction:` is staged
       byte-identical and gets no OpenUI text; instructions off stages the plain policy and asks
       for the restart while a turn runs.
-- [ ] Security tests: (29) fixtures with `<script>`, `<img onerror>`, `javascript:` links,
+- [x] Security tests: (29) fixtures with `<script>`, `<img onerror>`, `javascript:` links,
       `[x](file:///etc/passwd)`, HTML in strings and very long strings render as text, run no
       script and open nothing; (30) `src/openui/` imports no `src/platform/` module other than
       the link and clipboard helpers, and no component calls `Neutralino`; (28) no `fetch`,
@@ -729,7 +729,7 @@ Done when (numbers are the user's acceptance list of 2026-12-04; deterministic f
       or truncated input finish in under 1 s each with the "too large" or error view; the CSP in
       `resources/index.html` is unchanged; the release bundle contains no PostHog host, `phc_`
       key or devtools code.
-- [ ] Integration tests (mock model, real docker-agent): a `[[openui]]` mock scenario streaming
+- [x] Integration tests (mock model, real docker-agent): a `[[openui]]` mock scenario streaming
       a reply with text, two blocks (a table and a form) and a closing sentence renders while
       streaming and again after "Reload history" (19); clicking the form's button sends one user
       message that reaches the mock; (31) a tool call during the same turn still waits for
@@ -737,21 +737,21 @@ Done when (numbers are the user's acceptance list of 2026-12-04; deterministic f
       plain report inside the delegation) and two folders at once; (33) with milestone 13's
       compact view: the blocks stay outside activity groups, stay visible after the turn, and the
       completed-turn fold keeps the final reply and any block with an enabled action.
-- [ ] Measurements, written into `docs/PROGRESS.md` (40): release bundle and `resources.neu` size
+- [x] Measurements, written into `docs/PROGRESS.md` (40): release bundle and `resources.neu` size
       before and after; prompt size of `openui-lang.md` + `presentation.md` in characters and
       estimated tokens; on a fixture chat of 200 replies (half Markdown, half with blocks): render
       time of the conversation, the longest frame and frames over 50 ms while a reply with a large
       table and a chart streams, DOM elements, memory of the webview after loading it, scrolling
       to the top and back; the same chat rendered as plain Markdown (blocks as code) for
       comparison. No claim without the numbers.
-- [ ] Real models (26), outside the automated suites: the development endpoint's models (`brain`,
+- [x] Real models (26), outside the automated suites: the development endpoint's models (`brain`,
       `evilbrain`) and at least one other model family if the endpoint offers one; 10 prompts of
       the kinds the user listed (server status, repository review, library comparison,
       implementation status, what changed, performance investigation, architecture, configure a
       service, options, a short thanks) × each model: share of blocks that parse without errors,
       unknown components, invalid props, replies that stay plain where they should, latency and
       output tokens, written into `docs/PROGRESS.md` with the raw replies kept under `.work/`.
-- [ ] Linux GUI check (37) with screenshots: ordinary Markdown, a rich technical report, a
+- [x] Linux GUI check (37) with screenshots: ordinary Markdown, a rich technical report, a
       comparison table, a chart, a project status dashboard, an interactive form, mixed Markdown
       and OpenUI, OpenUI with compact activity grouping, an invalid block; (27) with the network
       off.

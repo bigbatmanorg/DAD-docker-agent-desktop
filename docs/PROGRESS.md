@@ -1925,3 +1925,118 @@ Scrolling (25):
 - The layout on Windows: the lab window is partly off screen; screenshots only.
 - Reduced motion in a real webview; it is checked only through the classes in a jsdom test.
 - Frame times on real hardware.
+
+## 0.5 milestone 14 — Generative UI in conversations (2026-12-04, ships in 0.7.0)
+
+**Done.** Replies of the built-in agents can contain ```` ```openui-lang ```` blocks, which DAD
+renders with its own registered OpenUI components inside the normal conversation
+(`docs/GENERATIVE-UI.md`):
+- `src/client/openui-split.ts` splits a reply into Markdown and blocks; `src/openui/` holds the
+  registry, the components (SVG charts, form fields) and the block renderer with its Source
+  toggle, limits, error notes and plain mode.
+- Actions: `@ToAssistant` sends one user message with the form's values (labels, not field
+  names) to the block's own chat; a double click sends once and the block shows "Sent". An older
+  reply, or one loaded from history, puts the text into the composer instead. `@OpenUrl` goes
+  through DAD's link check. Form values and "Sent" live in `src/stores/openui-state.ts`, per
+  chat, until the chat leaves the window.
+- Search and export use the block's text projection; the export adds the original fence inside
+  `<details>`. A text row with an action block is never folded away.
+- Instructions: `resources/agents/_dad/openui-lang.md` is generated from the registry
+  (`npm run gen:openui`; a stale file fails `npm test`), `presentation.md` holds the policy. The
+  built-in YAML files load them with `instruction_file`. Settings `genUi`: View → "Interfaces:
+  Rich/Plain", and the Agents screen switch "Built-in agents use generated interfaces", which
+  stages the plain policy instead and restarts the runtimes (asking first while a turn runs).
+- The release bundle has OpenUI's telemetry module replaced by a stub; the build fails if
+  PostHog, a `phc_` key or devtools code appear in it.
+
+**Deviation (recorded in GENERATIVE-UI section 8).** The generated reference is written without
+OpenUI's `inlineMode`, because DAD frames blocks itself with the fence; the inline-mode text
+told the model to answer without fences.
+
+**Bug found in the GUI check and fixed** (`46c7dc6`): after View → Plain and back to Rich the
+form lost its values ("Sent" was kept). The block read the stored values only on its first
+mount; the renderer it re-creates after Plain got the old ones. A test of the same tree with only
+`plain` changing failed first; the block now reads them again whenever the renderer is created.
+
+**Measurements (40)** (Linux, WebKitGTK on Xvfb, release bundle):
+- Bundle `main.js` 1 036 123 → 1 404 094 bytes (+367 971); `resources.neu` 1 100 616 →
+  1 490 097 bytes (+389 481). `resources.neu` contains the `_dad/` texts, no PostHog host, no
+  `phc_` key, and the unchanged CSP.
+- Prompt: `openui-lang.md` + `presentation.md` = 15 946 characters, about 3 987 tokens
+  (chars/4; budget 4 000).
+- Opening a chat of 200 replies (100 Markdown, 100 with a table and a chart), a fresh app run per
+  case, `DAD_PERF=1`:
+
+  | Case | Paint | DOM elements | Webview RSS before → after open → after scrolling |
+  |---|---|---|---|
+  | Rich | 334 ms | 1 071 | 255 → 345 → 462 MB |
+  | Plain (View → Plain) | 321 ms | 276 | 255 → 320 → 388 MB |
+  | Blocks as code fences | 307 ms | 691 | 257 → 326 → 393 MB |
+
+- Scrolling to the top and back (longest frame, frames over 50 ms): Rich 57 ms / 1, then
+  38 ms / 0; Plain 41 ms / 0, then 32 ms / 0; code 38 ms / 0, then 31 ms / 0.
+- Streaming the large table and chart (`[[uibig]]`, in view): Rich longest frame 89 ms with 3
+  frames over 50 ms, a second run 121 ms with 2, DOM 2 101–3 707, RSS 462–465 MB; Plain 36 ms
+  with 0, DOM 271, 380 MB; as code 72 ms / 2 and 71 ms / 2.
+- Frame times on Xvfb use software rendering and are noisy; rich blocks cost a few long frames
+  while a big block streams, none of them over 125 ms.
+
+**Real models (26).** `.work/m14/real/real.test.ts`; raw replies and `summary.json` in
+`.work/m14/real/out/`. The endpoint offers only `brain` and `evilbrain` (plus `-direct` and
+`-long` variants of the same two), so no third family was tried. Each prompt went straight to the
+chat-completions API with the three instruction files of the built-in assistant, joined as
+docker-agent joins them, as the system prompt; no tools were offered.
+
+| | brain | evilbrain |
+|---|---|---|
+| Replies with a block, of the 9 that should have one | 7 | 7 |
+| Blocks / blocks without any error | 8 / 6 | 7 / 3 |
+| Blocks that render (root present) | 8 / 8 | 7 / 7 |
+| Unknown components | 0 | 0 |
+| Prop errors (dropped props or args) | 5 in 2 blocks | 28 in 4 blocks |
+| "Thanks" answered in plain Markdown | yes | yes |
+| Latency median (min–max) | 59.9 s (4.8–92.0) | 18.1 s (2.2–45.0) |
+| Output tokens median | 2 158 | 535 |
+
+- The errors are positional arguments in the wrong place (`Card` given a direction as its
+  variant, extra `TextContent` arguments, `KeyValue` given loose items), a `Finding` severity
+  "warning" (allowed: info … critical) and `Col` types. The renderer drops those props and shows
+  the rest, so every block rendered.
+- Replies without a block where one was expected: brain answered "what changed" as a Markdown
+  list and "repository review" with a tool call it could not make (no tools here); evilbrain
+  started a tool call for "architecture" and sent an empty reply for "options". Through
+  docker-agent with tools these prompts would behave differently; not measured.
+
+**Evidence**
+- Unit and component tests (`npm test`): 518 passed, 84 skipped (the integration files without
+  their environment); typecheck clean. OpenUI files: `openui-split`, `openui-components`,
+  `openui-renderer`, `openui-actions`, `openui-instructions`, `openui-conversation`,
+  `openui-security` (acceptance numbers 1–25, 28–30, 32, 35, 36 as listed in the roadmap).
+- Integration tests with the real docker-agent: `test/integration/openui.test.ts` (19, 31, the
+  form message reaching the mock, 33, 34, the instruction-file facts). Full suite: 21 files, 84 tests passed.
+- Go tests passed.
+- Linux GUI (Xvfb, AT-SPI, mock), screenshots in `.work/m14/`: ordinary Markdown, a technical
+  report, a dashboard with metrics, a table and a chart, an approval waiting before a block (31),
+  text + table + form with the compact activity row, an invalid form with field errors, the form
+  sent once ("Sent"), broken blocks with the error list, Plain mode, form values kept after Plain
+  → Rich and "Reload history" (after the fix), the Agents screen switch off (toast "Runtimes
+  restarted", staged `openui-lang.md` empty, `presentation.md` the 59-byte plain policy) and on
+  again (14 639 and 1 417 bytes), the restart question while a `[[slow]]` turn ran (Cancel left
+  the setting on).
+- Network (28 GUI part): the app ran under `strace -f -e connect,sendto` for the GUI session;
+  872 lines, every IP connect to 127.0.0.1 (mock, helper, runtime, Neutralino), the rest unix
+  sockets; no IPv6, no DNS.
+- Network off (27): app and mock in `unshare -n` with only `lo` up (no route); the `[[uireply]]`
+  dashboard, table and chart rendered.
+- Windows (38, 39; lab machine, built copy, Node removed from the app's `PATH`): the dashboard
+  (table, chart visible in the screenshot) and the `[[openui]]` reply after an approval; the form
+  filled through UIA and "Create job" sent "Create the backup job / - Job name: winjob" as the
+  next user message, the block showed "Sent"; View → Plain saved `genUi.render` plain and showed
+  the table as text, Rich again restored it; the instructions switch restarted the runtime and
+  staged the plain policy, then the full files again. The chart's labels are SVG text that UIA
+  does not expose, so the chart was checked on the screenshot.
+
+**Not verified:**
+- The layout on Windows (screenshots only).
+- Real models through docker-agent with tools (the check above calls the API directly).
+- Frame times on real hardware.

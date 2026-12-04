@@ -8,7 +8,7 @@ agents keep working exactly as before. This file is the precise spec; the roadma
 milestone, its steps and its "Done when" list; architecture section 8 ("Assistant responses")
 holds the design summary.
 
-Status: **in progress** (roadmap milestone 14). Step 1 results are in section 17.
+Status: **done** (roadmap milestone 14; report in `docs/PROGRESS.md`). Step 1 results are in section 17.
 
 ## 1. Goal and boundaries
 
