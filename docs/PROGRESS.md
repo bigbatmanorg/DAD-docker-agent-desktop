@@ -2040,3 +2040,25 @@ docker-agent joins them, as the system prompt; no tools were offered.
 - The layout on Windows (screenshots only).
 - Real models through docker-agent with tools (the check above calls the API directly).
 - Frame times on real hardware.
+
+**Release 0.7.0** (the only release after 0.5.1; milestones 6–14 ship in it):
+- `npm run release -- 0.7.0` tagged `v0.7.0`; the workflow built and published the assets, and
+  `update.json` reports 0.7.0.
+- The workflow's integration tests failed on both systems. They had not run in CI since the
+  tag-only rule, and the publish job does not wait for them:
+  - Linux, `activity.test.ts`: the test asserted that all `tool_call` events of a parallel batch come
+    before any response. On the runner a response came earlier. The order depends on timing and DAD
+    does not rely on it; the test now checks the batch's three calls and three responses, and the
+    facts in `DOCKER-AGENT-FACTS.md` and `ACTIVITY-VIEW.md` are corrected.
+  - Windows, `skills.test.ts`: the skill was classed "other" instead of "project". The platform
+    helpers read Neutralino's `NL_OS`, which plain Node lacks, so the test handled Windows paths
+    with Linux rules. The app always has `NL_OS`; the harness now sets it from the platform.
+  - Both fixes change tests and docs only, so the published build is unchanged. An on-demand run of
+    the same workflow on `master` then passed on both systems (run 47264448657: both test jobs and
+    the build).
+- Self-update: the Linux sandbox copy (`.work/rel`) and the lab machine's installed copy updated
+  from 0.5.1 to 0.7.0, restarted and logged `[0.7.0] update: Up to date (latest release 0.7.0)`
+  (`dad.log`).
+- Rule broken: the release went out before its CI tests had passed. The cause was the
+  release workflow publishing without waiting for the test jobs. Not changed here: making `build`
+  wait for `bridge-tests` would change the release workflow, which needs the user's decision.

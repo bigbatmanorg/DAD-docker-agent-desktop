@@ -345,13 +345,13 @@ for release tags; the CI suites on both systems and the self-update check run fo
 | Milestone | Version | Status |
 |---|---|---|
 | 5. Todo list of a chat | 0.5.1 | released |
-| 6. Agent slash commands | 0.5.2 | done (ships in 0.7.0) |
-| 7. Chat actions | 0.5.3 | done (ships in 0.7.0) |
-| 8. Usage and activity panel | 0.5.4 | done (ships in 0.7.0) |
-| 9. Logs and doctor | 0.5.5 | done (ships in 0.7.0) |
-| 10. File browser and diff viewer | 0.5.6 | done (ships in 0.7.0) |
-| 11. MCP servers | 0.5.7 | done (ships in 0.7.0) |
-| 12. Skills | 0.6.0 | done (ships in 0.7.0) |
+| 6. Agent slash commands | 0.5.2 | released in 0.7.0 |
+| 7. Chat actions | 0.5.3 | released in 0.7.0 |
+| 8. Usage and activity panel | 0.5.4 | released in 0.7.0 |
+| 9. Logs and doctor | 0.5.5 | released in 0.7.0 |
+| 10. File browser and diff viewer | 0.5.6 | released in 0.7.0 |
+| 11. MCP servers | 0.5.7 | released in 0.7.0 |
+| 12. Skills | 0.6.0 | released in 0.7.0 |
 
 ### Milestone 5 — Todo list of a chat (0.5.1)
 
@@ -518,7 +518,7 @@ Cutting 0.6.1 is approved in advance under the rules in `CLAUDE.md` "Releasing".
 
 | Milestone | Version | Status |
 |---|---|---|
-| 13. Compact activity view | 0.6.1 | done (ships in 0.7.0) |
+| 13. Compact activity view | 0.6.1 | released in 0.7.0 |
 
 Why here and not earlier: it presents the tool calls whose own renderers come in milestones 4
 (memory), 5 (todo), 11 (MCP) and 12 (skills), and it must not disturb milestone 8's Events and
@@ -633,7 +633,7 @@ approved in advance under the rules in `CLAUDE.md` "Releasing". Every milestone 
 
 | Milestone | Version | Status |
 |---|---|---|
-| 14. Generative UI in conversations (OpenUI) | 0.7.0 | done (release pending) |
+| 14. Generative UI in conversations (OpenUI) | 0.7.0 | released |
 
 Why here: it renders the assistant's text rows that milestone 13 introduces and must keep that
 milestone's grouping, fold and scroll rules intact; a minor version because it changes what the
