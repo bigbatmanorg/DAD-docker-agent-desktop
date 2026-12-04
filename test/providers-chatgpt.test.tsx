@@ -80,7 +80,8 @@ describe('ChatGPT provider', () => {
     fireEvent.click(screen.getByRole('combobox', { name: 'Provider' }));
     fireEvent.click(await screen.findByRole('option', { name: 'chatgpt' }));
     expect(screen.queryByLabelText(/API key/)).toBeNull();
-    expect((screen.getByLabelText('Default model') as HTMLInputElement).value).toBe('gpt-5.6');
+    // No catalog guess before the sign-in: ChatGPT's models come from the account only.
+    expect((screen.getByLabelText('Default model') as HTMLInputElement).value).toBe('');
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in with ChatGPT' }));
     expect(await screen.findByText(/auth\.openai\.com\/oauth\/authorize/)).toBeTruthy();
     finishLogin!(true);
@@ -165,4 +166,27 @@ describe('ChatGPT provider', () => {
     fireEvent.click(screen.getByLabelText('Edit chatgpt'));
     await waitFor(() => expect(screen.getByLabelText('ChatGPT sign-in').textContent).toContain("Couldn't list the models of your plan: ChatGPT refused the model list (HTTP 403)"));
   });
+
+  test('the refused default is replaced with one click by the plan\'s first model', async () => {
+    signedIn.value = true;
+    const s: ProviderSettings = { providers: [{ id: 'chatgpt', kind: 'catalog', keyVar: null }], defaultModel: 'chatgpt/gpt-5.6' };
+    useSettings.setState({ settings: { ...DEFAULT_SETTINGS, ...s } });
+    render(<Providers settings={s} savedKeys={new Set()} onSave={onSave} />);
+    fireEvent.click(screen.getByLabelText('Edit chatgpt'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use gpt-5.6-terra' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ ...s, defaultModel: 'chatgpt/gpt-5.6-terra' }, { set: [], remove: [] }));
+  });
+
+  test('without a list the menu offers no ChatGPT model at all (no catalog guess)', async () => {
+    signedIn.value = true;
+    ops.chatgptModels.mockResolvedValue(null); // expired
+    const s: ProviderSettings = { providers: [{ id: 'chatgpt', kind: 'catalog', keyVar: null }, { id: 'xai', kind: 'catalog', keyVar: 'XAI_API_KEY' }], defaultModel: 'xai/grok-5' };
+    useSettings.setState({ settings: { ...DEFAULT_SETTINGS, ...s } });
+    render(<Providers settings={s} savedKeys={new Set()} onSave={onSave} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Default model' }));
+    const group = within(screen.getByRole('group', { name: 'Choose the default model' })).getByRole('group', { name: 'chatgpt' });
+    await waitFor(() => expect(group.textContent).toContain('the sign-in has expired'));
+    expect(group.textContent).not.toContain('chatgpt/');
+  });
 });
+

@@ -70,6 +70,13 @@ export const customKeyVar = (id: string) => `DAD_KEY_${id.toUpperCase().replace(
 export const SIGN_IN_PROVIDERS: ReadonlySet<string> = new Set(['chatgpt']);
 const STALE_SIGN_IN_KEYS = ['CHATGPT_OAUTH_TOKEN'];
 
+/**
+ * The catalog default model of a provider name, or null. None for a sign-in provider: its models
+ * come only from the signed-in account (`dad-bridge chatgpt models`), because the catalog's
+ * default can be one the account may not use (0.7.1: `gpt-5.6`).
+ */
+export const catalogDefaultModel = (name: string): string | null => (SIGN_IN_PROVIDERS.has(name) ? null : STARTER_PROVIDERS.find((p) => p.name === name)?.defaultModel ?? null);
+
 /** The catalog key variable of a provider name (first envVars entry), or null (also for sign-in providers). */
 export const catalogKeyVar = (name: string) => (SIGN_IN_PROVIDERS.has(name) ? null : STARTER_PROVIDERS.find((p) => p.name === name)?.envVars[0] ?? null);
 

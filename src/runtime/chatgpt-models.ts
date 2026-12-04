@@ -11,6 +11,8 @@ interface ChatGPTModelsStore {
   ids: string[] | null;
   error: string | null;
   loading: boolean;
+  /** The access token had expired: nothing was listed (docker-agent renews it with the next message). */
+  expired: boolean;
   /** Lists the models once per window; `force` lists them again (refresh, after a sign-in). */
   load(app: { bridge: string; home: string }, force?: boolean): Promise<void>;
   /** Forgets the list (sign-out). */
@@ -23,18 +25,19 @@ export const useChatGPTModels = create<ChatGPTModelsStore>((set, get) => ({
   ids: null,
   error: null,
   loading: false,
+  expired: false,
   async load(app, force = false) {
     if (inFlight) return inFlight;
-    if (!force && (get().ids || get().error)) return;
-    set({ loading: true, error: null });
+    if (!force && (get().ids || get().error || get().expired)) return;
+    set({ loading: true, error: null, expired: false });
     inFlight = chatgptModels(app.bridge, join(app.home, 'engine', 'config')).then(
-      // An expired sign-in lists nothing; the menu keeps the catalog default until a refresh.
-      (models) => set({ ids: models ? models.map((m) => m.id) : get().ids, error: null, loading: false }),
-      (e: unknown) => set({ ids: null, error: e instanceof Error ? e.message : String(e), loading: false }),
+      // An expired sign-in lists nothing new; a list read earlier in this window stays.
+      (models) => set({ ids: models ? models.map((m) => m.id) : get().ids, expired: !models, error: null, loading: false }),
+      (e: unknown) => set({ ids: null, expired: false, error: e instanceof Error ? e.message : String(e), loading: false }),
     ).finally(() => {
       inFlight = null;
     });
     return inFlight;
   },
-  reset: () => set({ ids: null, error: null, loading: false }),
+  reset: () => set({ ids: null, error: null, loading: false, expired: false }),
 }));

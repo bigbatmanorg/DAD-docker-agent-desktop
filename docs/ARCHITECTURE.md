@@ -301,10 +301,16 @@ line `{"action","configDir"}` with the absolute `DAD_HOME/engine/config`:
   if none is marked. An access token that expires within 5 minutes gives
   `{"event":"done","expired":true}` and no request: the helper never refreshes, so docker-agent
   and DAD never spend the same refresh token. docker-agent refreshes it on the next chat request.
-  The window keeps the list in memory per window (`src/runtime/chatgpt-models.ts`). The model menu
-  shows it instead of the catalog default, which a plan may refuse (0.7.0's `gpt-5.6` was
-  refused for a real account). A new provider form takes the first listed model as its default,
-  and the sign-in block warns when the saved default is not on the list.
+  The window keeps the list in memory per window (`src/runtime/chatgpt-models.ts`) and reads it
+  right after every sign-in. **ChatGPT models come only from this list, never from DAD or the
+  catalog** (`catalogDefaultModel` is null for a sign-in provider). The catalog's `gpt-5.6` was
+  refused for a real account, and OpenAI changes the list without a DAD release.
+  - The model menus show the list. Without one (not signed in, expired, error) they show no
+    ChatGPT model and say why.
+  - A new provider form leaves the model empty until the sign-in and then takes the first listed
+    model.
+  - The sign-in block names the plan's models. When the saved default is not among them, it says
+    so and offers "Use <first model>".
 
 No token, code or token-endpoint answer is printed. docker-agent reads the file on every request
 through its `chatgpt-login` source and refreshes it itself, so signing in or out needs no restart.

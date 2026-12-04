@@ -9,7 +9,7 @@ import { useEndpointModels } from '../../runtime/endpoint-models.ts';
 import { useChatGPTModels } from '../../runtime/chatgpt-models.ts';
 import { validateKey } from '../../runtime/provider-input.ts';
 import {
-  catalogKeyVar, providerLabel, removeProvider, saveProviderDraft, SIGN_IN_PROVIDERS,
+  catalogDefaultModel, catalogKeyVar, providerLabel, removeProvider, saveProviderDraft, SIGN_IN_PROVIDERS,
   type KeyChanges, type ProviderDraft, type ProviderEntry, type ProviderSettings,
 } from '../../runtime/providers.ts';
 import { STARTER_PROVIDERS } from '../../runtime/providers.generated.ts';
@@ -92,7 +92,7 @@ function ProviderForm({ settings, savedKeys, edit, onSave, onCancel }: {
   const [name, setName] = useState(edit?.kind === 'catalog' ? edit.id : STARTER_PROVIDERS.find((p) => !taken.has(p.name))?.name ?? 'anthropic');
   const [label, setLabel] = useState(edit?.kind === 'custom' ? edit.label : '');
   const [baseUrl, setBaseUrl] = useState(edit?.kind === 'custom' ? edit.baseUrl : '');
-  const [model, setModel] = useState(edit ? '' : STARTER_PROVIDERS.find((p) => p.name === name)?.defaultModel ?? '');
+  const [model, setModel] = useState(edit ? '' : catalogDefaultModel(name) ?? '');
   const [key, setKey] = useState('');
   const [inEnv, setInEnv] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -122,7 +122,7 @@ function ProviderForm({ settings, savedKeys, edit, onSave, onCancel }: {
 
   function pickCatalog(n: string) {
     setName(n);
-    if (!edit) setModel(STARTER_PROVIDERS.find((p) => p.name === n)?.defaultModel ?? '');
+    if (!edit) setModel(catalogDefaultModel(n) ?? '');
   }
 
   async function runTest() {
@@ -190,7 +190,9 @@ function ProviderForm({ settings, savedKeys, edit, onSave, onCancel }: {
         </div>
       )}
 
-      {kind === 'catalog' && SIGN_IN_PROVIDERS.has(name) && <ChatGPTSignIn />}
+      {kind === 'catalog' && SIGN_IN_PROVIDERS.has(name) && (
+        <ChatGPTSignIn onUseModel={settings.defaultModel ? (ref) => onSave({ ...settings, defaultModel: ref }, { set: [], remove: [] }) : undefined} />
+      )}
 
       {kind === 'custom' && (
         <div className="grid grid-cols-[8rem_1fr] items-center gap-x-3 gap-y-2">

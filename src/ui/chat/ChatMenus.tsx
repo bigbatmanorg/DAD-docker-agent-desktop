@@ -7,8 +7,7 @@ import { defaultModelName, defaultModelRef, modelLabel, modelRefFromInput, POLIC
 import type { ModelChoice, SafetyPolicy } from '../../sdk/index.ts';
 import { useChatGPTModels } from '../../runtime/chatgpt-models.ts';
 import { endpointKey, endpointRequests, useEndpointModels } from '../../runtime/endpoint-models.ts';
-import { STARTER_PROVIDERS } from '../../runtime/providers.generated.ts';
-import { providerLabel, providerRemoved, refProvider, SIGN_IN_PROVIDERS, type ProviderSettings } from '../../runtime/providers.ts';
+import { catalogDefaultModel, providerLabel, providerRemoved, refProvider, SIGN_IN_PROVIDERS, type ProviderSettings } from '../../runtime/providers.ts';
 import { useAgents } from '../../stores/agents.ts';
 import { useConversations, type ConversationEntry } from '../../stores/conversations.ts';
 import { useFolderApi } from '../../stores/runtime.ts';
@@ -86,16 +85,17 @@ export function ModelList({ chosen, onPick, chatModels, chatNote, noDefault }: {
     const req = p.kind === 'custom' ? endpoints.find((e) => e.provider.id === p.id)?.req : undefined;
     const own = req ? lists[endpointKey(req)] : undefined;
     // A catalog provider has no list before a chat ran; its catalog default model is offered.
-    const starter = p.kind === 'catalog' ? STARTER_PROVIDERS.find((x) => x.name === p.id)?.defaultModel : undefined;
+    const starter = p.kind === 'catalog' ? catalogDefaultModel(p.id) : null;
     const signIn = p.kind === 'catalog' && SIGN_IN_PROVIDERS.has(p.id);
     const listed = p.kind === 'custom' ? (own?.ids ?? []).map((id) => `${p.id}/${id}`)
-      : signIn && chatgpt.ids ? chatgpt.ids.map((id) => `${p.id}/${id}`)
+      // A sign-in provider offers only what the account lists, never a catalog guess.
+      : signIn ? (chatgpt.ids ?? []).map((id) => `${p.id}/${id}`)
       : starter ? [`${p.id}/${starter}`] : [];
     const fromChat = chatRefs.filter((r) => refProvider(r) === p.id && !listed.includes(r));
     groups.push({
       id: p.id, label: providerLabel(p), refs: [...listed, ...fromChat],
       loading: own?.loading ?? (signIn && chatgpt.loading),
-      error: own?.error ?? (signIn ? chatgpt.error : null),
+      error: own?.error ?? (signIn ? chatgpt.error ?? (chatgpt.expired && !chatgpt.ids ? 'the sign-in has expired; it is renewed with the next message, then refresh this list' : null) : null),
     });
   }
   const grouped = new Set(groups.flatMap((g) => g.refs));

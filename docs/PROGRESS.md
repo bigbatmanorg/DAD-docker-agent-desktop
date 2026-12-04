@@ -2165,3 +2165,25 @@ released):
   Only model names were printed.
 - Not verified: one reply with the user's account. Both need the user. Windows GUI
   not run for this change; layout not verified on Windows.
+
+**No hard-coded ChatGPT model** (2026-12-04, at the user's request: "this model list shouldn't be
+hard coded … the first thing should be this check"):
+- The list was already read from the account after each sign-in. Two places still fell back to
+  docker-agent's catalog default (`gpt-5.6`): the new-provider form before the sign-in, and the
+  model menu when no list was available. Both now use `catalogDefaultModel`, which is null for a
+  sign-in provider. Without a list the menu shows no ChatGPT model and says why. A refused saved
+  default gets a "Use <first model>" button.
+- Evidence:
+  - `npm run typecheck`; `npm test`: 534 passed. New tests: the one-click replacement, and a menu
+    without a list offering no ChatGPT model. The first-run test now expects an empty model before
+    the sign-in. Once, under full-suite load, the timing-limited OpenUI fuzz test failed; it passed
+    alone and in the next full run.
+  - `go vet`, `go test ./...`.
+  - Linux integration suite: 22 files, 88 passed.
+  - Linux GUI: the fake server listed `gpt-7-nova` and `gpt-7-mini`, names DAD has never seen.
+    The form showed exactly those and "Use gpt-7-nova". The click saved `chatgpt/gpt-7-nova`, and
+    the default-model menu listed only the two.
+  - Windows lab machine: typecheck clean; `providers-chatgpt`, `provider` and the ChatGPT
+    integration test passed (62/62).
+- Not verified: one reply with the user's account; layout not verified on Windows (no Windows GUI
+  run for this UI-only change).

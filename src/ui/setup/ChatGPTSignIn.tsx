@@ -40,7 +40,8 @@ export async function signOutChatGPT(): Promise<void> {
   useChatGPTModels.getState().reset();
 }
 
-export function ChatGPTSignIn() {
+/** `onUseModel` saves another default model (the "Use …" button when the saved one is refused). */
+export function ChatGPTSignIn({ onUseModel }: { onUseModel?: ((ref: string) => Promise<void>) | undefined } = {}) {
   const app = useAgents((s) => s.app);
   const [status, reload] = useChatGPTStatus();
   const [run, setRun] = useState<{ url: string | null; cancel(): void } | null>(null);
@@ -109,9 +110,19 @@ export function ChatGPTSignIn() {
         ) : null}
         {signedIn && models.error ? <p className="text-xs text-destructive">Couldn't list the models of your plan: {models.error}</p> : null}
         {refused ? (
-          <p className="text-xs text-destructive" role="alert">
-            Your plan does not offer the default model {refused}. Choose another one under Default model.
-          </p>
+          <div className="flex items-center gap-2">
+            <p className="flex-1 text-xs text-destructive" role="alert">
+              Your plan does not offer the default model {refused}. Choose another one under Default model.
+            </p>
+            {onUseModel && models.ids?.[0] ? (
+              <Button size="sm" variant="outline" onClick={() => void onUseModel(`chatgpt/${models.ids![0]}`).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))}>
+                Use {models.ids[0]}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        {signedIn && models.expired && !models.ids ? (
+          <p className="text-xs text-muted-foreground">The sign-in has expired; docker-agent renews it with the next message. The models of your plan are listed after that.</p>
         ) : null}
         <p className="text-xs text-muted-foreground">
           Uses your ChatGPT Plus, Pro or Business plan instead of an API key. docker-agent signs in the
