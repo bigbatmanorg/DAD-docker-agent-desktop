@@ -10,9 +10,9 @@ ChatGPT sign-in) was released on 2026-12-04 with the user's go-ahead, and 0.7.2 
 (ChatGPT models come only from the signed-in account). One real reply is still unchecked. Milestones 16–19 (0.8.0: the `builder` agent and the
 Agents overview, uv script tools served by DAD's own MCP server, browser and computer use through
 Vercel Labs' agent-browser and agent-desktop, web search through the user's SearXNG) are being
-built, to be released together as 0.8.0 (see "Releasing"). Milestones 20 and 21 (0.9.0: canvases,
-document and OpenUI app canvases in `.dad/canvases/`) are planned and wait for the user's
-go-ahead. "After 0.6"
+built, to be released together as 0.8.0 (see "Releasing"), with milestones 20 and 21 (canvases:
+document and OpenUI app canvases in `.dad/canvases/`), which the user moved into 0.8.0 the same
+day. "After 0.6"
 in `docs/ROADMAP.md` lists further candidates, to be planned with the user. Finished plans are also in
 `docs/ROADMAP-0.2.md`, `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 
@@ -132,7 +132,8 @@ else that leaves the machine (other repositories, issues elsewhere, messages, pa
 
 On 2026-12-04 the user gave the go-ahead to build milestones 16–19 and to release them together as
 0.8.0 ("build all what we were talking about and release it together"; "include them in the
-release altogether"), under the same rules: local checks per milestone, a commit and a push to
+release altogether"), and later the same day added milestones 20 and 21 to that release ("add
+also 20 and 21 to release"), under the same rules: local checks per milestone, a commit and a push to
 `master` after each, then one release with the CI suites and the self-update check.
 
 Releases reach every installed copy automatically, so the bar is the checks, not a question:

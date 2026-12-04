@@ -1009,7 +1009,7 @@ Done when:
 Check on Windows: Apply with a folder path containing spaces; `DAD_BRIDGE` command starts with a
 `.exe` path; a staged MCP server listed; layout not verified on Windows.
 
-Milestone 16 ends with a commit and a push; 0.8.0 is released after milestone 17.
+Milestone 16 ends with a commit and a push; 0.8.0 is released after milestone 21.
 
 ### Milestone 17 — Script tools: DAD's own MCP toolbox (0.8.0)
 
@@ -1097,7 +1097,7 @@ Check on Windows: uv downloaded and verified; a tool with one dependency runs fr
 with spaces; timeout kills the process; a listed `env` secret reaches the script and not
 `dad.log`; layout not verified on Windows.
 
-Milestone 17 ends with a commit and a push; 0.8.0 is released after milestone 19.
+Milestone 17 ends with a commit and a push; 0.8.0 is released after milestone 21.
 
 ## Also in v0.8.0 (browser use, computer use, web search)
 
@@ -1243,7 +1243,7 @@ Check on Windows: both binaries downloaded and verified; Chrome for Testing inst
 and a `type --stdin` into it; no browser or agent-desktop process left after DAD quits; layout not
 verified on Windows.
 
-Milestone 18 ends with a commit and a push; 0.8.0 is released after milestone 19.
+Milestone 18 ends with a commit and a push; 0.8.0 is released after milestone 21.
 
 ### Milestone 19 — Web search through the user's SearXNG (0.8.0)
 
@@ -1308,10 +1308,9 @@ Done when:
 Check on Windows: Test against the user's SearXNG from the lab machine; one search in a chat;
 layout not verified on Windows.
 
-Release milestones 16–19 together: `npm run release -- minor` (0.8.0), then the report in
-`docs/PROGRESS.md`.
+Milestone 19 ends with a commit and a push; 0.8.0 is released after milestone 21.
 
-## v0.8.0 → v0.9.0 (canvases)
+## Also in v0.8.0 (canvases)
 
 Asked for by the user on 2026-12-04:
 
@@ -1320,8 +1319,9 @@ Asked for by the user on 2026-12-04:
 > OpenUI canvas, like the blocks in the chat, a small app that can use MCP tools, so our local
 > MCP can put anything into it.
 
-Planned on 2026-12-04, after 0.8.0 (milestones 16–19). Not started, not approved for release: the
-work starts and the release is cut only after the user's go-ahead.
+Planned on 2026-12-04, after milestones 16–19. The same day the user moved milestones 20 and 21
+into the 0.8.0 release ("add also 20 and 21 to release"), so 0.8.0 ships milestones 16–21 and
+the go-ahead to build them covers these two as well.
 
 **Name.** "Canvas", chosen by the user on 2026-12-04. "Artifact" is avoided: docker-agent
 uses it for agent packages (`share push/pull`), A2A task outputs and model-generated images saved
@@ -1331,10 +1331,10 @@ and not at all in DAD or in OpenUI's shipped code (checked on 2026-12-04).
 
 | Milestone | Version | Status |
 |---|---|---|
-| 20. Document canvases | 0.9.0 | planned |
-| 21. App canvases (OpenUI with tool data) | 0.9.0 | planned |
+| 20. Document canvases | 0.8.0 | planned |
+| 21. App canvases (OpenUI with tool data) | 0.8.0 | planned |
 
-### Milestone 20 — Document canvases (0.9.0)
+### Milestone 20 — Document canvases (0.8.0)
 
 Goal: agents create and update canvases, folders of Markdown documents with a main page; DAD
 shows them on a Canvases screen where the user clicks through the documents.
@@ -1399,9 +1399,9 @@ Done when:
 Check on Windows: a project canvas in a folder path with spaces; CRLF documents; navigation and
 an image; layout not verified on Windows.
 
-Milestone 20 ends with a commit and a push; 0.9.0 is released after milestone 21.
+Milestone 20 ends with a commit and a push; 0.8.0 is released after milestone 21.
 
-### Milestone 21 — App canvases: OpenUI with tool data (0.9.0)
+### Milestone 21 — App canvases: OpenUI with tool data (0.8.0)
 
 Goal: a canvas can be a small app written in OpenUI Lang that reads and changes data through
 DAD's own tools, opened from the Canvases screen without a chat. This is the "persistent
@@ -1476,7 +1476,7 @@ Done when:
 Check on Windows: a script tool feeding an app canvas from a folder path with spaces; a
 mutation that writes a file; grants survive a restart; layout not verified on Windows.
 
-Release after the user's go-ahead: `npm run release -- minor` (0.9.0), then the report in
+Release milestones 16–21 together: `npm run release -- minor` (0.8.0), then the report in
 `docs/PROGRESS.md`.
 
 ## After 0.6
