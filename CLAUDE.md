@@ -13,8 +13,9 @@ Labs' agent-browser and agent-desktop, web search through the user's SearXNG, do
 canvas in `.dad/canvas/`, interface polish and an accent colour setting, every docker-agent
 provider in a searchable gallery, and instruction files). The real checks of milestones 23 and 24
 are still open and need the user. Milestones 25 (self-contained, checked app canvas) and 26 (canvas
-agent team) were planned on 2026-12-04 after a failed real app canvas build; they are not yet
-approved for building. "After 0.6"
+agent team) were planned on 2026-12-04 after a failed real app canvas build. Milestone 25 was built
+and pushed the same day ("Yes, build 25"; not released, report in `docs/PROGRESS.md`); milestone 26
+is not yet approved for building. "After 0.6"
 in `docs/ROADMAP.md` lists further candidates, to be planned with the user. Finished plans are also in
 `docs/ROADMAP-0.2.md`, `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 
