@@ -17,21 +17,29 @@ import (
 // or .zip) next to the archive, with perm, then deletes the archive. Used for uv (roadmap 0.8
 // milestone 17), whose release assets are archives. name is a plain file name, never a path.
 func extractMember(archivePath, name string, perm os.FileMode) error {
-	if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
-		return errors.New("--extract takes a plain file name")
-	}
-	dest := filepath.Join(filepath.Dir(archivePath), name)
-	var err error
-	switch {
-	case strings.HasSuffix(archivePath, ".tar.gz") || strings.HasSuffix(archivePath, ".tgz"):
-		err = extractFromTarGz(archivePath, name, dest, perm)
-	case strings.HasSuffix(archivePath, ".zip"):
-		err = extractFromZip(archivePath, name, dest, perm)
-	default:
-		err = errors.New("the archive must end in .tar.gz or .zip")
-	}
-	if err != nil {
-		return err
+	return extractMembers(archivePath, []string{name}, perm)
+}
+
+// extractMembers is extractMember for several files (agent-desktop ships a helper next to its
+// program on Linux, milestone 18); the archive is deleted after the last one.
+func extractMembers(archivePath string, names []string, perm os.FileMode) error {
+	for _, name := range names {
+		if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
+			return errors.New("--extract takes plain file names")
+		}
+		dest := filepath.Join(filepath.Dir(archivePath), name)
+		var err error
+		switch {
+		case strings.HasSuffix(archivePath, ".tar.gz") || strings.HasSuffix(archivePath, ".tgz"):
+			err = extractFromTarGz(archivePath, name, dest, perm)
+		case strings.HasSuffix(archivePath, ".zip"):
+			err = extractFromZip(archivePath, name, dest, perm)
+		default:
+			err = errors.New("the archive must end in .tar.gz or .zip")
+		}
+		if err != nil {
+			return err
+		}
 	}
 	_ = os.Remove(archivePath)
 	return nil

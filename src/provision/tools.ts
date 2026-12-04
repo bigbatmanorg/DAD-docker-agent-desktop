@@ -1,4 +1,5 @@
-// Pinned tools DAD downloads on first use (roadmap 0.8: uv for script tools, milestone 17), and
+// Pinned tools DAD downloads on first use (roadmap 0.8: uv for script tools, milestone 17;
+// agent-browser and agent-desktop for browser and computer use, milestone 18), and
 // the dad-mcp command that agent files use to start DAD's own MCP servers (milestone 16).
 import lock from '../tools.lock.json';
 import { platformKey } from '../platform/env.ts';
@@ -9,7 +10,11 @@ import { quotePath } from '../platform/shell.ts';
 import { errText } from './bridge.ts';
 
 export type PinnedTool = keyof typeof lock;
-export interface ToolAsset { name: string; url: string; sha256: string; extract: string }
+/**
+ * name: the downloaded file; extract: comma-separated files to take out of that archive (empty for a
+ * plain program); program: the file that runs.
+ */
+export interface ToolAsset { name: string; url: string; sha256: string; extract: string; program: string }
 
 export const assetOf = (key: PinnedTool, platform = platformKey()): ToolAsset => (lock[key].assets as Record<string, ToolAsset>)[platform]!;
 
@@ -18,7 +23,7 @@ export const pinnedToolDir = (home: string, key: PinnedTool): string => join(hom
 
 /** Where the pinned tool's program is (it may not be downloaded yet). */
 export const pinnedToolPath = (home: string, key: PinnedTool, platform = platformKey()): string =>
-  join(pinnedToolDir(home, key), assetOf(key, platform).extract);
+  join(pinnedToolDir(home, key), assetOf(key, platform).program);
 
 export const pinnedToolTag = (key: PinnedTool): string => lock[key].tag;
 
@@ -53,7 +58,7 @@ export async function ensurePinnedTool(home: string, bridge: string, key: Pinned
   const dir = pinnedToolDir(home, key);
   await mkdirp(dir);
   try {
-    await helperDone(bridge, ['fetch', '--url', quotePath(asset.url), '--sha256', asset.sha256, '--out', quotePath(join(dir, asset.name)), '--mode', '755', '--extract', asset.extract]);
+    await helperDone(bridge, ['fetch', '--url', quotePath(asset.url), '--sha256', asset.sha256, '--out', quotePath(join(dir, asset.name)), '--mode', '755', ...(asset.extract ? ['--extract', asset.extract] : [])]);
   } catch (e) {
     throw new Error(`Could not download ${key} ${lock[key].tag}: ${errText(e)}`);
   }

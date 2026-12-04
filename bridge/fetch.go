@@ -35,7 +35,7 @@ func runFetch(args []string, stdin io.Reader, out *emitter) int {
 	sum := fs.String("sha256", "", "expected SHA-256, hex")
 	dest := fs.String("out", "", "absolute output path")
 	mode := fs.String("mode", "", "octal file mode, e.g. 755 (ignored on Windows)")
-	extract := fs.String("extract", "", "after the check, write this file of the .tar.gz or .zip archive next to it and delete the archive")
+	extract := fs.String("extract", "", "after the check, write these files (comma-separated) of the .tar.gz or .zip archive next to it and delete the archive")
 	if err := fs.Parse(args); err != nil {
 		return out.fail("fetch: %v", err)
 	}
@@ -69,7 +69,7 @@ func runFetch(args []string, stdin io.Reader, out *emitter) int {
 		return out.fail("fetch: %v", err)
 	}
 	if *extract != "" {
-		if err := extractMember(*dest, *extract, perm); err != nil {
+		if err := extractMembers(*dest, strings.Split(*extract, ","), perm); err != nil {
 			return out.fail("fetch: %v", err)
 		}
 	}

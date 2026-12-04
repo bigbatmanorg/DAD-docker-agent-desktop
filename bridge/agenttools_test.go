@@ -626,3 +626,33 @@ func TestToolRunnerFetchesMissingUV(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// agent-desktop's Linux archive holds the program and its clipboard helper: both are taken out.
+func TestExtractMembersTakesSeveralFiles(t *testing.T) {
+	dir := t.TempDir()
+	var tb bytes.Buffer
+	gz := gzip.NewWriter(&tb)
+	tw := tar.NewWriter(gz)
+	for _, f := range []string{"agent-desktop", "agent-desktop-linux-clipboard-owner", "README"} {
+		_ = tw.WriteHeader(&tar.Header{Name: f, Typeflag: tar.TypeReg, Mode: 0o755, Size: int64(len(f))})
+		_, _ = tw.Write([]byte(f))
+	}
+	tw.Close()
+	gz.Close()
+	tgz := filepath.Join(dir, "ad.tar.gz")
+	_ = os.WriteFile(tgz, tb.Bytes(), 0o644)
+	if err := extractMembers(tgz, []string{"agent-desktop", "agent-desktop-linux-clipboard-owner"}, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"agent-desktop", "agent-desktop-linux-clipboard-owner"} {
+		if b, _ := os.ReadFile(filepath.Join(dir, f)); string(b) != f {
+			t.Fatalf("%s: %q", f, b)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "README")); err == nil {
+		t.Fatal("an unlisted file was extracted")
+	}
+	if _, err := os.Stat(tgz); err == nil {
+		t.Fatal("archive kept")
+	}
+}
