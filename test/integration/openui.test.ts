@@ -47,8 +47,8 @@ function checkAgent(file: string, home: string): Promise<{ event: string; messag
 /** A folder staged like stageAgents does it: the built-in YAML files and `_dad/`. */
 function stagedBuiltIns(dir: string, instructions: boolean): string {
   mkdirSync(join(dir, '_dad'), { recursive: true });
-  for (const f of ['assistant.yaml', 'team.yaml']) cpSync(resolve('resources/agents', f), join(dir, f));
-  for (const f of ['assistant.md', 'team-lead.md', 'openui-lang.md', 'presentation.md']) cpSync(resolve('resources/agents/_dad', f), join(dir, '_dad', f));
+  for (const f of ['assistant.yaml', 'builder.yaml', 'team.yaml']) cpSync(resolve('resources/agents', f), join(dir, f));
+  for (const f of ['assistant.md', 'team-lead.md', 'builder.md', 'openui-lang.md', 'presentation.md']) cpSync(resolve('resources/agents/_dad', f), join(dir, '_dad', f));
   if (!instructions) {
     writeFileSync(join(dir, '_dad', 'openui-lang.md'), '');
     writeFileSync(join(dir, '_dad', 'presentation.md'), PLAIN_POLICY);
