@@ -491,6 +491,31 @@ mock model) and in the source:
   `DAD_HOME/agent-check/` before every check.
 - Instructions are read when the runtime loads the agents: changing them needs a runtime restart.
 
+## ChatGPT account sign-in (0.7 milestone 15)
+
+Read on 2026-12-04 in the pinned source; nothing here was run yet (milestone 15 step 1 does that).
+
+- The catalog entry `chatgpt` (`pkg/model/provider/catalog/providers.json`): `base_url`
+  `https://chatgpt.com/backend-api/codex`, `default_model` `gpt-5.6`, token variable
+  `CHATGPT_OAUTH_TOKEN`, Responses API. **[source]**
+- The login lives in `<config dir>/chatgpt-auth.json` (`pkg/chatgpt/chatgpt.go`, owner-only,
+  fields `access_token`, `refresh_token`, `id_token`, `account_id`, `email`, `plan`,
+  `expires_at`, `last_refresh`). The config dir follows `--config-dir`
+  (`pkg/paths/paths.go` `GetConfigDir`). **[source]**
+- The default environment chain always ends with a `chatgpt-login` source that serves
+  `CHATGPT_OAUTH_TOKEN` from that file and refreshes it when it expires within 5 minutes
+  (`pkg/environment/default.go`, `pkg/environment/chatgpt.go`, `pkg/chatgpt/token.go`). An
+  earlier source (OS environment, env file) wins. **[source]**
+- The only code that creates the file is `chatgpt.Login`, called only by the interactive
+  `docker-agent setup`, which exits with an error when stdin or stdout is not a terminal
+  (`cmd/root/setup.go`). There is no `debug` sub-command for it. **[source]**
+- The sign-in imitates Codex CLI: public client id `app_EMoamEEZ73f0CkXaXp7hrann`, issuer
+  `https://auth.openai.com`, fixed callback `127.0.0.1:1455/auth/callback`, request header
+  `originator: codex_cli_rs` (`pkg/chatgpt/chatgpt.go`, `login.go`). **[source]**
+- A Claude subscription is reachable only through the Claude Code harness (`harness:` in an agent
+  file), which starts the official `claude` CLI with `--dangerously-skip-permissions`
+  (`docker-agent setup` text). **[source]**
+
 ## Windows
 
 - Release assets include `docker-agent-windows-amd64.exe` (raw binary, about 140 MB). There is no

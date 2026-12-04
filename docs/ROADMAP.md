@@ -763,6 +763,115 @@ machine's `PATH` is needed (39: run with Node removed from `PATH`); layout not v
 Release: `npm run release -- minor` (0.7.0), then the report in
 `docs/PROGRESS.md`.
 
+## v0.7.0 → v0.7.1 (every built-in provider, ChatGPT sign-in)
+
+**Status: planned on 2026-12-04 at the user's request ("expose it and plan next mini release").
+Cutting 0.7.1 still needs the user's go-ahead** (`CLAUDE.md` "Releasing" covers releases up to
+0.7.0 only). Every milestone check listed at the top of this file applies.
+
+| Milestone | Version | Status |
+|---|---|---|
+| 15. Every built-in provider, ChatGPT sign-in | 0.7.1 | planned |
+
+Why: docker-agent v1.168.1 already supports more than DAD offers, so this milestone exposes what
+the engine has and ports nothing new into it. What was checked in the source
+(`docs/DOCKER-AGENT-FACTS.md` "ChatGPT account sign-in"):
+
+- **`chatgpt` provider** (ChatGPT Plus/Pro/Business plan instead of an API key). docker-agent
+  reads the login from `<config dir>/chatgpt-auth.json` through its `chatgpt-login` source, which
+  is always in its default chain, and refreshes the token itself. For DAD that file is
+  `DAD_HOME/engine/config/chatgpt-auth.json`. **The only way to create it upstream is
+  `docker-agent setup`**, an interactive wizard that refuses to run without a terminal
+  (`cmd/root/setup.go`). So DAD needs its own sign-in.
+- **Today DAD offers `chatgpt` as a key provider and asks for `CHATGPT_OAUTH_TOKEN`.** A pasted
+  access token lasts about an hour and is never refreshed, so that choice does not really work.
+- **The old project never signed in.** Its credentials tab only shows the command
+  `docker-agent setup` to run in a terminal (`apps/desktop/src/features/models/CredentialsTab.tsx`).
+  There is no code to port and no earlier test of a ChatGPT sign-in.
+- **Providers missing from DAD's list.** `scripts/codegen/starter-providers.mjs` (ported) keeps only
+  catalog entries with a `default_model`. That drops `xai`, `requesty`, `minimax`, `nebius`,
+  `nvidia`, `cloudflare-ai-gateway` and `cloudflare-workers-ai`, which work with a key alone.
+  `azure` (needs `requires_configuration`), `ollama` (no key) and `dmr` (local) stay out: custom
+  endpoints already cover them.
+- **The sign-in imitates Codex CLI.** It uses OpenAI's public Codex client id, the originator
+  `codex_cli_rs` and the private `chatgpt.com/backend-api/codex` endpoint. That is docker-agent's
+  choice, and OpenAI can change or refuse it. The provider screen says so in one line.
+
+Not in this milestone:
+- **Claude subscription.** docker-agent's only route is the Claude Code harness (`harness:` in an
+  agent file, through the official `claude` CLI). It runs `claude` with
+  `--dangerously-skip-permissions`, which breaks `CLAUDE.md` rule 9 (no automatic approval). Left
+  out until the user decides.
+- OpenAI's own "Sign in with ChatGPT" for local apps (dynamic client, public Responses API, as
+  BatCode does). docker-agent cannot use that token: its `chatgpt` provider always calls the Codex
+  endpoint. Candidate for "After 0.6".
+
+### Milestone 15 — Every built-in provider, ChatGPT sign-in (0.7.1)
+
+Goal: the providers screen offers every catalog provider docker-agent can run with a key, and
+ChatGPT through a "Sign in with ChatGPT" button instead of a key field.
+
+Design (update architecture sections 3 and 7 in the first commit):
+
+- **`dad-bridge chatgpt`** sub-command, run like `dad-bridge oauth` (section 3.4g) with a JSON
+  request on stdin:
+  - `login` with `configDir`: runs the browser sign-in and writes `<configDir>/chatgpt-auth.json`.
+    It is a port of upstream `pkg/chatgpt` (`login.go`, the `save` part of `chatgpt.go`; Apache-2.0,
+    noted in the file header and in the release's third-party notices), standard library only:
+    PKCE S256, `state`, the fixed callback `127.0.0.1:1455/auth/callback`, a 10-minute limit and
+    the same JSON fields, so docker-agent reads and refreshes the file unchanged. The bridge prints
+    the authorization URL as an event (the window opens it with the existing `open` helper), then
+    `{"done":{"email":…,"plan":…}}`. Port 1455 already taken (Codex CLI signing in) → a clear
+    error, no retry on another port (OpenAI accepts only that one).
+  - `status`: `{"signedIn":bool,"email":…,"plan":…,"expiresAt":…}`. Token text never leaves the
+    bridge.
+  - `logout`: deletes the file.
+  No token is ever in a log, settings, a report or the bridge's output.
+- **Settings:** `chatgpt` stays a catalog provider with `keyVar: null`. The key form is replaced by
+  the sign-in state ("Signed in as …, Plus plan" / "Not signed in") and Sign in / Sign out.
+  Removing the provider signs out. Signing in or out restarts the running runtimes with the same
+  "a turn is running" question as a key change (docker-agent's model list depends on the
+  credential).
+- **Codegen:** `starter-providers.mjs` keeps every entry with `token_env_vars` that does not need
+  `requires_configuration`. `defaultModel` becomes optional, and the form asks for a model when
+  there is none. Regenerate `providers.generated.ts`.
+
+Steps:
+
+1. **Fact check** into `docs/DOCKER-AGENT-FACTS.md` with **[run]**. A `chatgpt-auth.json` written
+   by the ported code under a scratch `--config-dir`: `docker-agent doctor --json` reports
+   `chatgpt` as configured, and a run on `chatgpt/<model>` with an expired access token refreshes
+   the file. The refresh needs a real account, so it is done once by hand with the user's sign-in;
+   the automated tests use a fake token server.
+2. `bridge/chatgpt.go` with tests: authorization URL, state mismatch refused, code exchange against
+   a fake token endpoint, the file's JSON shape matches upstream's `Credentials` (golden test
+   against `pkg/chatgpt` field names), mode 0600 / Windows owner-only, port in use, timeout,
+   `status` with no file, `logout`.
+3. Codegen change and the regenerated list, with a unit test: `xai` present, `azure` absent,
+   `chatgpt` without a key variable.
+4. Providers screen: the sign-in block for `chatgpt`, the model field for providers without a
+   default model, the Codex note.
+5. Model menu: `chatgpt` models show when signed in. If docker-agent's catalog has no models for it,
+   the menu offers the catalog default (`gpt-5.6`) and free entry.
+
+Done when:
+
+- [ ] Go tests for `dad-bridge chatgpt`; unit tests for the codegen and the settings shape.
+- [ ] Integration test: fake auth server plus mock Codex endpoint (`base_url` override in a test
+      `config.yaml`); sign in, then one chat turn on `chatgpt/<model>` reaches the mock with
+      `Authorization: Bearer <fake token>`.
+- [ ] GUI check (Linux): add ChatGPT, sign in against the fake server, state shows the email; sign
+      out; add `xai` with a key and a typed model.
+- [ ] Real check, once and by hand with the user present: sign in with the user's ChatGPT account,
+      one reply from `chatgpt/gpt-5.6`, `dad.log` holds no token.
+
+Check on Windows: sign-in against the fake server writes an owner-only `chatgpt-auth.json`; the
+browser opens; port 1455 in use gives the error; one turn on the mock; layout not verified on
+Windows.
+
+Release (after the user's go-ahead): `npm run release -- patch` (0.7.1), then the report in
+`docs/PROGRESS.md`.
+
 ## After 0.6
 
 Candidates, to be planned after real use:
