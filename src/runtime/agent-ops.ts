@@ -4,6 +4,7 @@ import { readText, remove, withLock, writeText, exists } from '../platform/fs.ts
 import { join } from '../platform/paths.ts';
 import { spawnHelper } from '../platform/proc.ts';
 import { parseProjectAgents, parseProjectDefault, type ProjectAgentsChoice } from './agent-files.ts';
+import { writeDadFiles } from './staging.ts';
 
 /**
  * Runs `dad-bridge <command>` (a constant word) with one JSON line on stdin. Returns the error
@@ -167,10 +168,14 @@ export async function openWithSystem(bridge: string, path: string): Promise<void
 
 /**
  * Checks YAML text with `docker-agent debug config` before it replaces an agent file: the text is
- * written to DAD_HOME/agent-check/<name>.yaml first. Returns docker-agent's message or null.
+ * written to DAD_HOME/agent-check/<name>.yaml first, next to the `_dad/` instruction files that
+ * the built-in agents' `instruction_file` lines name (as in a staged folder). Returns
+ * docker-agent's message or null.
  */
-export async function checkAgentText(bridge: string, runtime: string, home: string, name: string, text: string): Promise<string | null> {
-  const file = join(home, 'agent-check', `${name}-${Math.random().toString(36).slice(2, 8)}.yaml`);
+export async function checkAgentText(bridge: string, runtime: string, home: string, name: string, text: string, instructions = true): Promise<string | null> {
+  const dir = join(home, 'agent-check');
+  const file = join(dir, `${name}-${Math.random().toString(36).slice(2, 8)}.yaml`);
+  await writeDadFiles(dir, instructions);
   await writeText(file, text);
   try {
     return await helperCall(bridge, 'check-agent', {

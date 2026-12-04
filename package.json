@@ -19,7 +19,8 @@
     "pretest": "node scripts/check-node.mjs",
     "test": "vitest run",
     "release": "node scripts/release.mjs",
-    "mock-model": "node scripts/mock-model.mjs"
+    "mock-model": "node scripts/mock-model.mjs",
+    "gen:openui": "node scripts/gen-openui-prompt.mjs"
   },
   "dependencies": {
     "@neutralinojs/lib": "6.11.0",

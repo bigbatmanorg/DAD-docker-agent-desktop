@@ -399,6 +399,12 @@ into place as `agents-<host pid>/`; each window has its own folder, so two windo
 never change the files the other's runtime reads. A staging run that fails removes its copy. On
 Windows names are compared without case (`Assistant.yaml` replaces `assistant.yaml`), because
 they are one file there.
+The same folder always gets `_dad/` (from `resources/agents/_dad/`): the role texts, the generated
+openui-lang reference and the presentation policy that the built-in `assistant/root` and
+`team/root` name in `instruction_file` (section 8, milestone 14). With the setting
+`genUi.instructions` off, the reference is empty and the policy is two lines asking for plain
+Markdown. docker-agent does not read sub-folders as agents. The agent check writes `_dad/` next to
+the checked file too.
 The app remembers which layer each name came from and shows it as a small label.
 
 **Shared memory (0.5, decided by the user on 2026-12-03: one global memory, no project scope).**

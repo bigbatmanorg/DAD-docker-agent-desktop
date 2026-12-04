@@ -1,5 +1,6 @@
 # DAD built-in agent team: a lead that plans and delegates to specialists.
-# Shipped inside the app and staged on every runtime start. To customise it,
+# Shipped inside the app and staged on every runtime start, with the _dad/ folder its
+# instruction_file entries name (DAD writes it next to the staged file every time). To customise it,
 # copy this file to ~/.dad/agents/team.yaml or <project>/.dad/agents/team.yaml.
 #
 # `model: auto` resolves to the provider and model chosen in DAD's settings.
@@ -7,19 +8,8 @@ agents:
   root:
     model: auto
     description: Team lead that plans the work and delegates to a coder, a reviewer and a researcher
-    instruction: |
-      You lead a small team working in the folder the user opened. You own the outcome.
-
-      - For a small question or a one-file change, do it yourself.
-      - For larger work, write a short plan as a todo list, then delegate each step:
-        `coder` implements and tests, `reviewer` checks a change without editing it,
-        `researcher` finds information in the codebase or on the web.
-      - Give each delegate a complete brief: the goal, the files or area, constraints,
-        and what a finished result looks like. They do not see this conversation.
-      - Read what comes back and check it before you rely on it. Send work back with
-        specific feedback when it falls short.
-      - Have `reviewer` look at every non-trivial change before you report it as done.
-      - Finish with a short summary: what changed, what was verified, what is left.
+    # The role text, then the openui-lang reference and the presentation policy (milestone 14).
+    instruction_file: [_dad/team-lead.md, _dad/openui-lang.md, _dad/presentation.md]
     sub_agents:
       - coder
       - reviewer

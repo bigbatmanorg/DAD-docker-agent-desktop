@@ -469,6 +469,27 @@ mock model) and in the source:
   (`pkg/tools/builtin/shell/shell.go` `formatCommandOutput`). The activity view counts such a
   result as failed.
 
+## Instruction files of the built-in agents (0.5 milestone 14)
+
+**[run]** with the real binary (`test/integration/openui.test.ts`, mock model) and in the source
+(`pkg/config/config.go` `resolveInstructionFiles`, `readInstructionFiles`;
+`pkg/config/sources/sources.go` `resolveDirectory`):
+
+- A staged folder with `assistant.yaml`, `team.yaml` and a sub-folder `_dad/` lists exactly the
+  two agents: the sub-folder is not read as agents.
+- `instruction_file: [_dad/<role>.md, _dad/openui-lang.md, _dad/presentation.md]` is resolved at
+  load time against the folder of the YAML file; the files reach the model as one system message,
+  joined by a blank line, in the listed order (checked for `assistant/root` and `team/root`).
+- An empty file in the list is accepted (instructions off: `openui-lang.md` empty, the two-line
+  plain policy in `presentation.md`); the model then gets the role text and the plain policy only.
+- Source only (not run): `instruction` and `instruction_file` on one agent is an error ("mutually exclusive"); a path
+  outside the folder (absolute, `..`, a symlink escaping it) is an error.
+- `dad-bridge check-agent` (`docker-agent debug config`) resolves `instruction_file` next to the
+  checked file: with `_dad/` beside it the built-in `assistant.yaml` passes, without it the check
+  fails with `reading instruction_file "_dad/assistant.md": …`. DAD therefore writes `_dad/` into
+  `DAD_HOME/agent-check/` before every check.
+- Instructions are read when the runtime loads the agents: changing them needs a runtime restart.
+
 ## Windows
 
 - Release assets include `docker-agent-windows-amd64.exe` (raw binary, about 140 MB). There is no

@@ -25,7 +25,7 @@ console.log(`docker-agent: ${runtime}\n\n1. Server facts`);
 const a = spawnSync(process.execPath, ['.work/server-facts.mjs'], { env, stdio: 'inherit' });
 
 console.log('\n2. Facts verified by the integration suites');
-const suites = ['test/integration/chat.test.ts', 'test/integration/composer.test.ts', 'test/integration/chats.test.ts', 'test/integration/agents.test.ts', 'test/integration/teams.test.ts'];
+const suites = ['test/integration/chat.test.ts', 'test/integration/composer.test.ts', 'test/integration/chats.test.ts', 'test/integration/agents.test.ts', 'test/integration/teams.test.ts', 'test/integration/openui.test.ts'];
 const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
 const b = spawnSync(npx, ['vitest', 'run', '--reporter=verbose', ...suites], { env, stdio: 'inherit', shell: process.platform === 'win32' });
 

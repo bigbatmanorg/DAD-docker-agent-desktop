@@ -84,11 +84,53 @@ export async function swapIntoPlace(ops: SwapOps, staged: string, target: string
   }
 }
 
-const fsOps: SwapOps = { remove, move, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
+/**
+ * Instruction files of the built-in agents (roadmap milestone 14, docs/GENERATIVE-UI.md section 8),
+ * shipped in resources/agents/_dad/ and staged into `<staged folder>/_dad/` every time, whatever
+ * layer wins: the built-in YAML files name them in `instruction_file`, and a customized copy that
+ * keeps those lines gets them too. docker-agent skips sub-folders when it lists agents.
+ */
+export const DAD_FILES = ['assistant.md', 'team-lead.md', 'openui-lang.md', 'presentation.md'] as const;
 
-async function layerFiles(dir: string): Promise<LayerFile[]> {
-  if (!(await isDirectory(dir))) return [];
-  return (await list(dir)).filter((e) => e.isFile).map((e) => ({ file: e.name, path: e.path }));
+/** presentation.md when the generated-interface instructions are off (setting genUi.instructions). */
+export const PLAIN_POLICY = 'Answer in plain Markdown.\nDo not write openui-lang blocks.\n';
+
+/** The `_dad/` files to stage: as shipped, or with the reference empty and the plain policy. */
+export async function dadFiles(fetchText: (path: string) => Promise<string>, instructions: boolean): Promise<{ name: string; text: string }[]> {
+  const out: { name: string; text: string }[] = [];
+  for (const name of DAD_FILES) {
+    if (!instructions && name === 'openui-lang.md') out.push({ name, text: '' });
+    else if (!instructions && name === 'presentation.md') out.push({ name, text: PLAIN_POLICY });
+    else out.push({ name, text: await fetchText(`/agents/_dad/${name}`) });
+  }
+  return out;
+}
+
+/** What staging needs from the file system (the platform's by default; Node's in tests). */
+export interface StageOps extends SwapOps {
+  isDirectory(path: string): Promise<boolean>;
+  list(dir: string): Promise<{ name: string; path: string; isFile: boolean }[]>;
+  mkdirp(path: string): Promise<void>;
+  writeText(path: string, text: string): Promise<void>;
+  copyFile(from: string, to: string): Promise<void>;
+  /** A file shipped in resources/ (`/agents/...`). */
+  fetchText(path: string): Promise<string>;
+}
+
+async function fetchResource(path: string): Promise<string> {
+  const r = await fetch(path);
+  if (!r.ok) throw new Error(`${path} is missing from this build (HTTP ${r.status})`);
+  return r.text();
+}
+
+export const fsStageOps: StageOps = {
+  remove, move, sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+  isDirectory, list, mkdirp, writeText, copyFile, fetchText: fetchResource,
+};
+
+async function layerFiles(dir: string, ops: Pick<StageOps, 'isDirectory' | 'list'> = fsStageOps): Promise<LayerFile[]> {
+  if (!(await ops.isDirectory(dir))) return [];
+  return (await ops.list(dir)).filter((e) => e.isFile).map((e) => ({ file: e.name, path: e.path }));
 }
 
 /** Agent names in a layer folder (none when it does not exist). */
@@ -96,36 +138,47 @@ export async function layerAgentNames(dir: string): Promise<string[]> {
   return agentNamesOf((await layerFiles(dir)).map((f) => f.file));
 }
 
+/** Writes the `_dad/` files into `dir` (a staged folder, or the agent-check folder). */
+export async function writeDadFiles(dir: string, instructions: boolean, ops: Pick<StageOps, 'mkdirp' | 'writeText' | 'fetchText'> = fsStageOps): Promise<void> {
+  await ops.mkdirp(join(dir, '_dad'));
+  for (const f of await dadFiles(ops.fetchText, instructions)) await ops.writeText(join(dir, '_dad', f.name), f.text);
+}
+
 /**
- * Rebuilds stageDir with the winning file of each name as <name>.yaml (built in a private folder,
- * then swapped into place).
+ * Rebuilds stageDir with the winning file of each name as <name>.yaml and the `_dad/` files
+ * (built in a private folder, then swapped into place).
  * Returns where each staged agent came from. projectDir null leaves the folder's own agents out.
  */
-export async function stageAgents(stageDir: string, globalDir: string, projectDir: string | null): Promise<StagedAgent[]> {
+export async function stageAgents(
+  stageDir: string, globalDir: string, projectDir: string | null,
+  opts: { instructions?: boolean; ops?: StageOps } = {},
+): Promise<StagedAgent[]> {
+  const ops = opts.ops ?? fsStageOps;
   const builtIn: LayerFile[] = BUILT_IN_AGENTS.map((n) => ({ file: `${n}.yaml`, path: `/agents/${n}.yaml` }));
   const merged = mergeAgentLayers([
     { source: 'built-in', files: builtIn },
-    { source: 'global', files: await layerFiles(globalDir) },
-    { source: 'project', files: projectDir ? await layerFiles(projectDir) : [] },
+    { source: 'global', files: await layerFiles(globalDir, ops) },
+    { source: 'project', files: projectDir ? await layerFiles(projectDir, ops) : [] },
   ]);
   const staged = `${stageDir}.new-${Math.random().toString(36).slice(2, 10)}`;
-  await mkdirp(staged);
+  await ops.mkdirp(staged);
   try {
     for (const a of merged) {
       const target = join(staged, `${a.name}.yaml`);
       if (a.source === 'built-in') {
-        const r = await fetch(a.path);
-        if (!r.ok) throw new Error(`built-in agent ${a.name} is missing from this build (HTTP ${r.status})`);
-        await writeText(target, await r.text());
+        await ops.writeText(target, await ops.fetchText(a.path).catch((e: Error) => {
+          throw new Error(`built-in agent ${a.name} is missing from this build (${e.message})`);
+        }));
       } else {
-        await copyFile(a.path, target);
+        await ops.copyFile(a.path, target);
       }
     }
+    await writeDadFiles(staged, opts.instructions ?? true, ops);
   } catch (e) {
     // A failed staging run leaves no partial folder behind (review B10).
-    await remove(staged).catch(() => {});
+    await ops.remove(staged).catch(() => {});
     throw e;
   }
-  await swapIntoPlace(fsOps, staged, stageDir);
+  await swapIntoPlace(ops, staged, stageDir);
   return merged;
 }

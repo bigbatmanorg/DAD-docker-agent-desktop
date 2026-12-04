@@ -1,0 +1,146 @@
+// Roadmap milestone 14 step 5: the generated openui-lang reference, the presentation policy and the
+// staging of the built-in agents' `_dad/` instruction files (docs/GENERATIVE-UI.md section 8).
+// Numbers are the roadmap's acceptance list.
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { afterAll, describe, expect, test, vi } from 'vitest';
+
+vi.mock('@neutralinojs/lib', () => {
+  const fail = new Proxy({}, { get: () => async () => { throw new Error('no native host in tests'); } });
+  return { filesystem: fail, os: fail, app: fail, events: fail, init: () => {}, window: fail, computer: fail, clipboard: fail };
+});
+
+import { parseBlock } from '../src/client/openui-text.ts';
+import { splitResponse } from '../src/client/openui-split.ts';
+import { estimateTokens, EXAMPLES, openuiPrompt } from '../src/openui/prompt.ts';
+import { ACTIONS, COMPONENT_NAMES } from '../src/openui/registry.ts';
+import { DAD_FILES, PLAIN_POLICY, stageAgents, type StageOps } from '../src/runtime/staging.ts';
+
+const dad = (name: string) => readFileSync(resolve('resources/agents/_dad', name), 'utf8');
+
+describe('openui-lang.md', () => {
+  test('(22) equals a fresh generation (run npm run gen:openui) and fits the budget with the policy', () => {
+    expect(dad('openui-lang.md'), 'resources/agents/_dad/openui-lang.md is stale: run npm run gen:openui').toBe(openuiPrompt());
+    expect(estimateTokens(dad('openui-lang.md') + dad('presentation.md'))).toBeLessThanOrEqual(4000);
+  });
+
+  test('(23) names every registered component and action, and no other', () => {
+    const text = dad('openui-lang.md');
+    for (const name of COMPONENT_NAMES) expect(text, name).toMatch(new RegExp(`(^|\\n)${name}\\(`));
+    const called = new Set([...text.matchAll(/(?<![@\w])([A-Z][A-Za-z]*)\(/g)].map((m) => m[1]!));
+    // Syntax, not components: Action([...]) groups steps; TypeName and SomeComp are the syntax rules' placeholders.
+    for (const s of ['Action', 'TypeName', 'SomeComp']) called.delete(s);
+    expect([...called].filter((c) => !COMPONENT_NAMES.includes(c as never))).toEqual([]);
+    const steps = new Set([...text.matchAll(/@([A-Za-z]+)\(/g)].map((m) => m[1]!));
+    expect([...steps].sort()).toEqual(['OpenUrl', 'ToAssistant']);
+    expect(ACTIONS).toEqual(['continue_conversation', 'open_url']);
+  });
+
+  test("DAD's examples are fenced the way the splitter reads them and parse without errors", () => {
+    for (const ex of EXAMPLES) {
+      const blocks = splitResponse(ex).filter((s) => s.kind === 'openui');
+      expect(blocks).toHaveLength(1);
+      const b = blocks[0]!;
+      if (b.kind !== 'openui') throw new Error('not a block');
+      expect(b.closed).toBe(true);
+      const r = parseBlock(b.source);
+      expect(r.root?.typeName).toBe('Stack');
+      expect(r.meta.errors).toEqual([]);
+      expect(r.meta.unresolved ?? []).toEqual([]);
+    }
+  });
+});
+
+describe('built-in agent files', () => {
+  test('the user-facing roots read their role text, the reference and the policy, in that order; specialists keep inline text', () => {
+    const a = readFileSync(resolve('resources/agents/assistant.yaml'), 'utf8');
+    const t = readFileSync(resolve('resources/agents/team.yaml'), 'utf8');
+    expect(a).toContain('instruction_file: [_dad/assistant.md, _dad/openui-lang.md, _dad/presentation.md]');
+    expect(t).toContain('instruction_file: [_dad/team-lead.md, _dad/openui-lang.md, _dad/presentation.md]');
+    expect(a).not.toMatch(/^\s+instruction:/m);
+    // coder, reviewer, researcher: inline instruction, no OpenUI text.
+    expect(t.match(/^ {4}instruction: \|/gm)).toHaveLength(3);
+    expect(t.match(/^\s+instruction_file:/gm)).toHaveLength(1);
+    expect(dad('assistant.md')).toMatch(/^You are a capable, concise assistant/);
+    expect(dad('team-lead.md')).toMatch(/^You lead a small team/);
+    for (const f of DAD_FILES) expect(existsSync(resolve('resources/agents/_dad', f)), f).toBe(true);
+  });
+});
+
+// Staging on real folders under .work/, with Node's file system in place of the platform's.
+const root = (() => {
+  mkdirSync(resolve('.work'), { recursive: true });
+  return mkdtempSync(join(resolve('.work'), 'stage-test-'));
+})();
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+const nodeOps: StageOps = {
+  async remove(p) { rmSync(p, { recursive: true, force: true }); },
+  async move(a, b) { renameSync(a, b); },
+  async sleep() {},
+  async isDirectory(p) { return existsSync(p) && statSync(p).isDirectory(); },
+  async list(d) { return readdirSync(d, { withFileTypes: true }).map((e) => ({ name: e.name, path: join(d, e.name), isFile: e.isFile() })); },
+  async mkdirp(p) { mkdirSync(p, { recursive: true }); },
+  async writeText(p, t) { writeFileSync(p, t); },
+  async copyFile(a, b) { copyFileSync(a, b); },
+  async fetchText(p) { return readFileSync(join(resolve('resources'), p), 'utf8'); },
+};
+
+function folders(name: string) {
+  const base = join(root, name);
+  const g = join(base, 'global');
+  const p = join(base, 'project');
+  mkdirSync(g, { recursive: true });
+  mkdirSync(p, { recursive: true });
+  return { stage: join(base, 'staged'), g, p };
+}
+
+describe('stageAgents', () => {
+  test('(23) a start stages the built-in YAML with instruction_file and the _dad/ files', async () => {
+    const f = folders('builtin');
+    const staged = await stageAgents(f.stage, f.g, f.p, { ops: nodeOps });
+    expect(staged.map((s) => `${s.name}:${s.source}`)).toEqual(['assistant:built-in', 'team:built-in']);
+    expect(readdirSync(f.stage).sort()).toEqual(['_dad', 'assistant.yaml', 'team.yaml']);
+    expect(readFileSync(join(f.stage, 'assistant.yaml'), 'utf8')).toBe(readFileSync(resolve('resources/agents/assistant.yaml'), 'utf8'));
+    for (const n of DAD_FILES) expect(readFileSync(join(f.stage, '_dad', n), 'utf8'), n).toBe(dad(n));
+  });
+
+  test('(24) global and project agent files are staged byte-identical; _dad/ is staged anyway', async () => {
+    const f = folders('custom');
+    const own = 'agents:\n  root:\n    model: auto\n    instruction: "Mine."\r\n';
+    writeFileSync(join(f.g, 'helper.yaml'), own);
+    writeFileSync(join(f.p, 'local.yml'), own + '# project\n');
+    await stageAgents(f.stage, f.g, f.p, { ops: nodeOps });
+    expect(readFileSync(join(f.stage, 'helper.yaml'), 'utf8')).toBe(own);
+    expect(readFileSync(join(f.stage, 'local.yaml'), 'utf8')).toBe(own + '# project\n');
+    expect(readdirSync(join(f.stage, '_dad')).sort()).toEqual([...DAD_FILES].sort());
+  });
+
+  test('(25) a global assistant.yaml with its own instruction replaces the built-in one byte-identical and names no OpenUI text', async () => {
+    const f = folders('replaced');
+    const own = 'agents:\n  root:\n    model: auto\n    instruction: |\n      Only my words.\n';
+    writeFileSync(join(f.g, 'assistant.yaml'), own);
+    const staged = await stageAgents(f.stage, f.g, f.p, { ops: nodeOps });
+    expect(staged.find((s) => s.name === 'assistant')?.source).toBe('global');
+    expect(readFileSync(join(f.stage, 'assistant.yaml'), 'utf8')).toBe(own);
+  });
+
+  test('instructions off: the reference is empty and the policy asks for plain Markdown; the role files stay', async () => {
+    const f = folders('off');
+    await stageAgents(f.stage, f.g, f.p, { ops: nodeOps, instructions: false });
+    expect(readFileSync(join(f.stage, '_dad', 'openui-lang.md'), 'utf8')).toBe('');
+    expect(readFileSync(join(f.stage, '_dad', 'presentation.md'), 'utf8')).toBe(PLAIN_POLICY);
+    expect(PLAIN_POLICY.trim().split('\n')).toHaveLength(2);
+    expect(readFileSync(join(f.stage, '_dad', 'assistant.md'), 'utf8')).toBe(dad('assistant.md'));
+    // Staging again with them on replaces the folder.
+    await stageAgents(f.stage, f.g, f.p, { ops: nodeOps });
+    expect(readFileSync(join(f.stage, '_dad', 'openui-lang.md'), 'utf8')).toBe(dad('openui-lang.md'));
+  });
+
+  test('a missing shipped file fails the staging and leaves no partial folder', async () => {
+    const f = folders('broken');
+    const ops = { ...nodeOps, fetchText: async (p: string) => (p.includes('_dad') ? Promise.reject(new Error('HTTP 404')) : nodeOps.fetchText(p)) };
+    await expect(stageAgents(f.stage, f.g, f.p, { ops })).rejects.toThrow(/HTTP 404/);
+    expect(readdirSync(join(root, 'broken'))).not.toContain(expect.stringMatching(/staged/));
+  });
+});

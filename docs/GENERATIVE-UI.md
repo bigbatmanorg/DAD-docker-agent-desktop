@@ -305,10 +305,15 @@ Two texts, kept apart:
 - `resources/agents/_dad/presentation.md` — the **behaviour policy** (when and why), hand-written,
   based on the user's policy text (section 9).
 - `resources/agents/_dad/openui-lang.md` — the **language reference** (how), **generated** from
-  the registry by `node scripts/gen-openui-prompt.mjs` (inline mode, DAD examples, rules: blocks
-  in ```` ```openui-lang ```` fences, examples in ```` ```openui-example ````, no Image, no
-  Query). Committed; a unit test regenerates it in memory and fails when the file differs
-  ("run npm run gen:openui"), so the registry and the instructions cannot drift.
+  the registry by `npm run gen:openui` (`scripts/gen-openui-prompt.mjs`, text in
+  `src/openui/prompt.ts`): DAD's preamble (blocks in ```` ```openui-lang ```` fences, examples in
+  ```` ```openui-example ````), OpenUI's reference **without** `inlineMode`, three DAD examples,
+  rules (no Image, Query, `$variables`; positional arguments). Committed; a unit test regenerates
+  it in memory and fails when the file differs ("run npm run gen:openui"), so the registry and the
+  instructions cannot drift. Why not inline mode (step 5): OpenUI's inline-mode text is written
+  for editing an existing dashboard and tells the model that questions get text only, which
+  contradicts the presentation policy; the fence rule it adds is in DAD's preamble instead.
+  Size with the policy: 15 946 characters, ~3 990 tokens (budget 4 000).
 
 Delivery, with docker-agent's `instruction_file` (section 3):
 - The built-in **user-facing** agents (`assistant/root`, `team/root`) change from `instruction:`
