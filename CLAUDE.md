@@ -14,7 +14,9 @@ built, to be released together as 0.8.0 (see "Releasing"), with milestones 20 an
 document and OpenUI app canvases in `.dad/canvases/`), which the user moved into 0.8.0 the same
 day, and milestone 22 (interface polish and an accent colour setting), also moved into 0.8.0
 and built last, and milestone 23 (every docker-agent provider in a searchable gallery, set up
-and tested from Settings), moved into 0.8.0 too and built before milestone 22. "After 0.6"
+and tested from Settings), moved into 0.8.0 too and built before milestone 22. Milestone 24
+(instruction files: which `AGENTS.md`/`CLAUDE.md` are read from where, and where agents save
+rules) is planned; its release is not decided yet. "After 0.6"
 in `docs/ROADMAP.md` lists further candidates, to be planned with the user. Finished plans are also in
 `docs/ROADMAP-0.2.md`, `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 

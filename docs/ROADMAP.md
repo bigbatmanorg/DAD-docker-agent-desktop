@@ -1770,6 +1770,116 @@ profile path with spaces in the user folder; layout not verified on Windows.
 
 Milestone 23 ends with a commit and a push; then milestone 22, then the 0.8.0 release.
 
+## Next (instruction files: what is read from where, what is saved where)
+
+Asked for by the user on 2026-12-04:
+
+> Figure out the proper hierarchy: what to read from where, and where it updates things globally
+> and locally, so I don't repeat things. It should mostly read what is specific to it, but when I
+> define something for my other agents and want it applied everywhere, DAD's agents must follow
+> it too.
+
+Planned on 2026-12-04. Release not decided yet (0.8.0 before milestone 22, or after 0.8.0).
+
+| Milestone | Version | Status |
+|---|---|---|
+| 24. Instruction files and where things are saved | not decided | planned |
+
+### Milestone 24 — Instruction files and where things are saved
+
+Goal: DAD's agents read one clear stack of instruction files, the user's rules for all their
+coding agents included, without loading the same text twice; the user sees and controls the
+stack in Settings; and agents save a new rule or fact to the right place (everywhere, DAD only,
+this project, or memory) through an Apply card, never by repeating it in several places.
+
+What exists (read 2026-12-04, pinned docker-agent v1.168.1):
+
+- `assistant`, the `team` agents and the agents DAD generates have `add_prompt_files:
+  [AGENTS.md]`; `builder` has none. docker-agent loads, per name, the closest match walking up
+  from the runtime's `--working-dir` plus `~/<name>` (`pkg/promptfiles/lookup.go:51`), re-reads
+  them every turn and tells the model when one changed or was removed
+  (`pkg/hooks/builtins/add_prompt_files.go`). A name is joined to each folder with
+  `filepath.Join`, so `.claude/CLAUDE.md` also finds `~/.claude/CLAUDE.md` **[source, to run]**.
+  Absolute paths cannot be named. `@file` imports (Claude Code) are not expanded.
+- Not read today: any `CLAUDE.md`, `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`,
+  `~/.gemini/GEMINI.md`. On the user's machine the global rules live in `~/.claude/CLAUDE.md`,
+  so DAD ignores them now.
+- Saved today: memories go to one global `DAD_HOME/memory/memory.db` (0.5 milestone 4, no project
+  scope); the builder stages agents (`DAD_HOME/agents` or `<folder>/.dad/agents`), skills
+  (`~/.agents/skills` or `<folder>/.agents/skills`) and `.env`. No agent can change an
+  instruction file.
+
+Design (update architecture sections 4, 5 and 8 and `docs/DOCKER-AGENT-FACTS.md` in the first
+commit):
+
+- **The stack, read in this order; later and closer ones win** (one preamble line in `_dad/`
+  says so):
+
+  | Layer | Files | Who else reads them |
+  |---|---|---|
+  | 1. Everywhere (shared global) | `~/AGENTS.md`, `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md` | Claude Code, Codex, Gemini CLI, other agents |
+  | 2. DAD everywhere | `~/.dad/AGENTS.md` (`DAD_HOME/AGENTS.md`) | DAD only |
+  | 3. This project (shared) | closest `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, `GEMINI.md` up from the folder | the other agents in this repository |
+  | 4. DAD in this project | `<folder>/.dad/AGENTS.md` | DAD only |
+
+- **Sources in Settings → Instructions.** Each source is a switch, on by default when its file
+  exists (`settings.json` `instructionSources`). The screen lists every layer with its path,
+  whether it exists, its size, Open, and "Edit" for DAD's own files (2 and 4, created on first
+  save). The chat's details show the files the last turn really loaded, from docker-agent's
+  context breakdown (`pkg/runtime/context_breakdown.go`, fact check).
+- **No double loading.** At each runtime start DAD resolves the stack for the folder (pure
+  function `src/runtime/instructions.ts`) and writes the resulting names into
+  `add_prompt_files` of the staged built-in and generated agents, `builder` included. A file is
+  left out when it is the same file (real path) or the same text (hash, whitespace ignored) as
+  one already in the stack, and a `CLAUDE.md` whose only content is `@AGENTS.md`-style imports of
+  files already loaded is left out. Edits inside a loaded file reach the next turn (docker-agent
+  re-reads); a new file or a changed switch restarts the folder's runtime, like the other
+  settings that change staged files. The user's own agent files are not changed.
+- **Where agents save things.** One `_dad/` text for all built-in agents: a fact about the user
+  or a project → memory (unchanged, no approval); a standing rule → an instruction file. The
+  agents get one tool, `stage_instruction(layer, text, reason)` (DAD's MCP toolbox, milestone
+  17), which runs without asking because it only stages; the Apply card names the file and shows
+  the diff, and only Apply writes it (as rule 9's builder exception). The agent proposes the
+  narrowest fitting layer ("DAD in this project" before "Everywhere"); the card lets the user
+  switch to another layer before Apply. Before staging, the tool reports when the rule is already
+  in the stack (same line in a loaded file), so the agent says so instead of repeating it.
+  Shared files (layers 1 and 3) are changed only by appending a marked section
+  (`<!-- added by DAD -->`), never by rewriting the user's text.
+
+Steps:
+
+1. Fact check with `check-agent` and a mock-model run: names with a sub-folder
+   (`.claude/CLAUDE.md`) load from the folder and from home on Linux and Windows; two names
+   pointing at the same file; where the context breakdown lists the loaded files. Trimmed
+   samples as fixtures; `docs/DOCKER-AGENT-FACTS.md` updated.
+2. `instructions.ts` (resolve the stack, deduplicate, names per agent) with unit tests: each
+   layer, missing files, symlink and copy duplicates, import-only `CLAUDE.md`, Windows paths and
+   case.
+3. Staging: the resolved names in every built-in and generated agent; a test pins the entries.
+4. Settings → Instructions (store, then component; jsdom tests): switches, paths, Open, Edit of
+   layers 2 and 4; the loaded files in the chat's details.
+5. `stage_instruction` and the Apply card (Go tests in `bridge/`: append-only to shared files,
+   refused paths, existing-rule report); the `_dad/` text on where to save what.
+
+Done when:
+
+- [ ] Unit, Go and component tests above; `npm run typecheck`, `npm test`.
+- [ ] Integration test (real runtime, scripted mock model, test home under `.work/`): a rule in
+      each layer reaches the model request exactly once; a duplicate copy does not; a switched-off
+      source does not; an edited file reaches the next turn.
+- [ ] Integration test: `stage_instruction` for layer 4 shows a card; Apply writes
+      `<folder>/.dad/AGENTS.md` and the next turn carries the rule; Discard writes nothing.
+- [ ] Linux GUI check: Settings → Instructions with existing, missing and switched-off sources;
+      the Apply card with a layer change; the loaded files in the chat's details.
+- [ ] Real check with the user: with the user's own global file switched on, one chat follows a
+      rule that exists only there.
+
+Check on Windows: `%USERPROFILE%\.claude\CLAUDE.md` loads; a project folder with spaces; CRLF
+files deduplicate with LF copies; layout not verified on Windows.
+
+Out of scope: expanding `@file` imports, Cursor and other editor rule folders, nested files below
+the folder (`add_prompt_files_depth`), project-scoped memory (decided against on 2026-12-03).
+
 ## After 0.6
 
 Candidates, to be planned after real use:
