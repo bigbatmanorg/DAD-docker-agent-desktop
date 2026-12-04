@@ -1100,7 +1100,7 @@ with spaces; timeout kills the process; a listed `env` secret reaches the script
 Release with milestone 16 (after the user's go-ahead): `npm run release -- minor` (0.8.0), then
 the report in `docs/PROGRESS.md`.
 
-## v0.8.0 → v0.9.0 (browser use and computer use)
+## v0.8.0 → v0.9.0 (browser use, computer use, web search)
 
 Asked for by the user on 2026-12-04:
 
@@ -1115,6 +1115,7 @@ use, `defer: true` checked).
 | Milestone | Version | Status |
 |---|---|---|
 | 18. Browser use and computer use | 0.9.0 | planned |
+| 19. Web search through the user's SearXNG | 0.9.0 | planned |
 
 ### Milestone 18 — Browser use and computer use (0.9.0)
 
@@ -1242,8 +1243,71 @@ Check on Windows: both binaries downloaded and verified; Chrome for Testing inst
 and a `type --stdin` into it; no browser or agent-desktop process left after DAD quits; layout not
 verified on Windows.
 
-Release after the user's go-ahead: `npm run release -- minor` (0.9.0), then the report in
-`docs/PROGRESS.md`.
+Milestone 18 ends with a commit and a push; 0.9.0 is released after milestone 19.
+
+### Milestone 19 — Web search through the user's SearXNG (0.9.0)
+
+Asked for by the user on 2026-12-04:
+
+> A simple search tool: I add my SearXNG URL in Settings and the agents use it for searching.
+
+Today the agents have `fetch` but no search: docker-agent v1.168.1 has no built-in search toolset
+(`pkg/tools/builtin`). SearXNG is a metasearch engine the user runs; its JSON API is
+`GET <url>/search?q=<query>&format=json` and needs `json` in `search.formats` of the instance's
+`settings.yml` (otherwise it answers 403). Independent of milestone 18; uses the MCP code of
+milestone 16.
+
+Design (update architecture sections 3, 5 and 7 in the first commit):
+
+- **Setting.** `settings.json` gets `searchUrl` (empty by default), edited in Settings under
+  "Web search" with a **Test** button that runs one query and shows the result count, or the
+  reason it failed (not reachable; 403 with "enable the `json` format in SearXNG's
+  `settings.yml`"; not SearXNG JSON). Only `http`/`https`; a URL with a user name or password is
+  refused (it would put a secret in `settings.json`, rule 7). The URL is not a secret and may be
+  logged.
+- **`dad-bridge web-search`**: a stdio MCP server (milestone 16's JSON-RPC code), started with
+  `command: ${env.DAD_BRIDGE}`, `args: [web-search]`; every runtime start sets
+  `DAD_SEARCH_URL` from the setting (restart on change, the usual "a turn is running" question).
+  One tool, `web_search(query, categories?, time_range?, language?, page?)`, calls the JSON API
+  with Go's HTTP client (query in the URL's query string, built with `url.Values`, never a shell
+  command), 15 s timeout, and returns at most 10 results as text: title, URL, snippet, engine;
+  plus SearXNG's `answers`, `infoboxes` and `suggestions` when present, in a few lines. With no
+  URL set the tool answers with an error telling the model to ask the user to add one in
+  Settings. Results are untrusted text: the model reads them, DAD shows them as plain text.
+- **Agents.** `assistant`, and in `team` the `researcher` and the `coder`, get the toolset next
+  to `fetch` (search, then fetch the page). Their instruction text says so in one line. The
+  builder (milestone 16) knows the entry for the user's own agents.
+- **Approvals (rule 9).** Open decision for the user: whether `web_search` runs without asking
+  (it only reads, and the query goes to the user's own server) or asks like `fetch`.
+- **Out of scope:** other search providers or APIs with keys, SearXNG behind a login, running a
+  SearXNG instance for the user.
+
+Steps:
+
+1. **Fact check** into `docs/DOCKER-AGENT-FACTS.md`: the JSON shape of a SearXNG response
+   (`results[].title/url/content/engine`, `answers`, `infoboxes`, `suggestions`) from a real
+   instance, saved as a test fixture with private details removed; the 403 without `json`.
+2. `bridge/websearch.go` with Go tests against a fake SearXNG on `127.0.0.1`: result text,
+   10-result cut, parameters passed, timeout, 403 message, no URL set, non-JSON answer.
+3. `searchUrl` in settings with the URL check; Settings section and Test; `DAD_SEARCH_URL` at
+   runtime start; unit and component tests.
+4. Built-in agent files and instruction lines; `check-agent` passes.
+
+Done when:
+
+- [ ] Go, unit and component tests above; `npm run typecheck`, `npm test`.
+- [ ] Integration test (mock model, fake SearXNG): the assistant calls `web_search` and the
+      result text reaches the next model request; with no URL the model gets the "add one in
+      Settings" error.
+- [ ] Real check with the dev model and the user's SearXNG: "search for the docker-agent
+      release notes and give me the link" returns a real link.
+- [ ] Linux GUI check: Settings → Web search, Test shows a count, a chat shows the search call.
+
+Check on Windows: Test against the user's SearXNG from the lab machine; one search in a chat;
+layout not verified on Windows.
+
+Release with milestone 18 (after the user's go-ahead): `npm run release -- minor` (0.9.0), then
+the report in `docs/PROGRESS.md`.
 
 ## After 0.6
 

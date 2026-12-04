@@ -8,8 +8,9 @@ generative UI with OpenUI). Final reports are in `docs/PROGRESS.md`. v0.4.0 runs
 in one window (architecture section 2). Milestone 15 (0.7.1: every built-in provider,
 ChatGPT sign-in) was released on 2026-12-04 with the user's go-ahead, and 0.7.2 the same day
 (ChatGPT models come only from the signed-in account). One real reply is still unchecked. Milestones 16 and 17 (0.8.0: the `builder` agent, the
-Agents overview, and uv script tools served by DAD's own MCP server) are planned in `docs/ROADMAP.md` and wait for the user's go-ahead; so does milestone 18 (0.9.0: browser
-use and computer use through Vercel Labs' agent-browser and agent-desktop MCP servers). "After 0.6"
+Agents overview, and uv script tools served by DAD's own MCP server) are planned in `docs/ROADMAP.md` and wait for the user's go-ahead; so do milestones 18 and 19 (0.9.0: browser
+use and computer use through Vercel Labs' agent-browser and agent-desktop MCP servers, and web search
+through the user's SearXNG). "After 0.6"
 in `docs/ROADMAP.md` lists further candidates, to be planned with the user. Finished plans are also in
 `docs/ROADMAP-0.2.md`, `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 
