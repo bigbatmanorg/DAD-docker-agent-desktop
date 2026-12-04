@@ -2557,3 +2557,52 @@ Not verified yet: two real DAD windows side by side (simulated by an outside wri
 `settings.json`); the "Check on Windows" list with the 0.8.0 candidate (the folder watcher on
 Windows, the setting after a restart, the contrast test there; layout and colours not verified on
 Windows).
+
+## 0.8.0 Windows checks for milestones 16–24 (2026-12-04)
+
+Done: every "Check on Windows" list of milestones 16–24 on the lab machine, with a built
+candidate of the 0.8 code (`dad.exe` and `resources.neu`; the helper rebuilt from the current
+source), the pinned runtime and a test `DAD_HOME`, user home and project folders whose paths have
+spaces. The app was driven through UI Automation in the logged-on desktop session; screenshots
+were read. The evidence is under each list in `docs/ROADMAP.md`. Commands and counts:
+
+- The 0.8 integration tests on Windows (instructions, builder, web search, app canvas, provider
+  setup, canvas, browser use) from a source folder with a space: 7 files, 22 passed, 2 skipped
+  (the Linux-only desktop tests); `app-canvas-view.test.tsx` 1/1, twice.
+- The helper's Go tests as a Windows test binary (temp folder and uv in paths with spaces): all
+  passed apart from 5 lifecycle tests that build fakes with `go`, which is not installed on the
+  lab (they run in the release CI on windows-latest).
+- `test/accent.test.ts` 28/28 on Windows.
+- Built candidate, four scripted runs (`.work/w80/w1.ps1`, `w2.ps1`, `w4.ps1`, `w5.ps1`, plus
+  the Notepad step `w3.ps1`): instruction files, appearance, canvas, pinned downloads, script
+  tools, browser and Notepad, a search through the user's SearXNG, app canvas grants, the provider
+  gallery's discovery and Bedrock profile check. No process of ours was left after each run.
+
+Findings and changes:
+
+1. agent-desktop exited with 0xC0000135 (STATUS_DLL_NOT_FOUND) on the lab: it imports
+   `VCRUNTIME140.dll`, and the Visual C++ Redistributable was not installed, so computer use
+   failed in every chat. Change: the doctor's "Computer use" line names the missing
+   redistributable and links Microsoft's installer (`startFailureHint`, Go test with both exit
+   code forms); README and architecture 3.4j say so. DAD does not install it. Installed on the lab
+   for the check: the Microsoft Visual C++ 2015–2022 Redistributable (x64) from Microsoft's
+   download (`aka.ms/vs/17/release/vc_redist.x64.exe`, signature checked); after it,
+   `agent-desktop status` was ok.
+2. The roadmap asked for `type --stdin` into Notepad. On Windows agent-desktop refuses `type`
+   without headed mode (`POLICY_DENIED`), and DAD never turns headed mode on; agent-desktop's own
+   Windows guide names the semantic `set-value` for this. The check now uses `set-value --stdin`
+   (roadmap and architecture 3.4j corrected); it wrote the text.
+3. `builder.test.ts` expected `"4\n"` from a Python tool; Python prints `"4\r\n"` on Windows.
+   The test accepts both (the product passes the output through unchanged).
+4. `app-canvas-view.test.tsx` failed in its cleanup on Windows: a query's refetch still ran
+   Python while `afterAll` deleted the folder (`ENOTEMPTY`, "No module named 'encodings'"). The
+   test now waits for running helper calls before deleting.
+5. The GUI mock model got a `search` scenario (one `web_search` call) for the milestone 19 check.
+
+Not verified on Windows: layout and colours (the lab window is narrower than 900 px at the
+desktop's scaling and partly off the screen); the Apply card and adding a key provider clicked in
+the built app (the same functions ran in the integration tests there).
+
+Still open before the release: the real checks of milestones 23 (a key provider from the gallery
+end to end, with a key of the user's) and 24 (the user's own global instruction file with a real
+model), which need the user.

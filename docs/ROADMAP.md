@@ -905,8 +905,8 @@ the release is cut only after the user's go-ahead.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 16. Agent builder and agent overview | 0.8.0 | built; Windows check pending |
-| 17. Script tools: DAD's own MCP toolbox | 0.8.0 | built; Windows check pending |
+| 16. Agent builder and agent overview | 0.8.0 | built and checked on Windows |
+| 17. Script tools: DAD's own MCP toolbox | 0.8.0 | built and checked on Windows |
 
 ### Milestone 16 — Agent builder and agent overview (0.8.0)
 
@@ -1016,6 +1016,8 @@ the lab machine with the release candidate, before 0.8.0 is cut.
 Check on Windows: Apply with a folder path containing spaces; `DAD_BRIDGE` command starts with a
 `.exe` path; a staged MCP server listed; layout not verified on Windows.
 
+Windows evidence (2026-12-04, lab machine; scripts in `.work/w80/`): the 0.8 integration tests ran on Windows with the Windows helper, the pinned runtime and the pinned uv, from a source folder whose path has a space (so every test home and project folder had one): 7 files, 22 passed, 2 skipped (the Linux-only desktop tests). `builder.test.ts` 6/6 there: `builder.yaml`'s `command: ${env.DAD_BRIDGE}` started the helper's `.exe` and staged an agent, a key, a skill and a tool without asking; Apply wrote the files into the folder with spaces, and the new agent listed its MCP server's tools. Not driven on Windows: the Apply card clicked in the built app (the same Apply function ran in the test).
+
 Milestone 16 ends with a commit and a push; 0.8.0 is released after milestone 22.
 
 ### Milestone 17 — Script tools: DAD's own MCP toolbox (0.8.0)
@@ -1104,6 +1106,8 @@ Check on Windows: uv downloaded and verified; a tool with one dependency runs fr
 with spaces; timeout kills the process; a listed `env` secret reaches the script and not
 `dad.log`; layout not verified on Windows.
 
+Windows evidence (2026-12-04, lab machine; scripts in `.work/w80/`): the built candidate started with a `DAD_HOME` with a space and a tool group in it, downloaded and checked uv 0.13.12 into `runtime\uv-0.13.12`; through the `dad-mcp.exe` it copied, with the app's environment, a tool with the dependency `six` printed `six 1.17.0 key ok` (the key from `.env` reached the script; it was in neither the MCP output nor `dad.log`); a tool with `"timeout": 3` was stopped after 3 s and its Python process was gone. The helper's Go tests ran on Windows as a test binary with the temp folder and uv in paths with spaces: all passed apart from 5 lifecycle tests that build fakes with `go` (not installed on the lab; they run in the release CI on windows-latest). `builder.test.ts` 6/6 on Windows (try_tool and the deferred group with uv).
+
 Milestone 17 ends with a commit and a push; 0.8.0 is released after milestone 22.
 
 ## Also in v0.8.0 (browser use, computer use, web search)
@@ -1121,8 +1125,8 @@ use, `defer: true` checked).
 
 | Milestone | Version | Status |
 |---|---|---|
-| 18. Browser use and computer use | 0.8.0 | built; Windows check pending |
-| 19. Web search through the user's SearXNG | 0.8.0 | built; Windows check pending |
+| 18. Browser use and computer use | 0.8.0 | built and checked on Windows |
+| 19. Web search through the user's SearXNG | 0.8.0 | built and checked on Windows |
 
 ### Milestone 18 — Browser use and computer use (0.8.0)
 
@@ -1257,6 +1261,8 @@ headed mode, which DAD never turns on; its own Windows guide names the semantic 
 instead); no browser or agent-desktop process left after DAD quits; layout not verified on
 Windows.
 
+Windows evidence (2026-12-04, lab machine; scripts in `.work/w80/`): agent-browser 0.45.0 and agent-desktop 1.4.0 downloaded and checked into the `DAD_HOME` with a space, Chrome for Testing 158 installed under `engine\browser` there (`dad.log` "Chrome for Testing ready at …"); with that Chrome a page snapshot listed the button and a click changed the page text; `computer-use.test.ts` browser tests passed on Windows. Notepad: the snapshot listed its "Text Editor" field, `set-value --stdin` wrote the text (`delivered_verified`, read back). No helper, runtime, browser or agent-desktop process was left after DAD closed. Finding: agent-desktop needs the Visual C++ Redistributable (it exited with 0xC0000135 before it was installed on the lab); the doctor now says so (`startFailureHint`, Go test).
+
 Evidence (2026-12-04, Linux): `go test ./...`; `npm run typecheck`; `npm test` (573 passed);
 the integration suite (98 passed, 24 files) with `computer-use.test.ts` (4 tests, real
 docker-agent, pinned agent-browser 0.45.0 and agent-desktop 1.4.0, Chrome for Testing 158;
@@ -1333,6 +1339,8 @@ Done when:
 Check on Windows: Test against the user's SearXNG from the lab machine; one search in a chat;
 layout not verified on Windows.
 
+Windows evidence (2026-12-04, lab machine; scripts in `.work/w80/`): the built candidate with `searchUrl` set to the user's SearXNG and the mock model's `search` scenario: `web_search` ran without a card from the lab, and the user's SearXNG results ("Welcome to Python.org …") reached the next model request; screenshot read. `websearch.test.ts` 2/2 on Windows.
+
 Evidence (2026-12-04, Linux): `go test ./...` (result text, 10-result cut, parameters, timeout,
 unreachable, 403, 429, non-JSON, no address, the MCP server and `search-test`); `npm run
 typecheck`; `npm test` (593 passed: address check, settings, environment, the Settings section,
@@ -1373,8 +1381,8 @@ and not at all in DAD or in OpenUI's shipped code (checked on 2026-12-04).
 
 | Milestone | Version | Status |
 |---|---|---|
-| 20. Document canvas | 0.8.0 | built; Windows check pending |
-| 21. App canvas (OpenUI with tool data) | 0.8.0 | built; Windows check pending |
+| 20. Document canvas | 0.8.0 | built and checked on Windows |
+| 21. App canvas (OpenUI with tool data) | 0.8.0 | built and checked on Windows |
 
 ### Milestone 20 — Document canvas (0.8.0)
 
@@ -1446,6 +1454,8 @@ Done when:
 
 Check on Windows: a project canvas in a folder path with spaces; CRLF documents; navigation and
 an image; layout not verified on Windows.
+
+Windows evidence (2026-12-04, lab machine; scripts in `.work/w80/`): a project canvas in "proj with space" with CRLF documents was listed, its image showed, and the link to the second document opened it (built candidate, screenshot read); `canvas.test.ts` 3/3 on Windows.
 
 Evidence (2026-12-04, Linux): `go test ./...` (each tool, `..`, absolute paths, drive letters,
 symbolic links out, another canvas, the project layer off, the 1 MB cap, no temporary file
@@ -1565,6 +1575,8 @@ Mutation dialog (the dev model's app had none; the integration test covers it).
 Check on Windows: a script tool feeding an app canvas from a folder path with spaces; a
 mutation that writes a file; grants survive a restart; layout not verified on Windows.
 
+Windows evidence (2026-12-04, lab machine; scripts in `.work/w80/`): built candidate, a global app canvas using `text/word_count` and `text/save_note` in "app proj with space": the grant card, then "Files: 2" and the rows; Save note asked ("Run text/save_note?") and wrote `note.txt` ("counted"); after a restart the data showed with no grant card. `app-canvas.test.ts` 1/1 and `app-canvas-view.test.tsx` 1/1 on Windows (the latter after a teardown fix: a query's refetch still ran Python while the test deleted its folder).
+
 Milestone 21 ends with a commit and a push; 0.8.0 is released after milestone 22.
 
 ## Also in v0.8.0 (interface polish and accent colour)
@@ -1583,7 +1595,7 @@ release"); it is built last, after milestone 21.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 22. Interface polish and accent colour | 0.8.0 | built; Windows check pending |
+| 22. Interface polish and accent colour | 0.8.0 | built and checked on Windows |
 
 ### Milestone 22 — Interface polish and accent colour (0.8.0)
 
@@ -1691,6 +1703,8 @@ other window is simulated by the outside write, which goes through the same watc
 Check on Windows: the accent setting saved and applied after a restart, and the contrast test
 run there; layout and colours not verified on Windows.
 
+Windows evidence (2026-12-04, lab machine; scripts in `.work/w80/`): built candidate: dark/rose at start, Teal chosen in Settings → Appearance and saved, an outside write of light/teal repainted the window, and light/teal was kept after a restart (screenshots read). `test/accent.test.ts` 28/28 on Windows.
+
 Milestone 22 is built last (after milestones 23 and 24). Release milestones 16–24 together:
 `npm run release -- minor` (0.8.0), then the report in `docs/PROGRESS.md`.
 
@@ -1706,7 +1720,7 @@ milestone 23 to release"). It is built before milestone 22, so the polish covers
 
 | Milestone | Version | Status |
 |---|---|---|
-| 23. Every provider, easy to choose and set up | 0.8.0 | built; real check and Windows check pending |
+| 23. Every provider, easy to choose and set up | 0.8.0 | built and checked on Windows; real check pending (needs the user) |
 
 ### Milestone 23 — Every provider, easy to choose and set up (0.8.0)
 
@@ -1832,6 +1846,8 @@ this machine).
 Check on Windows: a key provider added and tested; local discovery with a fake server; Bedrock
 profile path with spaces in the user folder; layout not verified on Windows.
 
+Windows evidence (2026-12-04, lab machine; scripts in `.work/w80/`): built candidate, first run: "Find servers on this computer" found a fake LM Studio on port 1234 with 2 models; Bedrock with the computer's AWS credentials, `USERPROFILE` with a space: "Check credentials" found the profile in `%USERPROFILE%\.aws\config` and named both files for a missing one (screenshots read). `provider-setup.test.ts` 4/4 on Windows: Azure- and Cloudflare-shaped fake servers answered a test request with the saved key, Ollama listed its models, a turn reached each. Not driven on Windows: adding a key provider through the gallery in the built app.
+
 Milestone 23 ends with a commit and a push; then milestone 24, then milestone 22, then the 0.8.0
 release.
 
@@ -1849,7 +1865,7 @@ It is built after milestone 23 and before milestone 22, so the polish covers the
 
 | Milestone | Version | Status |
 |---|---|---|
-| 24. Instruction files and where things are saved | 0.8.0 | built; real check and Windows check pending |
+| 24. Instruction files and where things are saved | 0.8.0 | built and checked on Windows; real check pending (needs the user) |
 
 ### Milestone 24 — Instruction files and where things are saved (0.8.0)
 
@@ -1964,6 +1980,8 @@ itself is the generic one. Not checked: the real check with the user's file and 
 
 Check on Windows: `%USERPROFILE%\.claude\CLAUDE.md` loads; a project folder with spaces; CRLF
 files deduplicate with LF copies; layout not verified on Windows.
+
+Windows evidence (2026-12-04, lab machine; scripts in `.work/w80/`): built candidate with a user home and a project folder with spaces: `%USERPROFILE%\.claude\CLAUDE.md` (CRLF) was loaded by the turn-start hook, the project's LF `AGENTS.md` with the same rule was left out as a copy, and the model request carried the rule once (mock log `hits=1`); `instructions.test.ts` 4/4 on Windows.
 
 Out of scope: expanding `@file` imports, Cursor and other editor rule folders, nested files below
 the folder (`add_prompt_files_depth`), project-scoped memory (decided against on 2026-12-03).
