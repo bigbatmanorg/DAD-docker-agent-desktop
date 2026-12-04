@@ -115,3 +115,60 @@ func TestOpenURLThroughStdin(t *testing.T) {
 		t.Fatalf("both: code %d", code)
 	}
 }
+
+// Files and folders of a workspace folder (file browser, 0.5 milestone 10).
+func TestOpenWorkspacePaths(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "my folder")
+	other := filepath.Join(base, "my folder2")
+	for _, d := range []string{filepath.Join(root, "sub"), other} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(p string, mode os.FileMode) string {
+		if err := os.WriteFile(p, []byte("x\r\n"), mode); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	ok := []string{root, filepath.Join(root, "sub"), write(filepath.Join(root, "sub", "notes.md"), 0o644), write(filepath.Join(root, "a b.txt"), 0o644)}
+	bad := map[string]string{
+		write(filepath.Join(other, "x.txt"), 0o644):      "not inside",
+		write(filepath.Join(root, "setup.EXE"), 0o644):   "program or script",
+		write(filepath.Join(root, "run.sh"), 0o644):      "program or script",
+		write(filepath.Join(root, "app.desktop"), 0o644): "program or script",
+		filepath.Join(root, "missing.txt"):               "does not exist",
+		root + string(filepath.Separator) + "sub" + string(filepath.Separator) + ".." + string(filepath.Separator) + "a b.txt": "not clean",
+		"rel.txt": "absolute",
+	}
+	if !isWindows() {
+		bad[write(filepath.Join(root, "tool"), 0o755)] = "marked executable"
+		link := filepath.Join(root, "out.txt")
+		if err := os.Symlink(filepath.Join(other, "x.txt"), link); err == nil {
+			bad[link] = "not inside"
+		}
+	}
+	for _, p := range ok {
+		if err := checkWorkspacePath(p, root); err != nil {
+			t.Errorf("%s refused: %v", p, err)
+		}
+	}
+	for p, want := range bad {
+		if err := checkWorkspacePath(p, root); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want %q", p, err, want)
+		}
+	}
+	// Through stdin: a URL with a root is refused; a folder with its root is opened.
+	opened := ""
+	openWithSystem = func(p string) error { opened = p; return nil }
+	defer func() { openWithSystem = systemOpen }()
+	var out strings.Builder
+	if code := runOpen(strings.NewReader(`{"url":"https://example.com","root":`+jsonString(root)+`}`+"\n"), newEmitter(&out)); code != 1 {
+		t.Errorf("url with root: %d %s", code, out.String())
+	}
+	out.Reset()
+	if code := runOpen(strings.NewReader(`{"path":`+jsonString(root)+`,"root":`+jsonString(root)+`}`+"\n"), newEmitter(&out)); code != 0 || opened != root {
+		t.Errorf("folder: %d %s %q", code, out.String(), opened)
+	}
+}

@@ -21,7 +21,7 @@ import { addRecentFolder, addWorkspaceFolder, useSettings, workspaceWith, type S
 import { useWorkspace, type WorkspaceActions } from './stores/workspace.ts';
 import { removeFromSidebar, setFolderCollapsed, type FolderOps } from './runtime/folder-ops.ts';
 import { openNewWindow } from './platform/app.ts';
-import { openWithSystem } from './runtime/agent-ops.ts';
+import { openInFolder } from './runtime/agent-ops.ts';
 import { helperListModels, useEndpointModels } from './runtime/endpoint-models.ts';
 import { helperMemory, useMemory } from './runtime/memory.ts';
 import { memoryDbPath } from './runtime/engine-config.ts';
@@ -39,6 +39,7 @@ import { projectAgentsStep } from './runtime/agent-files.ts';
 import { dropFolderAgents, setFolderAgents, useAgents, type AgentControl } from './stores/agents.ts';
 import { Toaster } from './ui/Toaster.tsx';
 import { DiagnosticsDialog } from './ui/DiagnosticsDialog.tsx';
+import { FilesDialog } from './ui/FilesDialog.tsx';
 import { useToasts } from './stores/toasts.ts';
 import { applyPlanned, checkAndUpdate, checkDue, CHECK_EVERY_MS, countOtherWindows, ensureWindowsLauncher, planNow, planUpdate, runningOffer, type UpdateStatus } from './updater.ts';
 import { useUpdate } from './stores/update.ts';
@@ -476,7 +477,7 @@ const actions: WorkspaceActions = {
   },
   async reveal(folder) {
     try {
-      await openWithSystem(provisioned!.bridge, folder);
+      await openInFolder(provisioned!.bridge, folder, folder);
     } catch (e) {
       useToasts.getState().push({ level: 'error', title: 'Could not open the folder', body: errText(e) });
     }
@@ -668,6 +669,7 @@ async function main(): Promise<void> {
         <Toaster />
         <ConfirmHost />
         <DiagnosticsDialog />
+        <FilesDialog />
       </>
     );
   }

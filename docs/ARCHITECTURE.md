@@ -166,19 +166,43 @@ whitespace or control characters, at most 2048 characters. Linux: `xdg-open <url
 `ShellExecuteW("open", url)` (the default browser). Links in model output use it after the app's
 own check and, for the first link to a host in a window, a confirmation showing the full address.
 
+### 3.4a2 `dad-bridge open` inside a workspace folder
+
+`{"path": "<abs path>", "root": "<workspace folder>"}` (roadmap 0.5 milestone 10): both absolute
+and clean; symbolic links are resolved and the path must stay inside the root (case-insensitive on
+Windows). A folder is opened in the file manager ("Reveal", also the folder menu's "Reveal
+folder"). A regular file is opened with its default program ("Open in editor", after a
+confirmation in the app) unless its type runs code (`.exe`, `.bat`, `.cmd`, `.ps1`, `.js`, `.vbs`,
+`.lnk`, `.msi`, `.desktop`, `.sh`, `.py`, `.jar`, … — the list `runsCode` in `bridge/open.go`) or,
+on Linux, it is marked executable.
+
 ### 3.4b `dad-bridge git`
 
 Takes no command-line arguments; reads one JSON line `{"dir": "<abs folder>", "query":
-"status" | "numstat"}` (unknown fields refused) and runs exactly `git status --porcelain
---ignore-submodules=all` or `git diff --numstat --no-ext-diff --no-textconv
---ignore-submodules=all` in that folder with `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`,
-`LC_ALL=C` and a 20 s limit. Nothing the repository configures may run (a downloaded repository
-is untrusted): every call adds `-c core.fsmonitor=false -c core.hooksPath=<empty temporary
-folder> -c diff.external= -c core.untrackedCache=false`, and for every filter driver named in the
-configuration (`git config --get-regexp ^filter\.`, which only reads) `-c filter.<name>.clean=`,
-`.smudge=`, `.process=` and `.required=false`. Submodules are left out of the counts. Prints `{"event":"done","output":"…"}` (at most 1 MB), or
-`{"event":"error","message":"not a git repository"}` outside a repository. The chat header shows
-"N files changed" after each turn from these two outputs; there is no diff viewer.
+"status" | "numstat" | "ignored" | "diff"}` (unknown fields refused) and runs, in that folder with
+`GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`, `LC_ALL=C` and a 20 s limit, exactly:
+
+- `status`: `git status --porcelain --ignore-submodules=all`;
+- `numstat`: `git diff --numstat --no-ext-diff --no-textconv --ignore-submodules=all`;
+- `ignored` (file browser, roadmap 0.5 milestone 10): `git ls-files -z --others --ignored
+  --exclude-standard --directory` (paths relative to the folder, ignored folders end with `/`);
+- `diff` (diff viewer, same milestone) with `"path"` and optional `"oldPath"` (a rename) and
+  `"untracked"`: paths as `git status` prints them, relative to the repository root; absolute
+  paths, drive letters, `..` names and NUL are refused. In the repository root
+  (`git rev-parse --show-toplevel`) it runs `git diff HEAD --no-ext-diff --no-textconv --no-color
+  --ignore-submodules=all -M -- :(top,literal)<path> [:(top,literal)<oldPath>]` (staged and
+  unstaged together; literal pathspecs, so `*` is a name), before the first commit `git diff
+  --cached …` followed by `git diff …`, and for an untracked file `git diff --no-index
+  --no-ext-diff --no-textconv --no-color -- /dev/null <path>`.
+
+Nothing the repository configures may run (a downloaded repository is untrusted): every call adds
+`-c core.fsmonitor=false -c core.hooksPath=<empty temporary folder> -c diff.external= -c
+core.untrackedCache=false`, and for every filter driver named in the configuration (`git config
+--get-regexp ^filter\.`, which only reads) `-c filter.<name>.clean=`, `.smudge=`, `.process=` and
+`.required=false`. Submodules are left out. Prints `{"event":"done","output":"…","truncated":
+<bool>}` (at most 1 MB), or `{"event":"error","message":"not a git repository"}` outside a
+repository. The chat header shows "N files changed" after each turn from `status` and `numstat`;
+a click on a file opens its diff in the "Files and changes" dialog (section 8).
 
 ### 3.4c `dad-bridge list-models`
 
@@ -546,6 +570,15 @@ providers:
   unreported cost, a `context_limit` of 0 or a cost of $0 for tokens is shown as unknown. The raw
   event log is kept for the latest turn only (the previous turn's log is dropped when the next one
   starts) and shown redacted.
+- **Files and changes (roadmap 0.5 milestone 10).** A dialog per workspace folder, read-only,
+  opened from the folder menu and from a file in the header's changed-files list. "Files": a lazy
+  tree read through Neutralino's file system API (`src/runtime/files.ts` for paths on both systems,
+  hidden and ignored entries, preview kinds, binary sniffing); dot names and entries of `dad-bridge
+  git` "ignored" are hidden unless "Hidden and ignored" is ticked; text up to 1 MB (highlighted up
+  to 256 KB), Markdown through the reply renderer, images up to 10 MB as `data:` URLs (the CSP
+  already allows them); "Open in editor" and "Reveal" through section 3.4a2. "Changes": the
+  folder's `git status` list and the diff of one file through `dad-bridge git` "diff", with line
+  numbers; binary files and a cut at 1 MB are said so.
 - **Conversation rendering (planned, roadmap milestone 13, spec `docs/ACTIVITY-VIEW.md`).** The
   timeline items stay the only data: `RunState` / `historyToItems` → `visibleItems` →
   `groupDelegations` as today. In the compact view (default) a pure function
@@ -644,7 +677,8 @@ Screens:
 ## 10. Not in v0.4
 
 Visual agent editing (schema forms, agent graph), model catalog screen, MCP manager, skills
-manager, file browser, full diff viewer or Git panel (v0.3 shows only the list of changed files),
+manager, editing files, a Git panel (branches, commits; 0.5 milestone 10 adds a read-only file
+browser and diff viewer),
 plans, evaluations, agent sharing, protocol servers, remote runtimes, in-app runtime version
 switching, session cost history, PDF and binary attachments, macOS, ARM. For several folders: one
 docker-agent shared by several folders, stopping idle runtimes, drag-and-drop ordering of folders,

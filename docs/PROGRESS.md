@@ -1687,3 +1687,50 @@ log instead of `dad.log` (fixed: About opens `dad.log`; component test added).
   because the text is inside one long node; screenshots confirm them.
 
 **Not verified:** window layout on Windows beyond the screenshots.
+
+## 0.5 milestone 10 — File browser and diff viewer (2026-12-04, ships in 0.7.0)
+
+**Done.** A read-only "Files and changes" dialog per workspace folder (folder menu; a file in the
+header's changed-files list opens it on that file's diff). **Files**: a lazy tree; dot names and
+what git ignores are hidden until "Hidden and ignored" is ticked; previews of text (1 MB,
+highlighted up to 256 KB, CRLF shown), Markdown (the reply renderer, Rendered/Source) and images
+(10 MB, `data:` URL); binary and too-large files are said so. **Open in editor** (asks first) and
+**Reveal**. **Changes**: the `git status` list and the diff of one file with line numbers, binary
+files and the 1 MB cut said so. `dad-bridge git` got the queries `diff` (path, rename, untracked;
+literal pathspecs; the repository's configuration never runs) and `ignored` (architecture 3.4b).
+
+**Changes beyond the milestone.** (1) `dad-bridge open` accepted only agent files and agents/log
+folders, so the folder menu's existing "Reveal folder" failed for an ordinary workspace folder.
+`open` now takes `{"path","root"}` for anything inside a workspace folder (architecture 3.4a2):
+symbolic links resolved and kept inside the root, folders opened, files opened unless their type
+runs code (list in `bridge/open.go`) or they are executable on Linux. "Reveal folder" uses it.
+(2) `parseStatus` keeps a rename's old path (the m4 test expectation was updated for it).
+
+**Evidence**
+- Go: `TestGitDiff` (staged and unstaged, CRLF kept, a name with a space, binary, rename,
+  untracked, a glob taken literally, from a subfolder), `TestGitDiffRefusesPathsOutside` (`..`,
+  `\..\`, absolute, drive letter, empty, bad oldPath, untracked with oldPath, a path on another
+  query), `TestGitDiffRunsNothingFromTheRepository` (fsmonitor, external diff, textconv, filter
+  clean/process: no marker written), `TestGitDiffWithoutACommit`, `TestGitIgnored`,
+  `TestGitDiffIsLimited` (1 MB, `truncated`), `TestOpenWorkspacePaths` (inside, sibling with a
+  longer name, `.EXE`, `.sh`, `.desktop`, executable bit, a link out of the root, unclean, relative;
+  through stdin). `go test` passed; `go vet` for Windows clean.
+- Unit (`test/files.test.ts`, 8): path handling on Linux (sibling prefix, case, backslash in a
+  name, `..`) and Windows (drive letter and case, both separators, spaces, another drive), hidden
+  and ignored, order, preview kinds, binary sniffing, CRLF, the diff parser, renames in status.
+  Component (`test/files-dialog.test.tsx`, 3). Whole suite 348 passed, typecheck clean;
+  integration suite 67 passed.
+- Linux GUI (Xvfb, AT-SPI, repository in `my proj`): tree without `.git`, `.gitignore`,
+  `node_modules`, `run.log` until ticked; `src/a b.txt` shown with "23 B · CRLF"; README rendered;
+  PNG shown; binary file said so; Changes: the CRLF file's diff with line numbers, the rename
+  (`old.txt → new.txt`), the untracked file as one added line; from a chat header "3 files
+  changed" → a file → the dialog on its diff. (The AT-SPI extents of the list rows are wrong under
+  WebKitGTK, so those rows were clicked by screen position.)
+- Windows (lab machine, built copy, git 2.56, folder `C:\dadwork\w55\my proj`): tree with `src`
+  and `README.md`, `.git` and `node_modules` hidden; `src\a b.txt` previewed with "CRLF"
+  (screenshot); Reveal opened Explorer on `my proj\src` (log line and Shell window found);
+  Changes listed `src/a b.txt` and showed its diff with line numbers and "modified · CRLF"
+  (screenshot).
+
+**Not verified:** "Open in editor" with a real program on either system (the check in the helper
+is unit-tested; starting an editor was left out); layout on Windows beyond the screenshots.

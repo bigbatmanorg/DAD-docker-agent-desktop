@@ -5,6 +5,8 @@ export interface ChangedFile {
   path: string;
   /** Porcelain code: "M", "A", "D", "R", "??" (new, untracked) … */
   status: string;
+  /** The path before a rename or copy. */
+  oldPath?: string;
   added: number | null;
   removed: number | null;
 }
@@ -29,14 +31,17 @@ function unquote(p: string): string {
   return new TextDecoder().decode(new Uint8Array(bytes));
 }
 
-export function parseStatus(porcelain: string): { path: string; status: string }[] {
-  const out: { path: string; status: string }[] = [];
+export function parseStatus(porcelain: string): { path: string; status: string; oldPath?: string }[] {
+  const out: { path: string; status: string; oldPath?: string }[] = [];
   for (const line of porcelain.split('\n')) {
     if (line.length < 4) continue;
     const code = line.slice(0, 2);
-    let path = line.slice(3);
-    if (code.includes('R') || code.includes('C')) path = path.split(' -> ').pop()!;
-    out.push({ path: unquote(path), status: code === '??' ? '??' : code.trim()[0] ?? '?' });
+    const path = line.slice(3);
+    const status = code === '??' ? '??' : code.trim()[0] ?? '?';
+    if (code.includes('R') || code.includes('C')) {
+      const [from, to] = path.split(' -> ');
+      out.push({ path: unquote(to ?? from!), status, ...(to !== undefined ? { oldPath: unquote(from!) } : {}) });
+    } else out.push({ path: unquote(path), status });
   }
   return out;
 }

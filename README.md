@@ -19,7 +19,8 @@ What it does (v0.4):
 - An agent manager: built-in, global and project agents; customize, create from a template, edit
   the YAML with a check by docker-agent before saving, open in your editor, set the default.
 - Links in replies open in your browser; after each turn in a Git folder you see how many files
-  changed. A folder can also open in a window of its own.
+  changed, and the diff of each. A read-only file browser previews text, Markdown and images. A
+  folder can also open in a window of its own.
 - Updates itself from GitHub Releases, also while it stays open; an About dialog with versions,
   log locations and a diagnostics text for bug reports.
 
@@ -94,7 +95,12 @@ text of the 200 most recent chats of the folders whose runtime runs. Hover a mes
 the history before it; the message is put back in the box. The header's download button exports
 the chat as Markdown. Links in replies open in your browser (http and https only; the first link
 to a site asks first). After each turn in a Git folder, the header shows how many files are
-changed, with a list. When an agent keeps a todo list (the built-in agents do for work with more
+changed, with a list; click a file for its diff. **Files and changes** in a folder's menu opens a
+read-only file browser: a tree of the folder (dot files and what `.gitignore` excludes are hidden
+until you tick "Hidden and ignored"), a preview of text (up to 1 MB, highlighted), Markdown and
+images (up to 10 MB), **Open in editor** (the system's program for the file type; DAD refuses
+programs and scripts) and **Reveal**; and the folder's uncommitted changes with the diff of each file
+against the last commit (up to 1 MB). When an agent keeps a todo list (the built-in agents do for work with more
 than two steps), the header shows **Todo 2/5**; click it for the list with each item's state. It
 follows the agent's todo tool results during the turn and is rebuilt from the history when the chat
 is reopened; in a team each agent's list is labelled with its name.
@@ -268,8 +274,9 @@ manifest.
   use take about 0.9–1.1 GB with the window.
 - Message search covers only folders whose runtime runs; folders cannot be reordered by dragging.
 - Several windows (also on the same folder) are fine; they share the list of folders in settings.
-- No visual agent editor (agents are edited as YAML), MCP manager, skills manager, file browser,
-  diff viewer or remote runtimes.
+- No visual agent editor (agents are edited as YAML), MCP manager, skills manager or remote
+  runtimes. The file browser and diff viewer are read-only (no editing, branches or commits); a
+  symbolic link to a folder is shown as the folder it points to.
 - PDFs and other binary files cannot be attached.
 - Links other than http and https are copied, not opened.
 - Images reach the model only when docker-agent knows the model accepts images; for a custom

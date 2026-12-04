@@ -56,7 +56,7 @@ describe('git output', () => {
       { path: 'new file.txt', status: '??', added: null, removed: null },
       { path: 'added.md', status: 'A', added: 10, removed: 0 },
       { path: 'gone.txt', status: 'D', added: 0, removed: 5 },
-      { path: 'renamed.ts', status: 'R', added: 0, removed: 0 },
+      { path: 'renamed.ts', status: 'R', oldPath: 'old.ts', added: 0, removed: 0 },
       { path: 'café.txt', status: '??', added: null, removed: null },
     ]);
     expect(changedLabel(1)).toBe('1 file changed');

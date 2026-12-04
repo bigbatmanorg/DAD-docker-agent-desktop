@@ -98,6 +98,32 @@ export async function gitChanges(bridge: string, dir: string): Promise<{ status:
   return { status: st.output, numstat: ns.output };
 }
 
+/**
+ * The diff of one changed file against HEAD (paths as `git status` prints them, relative to the
+ * repository root), of a rename (oldPath), or of an untracked file against nothing. At most 1 MB.
+ */
+export async function gitDiff(bridge: string, dir: string, file: { path: string; oldPath?: string; untracked?: boolean }): Promise<{ diff: string; truncated: boolean }> {
+  const r = await helperRun(bridge, 'git', { dir, query: 'diff', path: file.path, ...(file.oldPath ? { oldPath: file.oldPath } : {}), ...(file.untracked ? { untracked: true } : {}) });
+  if (r.error) throw new Error(r.error);
+  return { diff: r.output, truncated: r.done.truncated === true };
+}
+
+/** Ignored files and folders of dir (relative to it, "/" between names, folders end with "/"), or null outside a repository. */
+export async function gitIgnored(bridge: string, dir: string): Promise<string[] | null> {
+  const r = await helperRun(bridge, 'git', { dir, query: 'ignored' });
+  if (r.error) {
+    if (/not a git repository/i.test(r.error)) return null;
+    throw new Error(r.error);
+  }
+  return r.output.split('\0').filter((x) => x !== '');
+}
+
+/** Opens a folder (file manager) or a file (its default program) inside a workspace folder. */
+export async function openInFolder(bridge: string, path: string, root: string): Promise<void> {
+  const err = await helperCall(bridge, 'open', { path, root });
+  if (err) throw new Error(err);
+}
+
 /** Opens an agent file (system editor) or an agents folder (file manager). */
 export async function openWithSystem(bridge: string, path: string): Promise<void> {
   const err = await helperCall(bridge, 'open', { path });

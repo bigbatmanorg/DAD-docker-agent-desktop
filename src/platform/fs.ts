@@ -27,6 +27,11 @@ export async function modifiedAt(path: string): Promise<number> {
   return st.modifiedAt || st.createdAt;
 }
 
+/** Size in bytes. */
+export async function fileSize(path: string): Promise<number> {
+  return (await filesystem.getStats(path)).size;
+}
+
 export function readText(path: string): Promise<string> {
   return filesystem.readFile(path);
 }

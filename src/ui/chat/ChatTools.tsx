@@ -8,6 +8,7 @@ import { pickSaveFile } from '../../platform/dialogs.ts';
 import { writeText } from '../../platform/fs.ts';
 import { join } from '../../platform/paths.ts';
 import { changedLabel } from '../../runtime/git-changes.ts';
+import { openFiles } from '../FilesDialog.tsx';
 import { chatAgent, useConversations, visibleItems, type ConversationEntry } from '../../stores/conversations.ts';
 import { useToasts } from '../../stores/toasts.ts';
 import { Button } from '../kit/button.tsx';
@@ -45,15 +46,23 @@ export function ChangedFiles({ folder }: { folder: string }) {
       </button>
       {open ? (
         <div role="group" aria-label="Changed files" className="absolute left-0 top-7 z-40 max-h-80 w-96 overflow-auto rounded-md border bg-popover p-2 text-[12px] shadow-md">
-          <div className="mb-1 text-[11px] text-muted-foreground">Uncommitted changes in this folder (git status)</div>
+          <div className="mb-1 text-[11px] text-muted-foreground">Uncommitted changes in this folder (git status); click a file for its diff</div>
           {changes.map((f) => (
-            <div key={f.path} className="flex items-center gap-2 py-0.5 font-mono">
+            <button
+              key={f.path}
+              aria-label={`Diff of ${f.path}`}
+              className="flex w-full items-center gap-2 rounded py-0.5 text-left font-mono hover:bg-accent"
+              onClick={() => {
+                setOpen(false);
+                openFiles(folder, { change: f.path });
+              }}
+            >
               <span className="w-5 shrink-0 text-muted-foreground">{f.status}</span>
               <span className="min-w-0 flex-1 truncate" title={f.path}>{f.path}</span>
               {f.status === '??' ? <span className="text-[11px] text-muted-foreground">new</span> : null}
               {f.added !== null ? <span className="text-success">+{f.added}</span> : null}
               {f.removed !== null ? <span className="text-destructive">-{f.removed}</span> : null}
-            </div>
+            </button>
           ))}
         </div>
       ) : null}
