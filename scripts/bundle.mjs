@@ -7,6 +7,14 @@
 // zod's locale index re-exports about 45 languages (264 KB minified) that stay in the bundle because
 // @openuidev/lang-core imports zod's namespace objects. DAD shows no zod messages, so the index is
 // replaced by English only.
+// @openuidev/lang-core keeps its opt-in runtime telemetry (PostHog host and key) in one small shared
+// module. It is off unless OPENUI_RUNTIME_TELEMETRY_ENABLED is set, which a webview never has, but
+// the release must not contain the host or the key at all (roadmap milestone 14, spec section 13):
+// the module is replaced by one whose telemetry is always off. The build fails when the module's
+// exports differ from the pinned 1.2.0, so a new version is checked by hand first.
+// After a release build, the bundle is checked for PostHog, a `phc_` key and OpenUI's devtools (the
+// development bundle is not minified, so dead code such as the devtools bootstrap stays in it).
+import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 
 const release = process.argv.includes('--release');
@@ -24,6 +32,29 @@ const zodEnglishOnly = {
   },
 };
 
+const TELEMETRY_EXPORTS = 'export { isTelemetryDisabled as a, isRuntimeTelemetryEnabled as i, TELEMETRY_REQUEST_TIMEOUT_MS as n, isTruthyEnv as o, getPostHogConfig as r, normalizeProjectIdentity as s, PROJECT_ID_SALT as t };';
+
+const openuiTelemetryOff = {
+  name: 'openui-telemetry-off',
+  setup(b) {
+    b.onLoad({ filter: /[\\/]@openuidev[\\/]lang-core[\\/]dist[\\/]shared-[^\\/]+\.mjs$/ }, (args) => {
+      const original = readFileSync(args.path, 'utf8');
+      if (!original.includes(TELEMETRY_EXPORTS)) throw new Error(`${args.path}: unexpected exports; check the telemetry module of this @openuidev/lang-core version`);
+      return {
+        contents: [
+          'const off = () => false;',
+          'const getPostHogConfig = () => { throw new Error("OpenUI telemetry is not part of DAD"); };',
+          'const timeout = 0;',
+          'export { off as a, off as i, timeout as n, off as o, getPostHogConfig as r };',
+          'export const s = () => "";',
+          'export const t = "";',
+        ].join('\n'),
+        loader: 'js',
+      };
+    });
+  },
+};
+
 await build({
   entryPoints: ['src/main.tsx'],
   outfile: 'resources/js/main.js',
@@ -34,6 +65,14 @@ await build({
   define: { 'process.env.NODE_ENV': '"production"' },
   minify: release,
   sourcemap: !release,
-  plugins: [zodEnglishOnly],
+  plugins: [zodEnglishOnly, openuiTelemetryOff],
   logLevel: 'warning',
 });
+
+const out = release ? readFileSync('resources/js/main.js', 'utf8') : '';
+const banned = [/posthog/i, /phc_[A-Za-z0-9]/, /cloudfront\.net/, /openuidev\/devtools/, /openui\.devtools\.autoMount/];
+const found = banned.filter((re) => re.test(out));
+if (found.length) {
+  console.error(`bundle: resources/js/main.js contains ${found.join(', ')}`);
+  process.exit(1);
+}
