@@ -43,9 +43,9 @@ export function WebSearch({ onSave }: { onSave(url: string): Promise<'done' | 'c
 
   return (
     <section className="flex flex-col gap-2" aria-label="Web search">
-      <div className="flex items-center gap-2 font-medium">
+      <h3 className="flex items-center gap-2 text-[13px] font-semibold">
         <Search className="size-4 text-muted-foreground" /> Web search
-      </div>
+      </h3>
       <p className="text-xs text-muted-foreground">
         The built-in agents search the web through your own SearXNG instance. Its JSON format must be on (<code>json</code> in <code>search.formats</code>). Leave the address empty to turn web search off.
       </p>

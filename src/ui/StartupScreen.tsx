@@ -39,7 +39,7 @@ export function StartupScreen(props: StartupScreenProps) {
           <p className="text-muted-foreground">Docker Agent Desktop</p>
         </div>
         {s.phase === 'running' && !s.setupOpen && (
-          <Button variant="ghost" size="icon" aria-label="Settings" title="Provider settings" onClick={props.onOpenSetup}>
+          <Button variant="ghost" size="icon" aria-label="Settings" title="Settings" onClick={props.onOpenSetup}>
             <Gear />
           </Button>
         )}

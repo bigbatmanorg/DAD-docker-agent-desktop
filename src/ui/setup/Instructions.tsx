@@ -108,9 +108,9 @@ export function Instructions({ folder }: { folder: string | null }) {
   const loadedLast = record ? new Set(record.loaded.map((l) => l.path)) : null;
   return (
     <section className="flex flex-col gap-2" aria-label="Instructions">
-      <div className="flex items-center gap-2 font-medium">
+      <h3 className="flex items-center gap-2 text-[13px] font-semibold">
         <FileText className="size-4 text-muted-foreground" /> Instructions
-      </div>
+      </h3>
       <p className="text-xs text-muted-foreground">
         The built-in agents read these files on every turn, from the most general to the most specific; when two disagree, the later one wins.
         A copy of a file already loaded is left out. Rules an agent saves for you appear in a card you apply.

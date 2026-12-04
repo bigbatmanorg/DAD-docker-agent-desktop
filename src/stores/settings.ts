@@ -7,6 +7,7 @@ import { parseAgentModels, type AgentModels } from '../runtime/models.ts';
 import { migrateProvider, parseDefaultModel, parseLegacyProvider, parseProviders, type ProviderEntry } from '../runtime/providers.ts';
 import { parseInstructionSources } from '../runtime/instructions.ts';
 import { parseSearchUrl } from '../runtime/websearch.ts';
+import { parseAccent, type Accent } from '../runtime/accent.ts';
 
 export type { ProviderEntry } from '../runtime/providers.ts';
 
@@ -55,6 +56,8 @@ export interface Settings {
   defaultAgent: string;
   recentFolders: string[];
   theme: 'system' | 'light' | 'dark';
+  /** The accent preset (0.8 milestone 22); blue is the look before it. */
+  accent: Accent;
   workspace: Workspace;
   chatView: ChatView;
   genUi: GenUi;
@@ -73,6 +76,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultAgent: 'assistant',
   recentFolders: [],
   theme: 'system',
+  accent: 'blue',
   workspace: { folders: [], collapsed: [] },
   chatView: DEFAULT_CHAT_VIEW,
   genUi: DEFAULT_GEN_UI,
@@ -106,6 +110,7 @@ export function parseSettings(text: string | null): Settings {
     defaultAgent: typeof raw.defaultAgent === 'string' && raw.defaultAgent ? raw.defaultAgent : DEFAULT_SETTINGS.defaultAgent,
     recentFolders: Array.isArray(raw.recentFolders) ? raw.recentFolders.filter((x): x is string => typeof x === 'string').slice(0, MAX_RECENT) : [],
     theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : 'system',
+    accent: parseAccent(raw.accent),
     workspace: parseWorkspace(raw.workspace),
     chatView: parseChatView(raw.chatView),
     genUi: parseGenUi(raw.genUi),

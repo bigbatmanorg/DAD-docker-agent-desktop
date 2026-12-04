@@ -1,4 +1,4 @@
-import { app, events, os } from '@neutralinojs/lib';
+import { app, events, filesystem, os } from '@neutralinojs/lib';
 import { exists } from './fs.ts';
 import { basename, join } from './paths.ts';
 import { quotePath } from './shell.ts';
@@ -10,6 +10,17 @@ export function exitApp(): Promise<void> {
 /** Runs handler when the user closes the window (exitProcessOnClose is false). */
 export function onWindowClose(handler: () => void): void {
   void events.on('windowClose', handler);
+}
+
+/**
+ * Calls onFile with the file name whenever a file in dir is added, changed or moved (Neutralino's
+ * folder watcher; milestone 22 uses it for settings.json changed by another window).
+ */
+export async function watchFolder(dir: string, onFile: (name: string) => void): Promise<void> {
+  const id = await filesystem.createWatcher(dir);
+  void events.on('watchFile', (e: CustomEvent<{ id: number; filename?: string }>) => {
+    if (e.detail?.id === id && e.detail.filename) onFile(e.detail.filename);
+  });
 }
 
 /**

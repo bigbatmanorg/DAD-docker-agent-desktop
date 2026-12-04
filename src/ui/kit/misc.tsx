@@ -69,3 +69,15 @@ export function EmptyState({ icon, title, children, action }: { icon?: React.Rea
 export function Spinner({ className }: { className?: string }) {
   return <span role="status" aria-label="Loading" className={cn('inline-block size-3.5 animate-spin rounded-full border-2 border-current border-r-transparent', className)} />;
 }
+
+/** A Settings section (milestone 22): icon and heading, then the section's own content. */
+export function SettingsSection({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2" aria-label={title}>
+      <h3 className="flex items-center gap-2 text-[13px] font-semibold [&_svg]:size-4 [&_svg]:text-muted-foreground">
+        {icon} {title}
+      </h3>
+      {children}
+    </section>
+  );
+}

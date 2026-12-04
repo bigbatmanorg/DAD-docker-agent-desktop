@@ -3,7 +3,7 @@
 // "Add provider" opens a searchable gallery of every provider docker-agent can run, grouped, and
 // choosing one opens the form its setup needs. The first-run setup is the same gallery. A typed key
 // is kept only in the form's state until it is saved, then cleared.
-import { ChevronDown, Cpu, ExternalLink, Search } from 'lucide-react';
+import { ChevronDown, Cpu, ExternalLink, Search, Server } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { getEnv } from '../../platform/env.ts';
 import { join } from '../../platform/paths.ts';
@@ -596,9 +596,9 @@ export function Providers({ settings, savedKeys, onSave, onCancel, more }: Provi
   };
   return (
     <section className="flex flex-col gap-4" aria-label="Providers">
-      <div>
-        <h2 className="text-lg font-semibold">Providers</h2>
-        <p className="text-muted-foreground">Every provider's models can be chosen per chat. Keys and sign-ins are stored in private files in DAD's folder.</p>
+      <div className="flex flex-col gap-1">
+        <h3 className="flex items-center gap-2 text-[13px] font-semibold"><Server className="size-4 text-muted-foreground" /> Providers</h3>
+        <p className="text-xs text-muted-foreground">Every provider's models can be chosen per chat. Keys and sign-ins are stored in private files in DAD's folder.</p>
       </div>
       <ul className="flex flex-col gap-2">
         {settings.providers.map((p) => (

@@ -2,7 +2,9 @@
 import { filesystem, init } from '@neutralinojs/lib';
 import { createRoot } from 'react-dom/client';
 import { log, rotateLog } from './log.ts';
-import { onWindowClose, exitApp } from './platform/app.ts';
+import { onWindowClose, exitApp, watchFolder } from './platform/app.ts';
+import { applyAppearance } from './ui/appearance.ts';
+import type { Accent } from './runtime/accent.ts';
 import { pickFolder } from './platform/dialogs.ts';
 import { isDirectory, list, remove } from './platform/fs.ts';
 import { basename, canonicalFolder, dadHome, isAbsolute, isWindows, join, projectKey } from './platform/paths.ts';
@@ -29,7 +31,7 @@ import { savedKeyNames, updateKeys } from './runtime/secrets.ts';
 import { providersConfigured, type KeyChanges, type ProviderSettings } from './runtime/providers.ts';
 import { Supervisor } from './runtime/supervisor.ts';
 import { ProjectRuntime, StartError, type StartResult } from './runtime/project-runtime.ts';
-import { addRecentFolder, addWorkspaceFolder, useSettings, workspaceWith, type Settings, type Workspace } from './stores/settings.ts';
+import { addRecentFolder, addWorkspaceFolder, parseSettings, settingsPath, useSettings, workspaceWith, type Settings, type Workspace } from './stores/settings.ts';
 import { useWorkspace, type WorkspaceActions } from './stores/workspace.ts';
 import { removeFromSidebar, setFolderCollapsed, type FolderOps } from './runtime/folder-ops.ts';
 import { openNewWindow } from './platform/app.ts';
@@ -850,6 +852,36 @@ async function closeWindow(force = false): Promise<void> {
   await exitApp();
 }
 
+/**
+ * Light/dark and the accent (milestone 22): painted now, on every settings change of this window,
+ * on a system scheme change, and when another window writes settings.json (only these two fields
+ * are taken from it; the rest of this window's settings stay as they are).
+ */
+async function watchAppearance(home: string): Promise<void> {
+  const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+  const paint = () => {
+    const s = useSettings.getState().settings;
+    applyAppearance(document.documentElement, s.theme, s.accent, !!mq?.matches);
+  };
+  paint();
+  useSettings.subscribe(paint);
+  mq?.addEventListener?.('change', paint);
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const reread = async () => {
+    const s = parseSettings(await readText(settingsPath(home)).catch(() => null));
+    const cur = useSettings.getState().settings;
+    if (s.theme !== cur.theme || s.accent !== cur.accent) {
+      useSettings.setState({ settings: { ...cur, theme: s.theme, accent: s.accent } });
+      await log(`appearance: ${s.theme}, ${s.accent} (changed in another window)`);
+    }
+  };
+  await watchFolder(home, (name) => {
+    if (name !== 'settings.json') return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => void reread(), 150);
+  }).catch((e) => log(`appearance: no settings watch (${errText(e)})`));
+}
+
 async function main(): Promise<void> {
   init();
   if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark');
@@ -866,6 +898,10 @@ async function main(): Promise<void> {
     onCloseSetup: () => ui().set({ setupOpen: false }),
     onSaveProviders: saveProviders,
     onSaveSearchUrl: setSearchUrl,
+    onSaveAppearance: async (patch: { theme?: 'system' | 'light' | 'dark'; accent?: Accent }) => {
+      await useSettings.getState().update(patch);
+      await log(`appearance: ${JSON.stringify(patch)}`);
+    },
   };
   function Root() {
     const phase = useStartup((s) => s.phase);
@@ -918,6 +954,7 @@ async function main(): Promise<void> {
   startupDeferred = status.kind === 'deferred';
 
   await useSettings.getState().load(await dadHome());
+  await watchAppearance(await dadHome());
 
   // 2. Folders: `dad <folder>` adds that folder to the window's list (on the first start of 0.4
   // the list is that folder only) and focuses it.

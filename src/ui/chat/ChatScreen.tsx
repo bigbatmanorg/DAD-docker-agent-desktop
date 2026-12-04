@@ -10,12 +10,15 @@ import { useConversations } from '../../stores/conversations.ts';
 import { useRuntime } from '../../stores/runtime.ts';
 import type { KeyChanges, ProviderSettings } from '../../runtime/providers.ts';
 import { useSettings } from '../../stores/settings.ts';
+import type { Accent } from '../../runtime/accent.ts';
+import type { Theme } from '../appearance.ts';
 import { useStartup } from '../../stores/startup.ts';
 import { Button } from '../kit/button.tsx';
 import { Dialog, DialogContent, DialogTitle } from '../kit/dialog.tsx';
 import { TooltipProvider } from '../kit/menu.tsx';
 import { EmptyState } from '../kit/misc.tsx';
 import { Providers } from '../setup/Providers.tsx';
+import { Appearance } from '../setup/Appearance.tsx';
 import { Instructions } from '../setup/Instructions.tsx';
 import { WebSearch } from '../setup/WebSearch.tsx';
 import { ConversationView } from './ConversationView.tsx';
@@ -28,6 +31,7 @@ export interface ChatScreenProps {
   onOpenSetup(): void;
   onCloseSetup(): void;
   onSaveProviders(next: ProviderSettings, keys: KeyChanges): Promise<void>;
+  onSaveAppearance(patch: { theme?: Theme; accent?: Accent }): Promise<void>;
   onSaveSearchUrl(url: string): Promise<'done' | 'cancelled'>;
 }
 
@@ -59,7 +63,7 @@ export function ChatScreen(props: ChatScreenProps) {
               onClick={() => (view === 'canvas' ? setView('chats') : showCanvas())}>
               <LayoutTemplate />
             </Button>
-            <Button size="icon-sm" variant="ghost" aria-label="Settings" title="Providers" onClick={props.onOpenSetup}>
+            <Button size="icon-sm" variant="ghost" aria-label="Settings" title="Settings" onClick={props.onOpenSetup}>
               <Gear />
             </Button>
             <AboutButton />
@@ -86,7 +90,9 @@ export function ChatScreen(props: ChatScreenProps) {
       </div>
       <Dialog open={setupOpen} onOpenChange={(o) => (o ? props.onOpenSetup() : props.onCloseSetup())}>
         <DialogContent wide>
-          <DialogTitle className="sr-only">Settings</DialogTitle>
+          <DialogTitle className="text-lg font-semibold">Settings</DialogTitle>
+          <Appearance onSave={props.onSaveAppearance} />
+          <div className="border-t pt-4" />
           <Providers settings={settings} savedKeys={savedKeys} onSave={props.onSaveProviders} onCancel={props.onCloseSetup}
             more={<div className="flex flex-col gap-4"><WebSearch onSave={props.onSaveSearchUrl} /><div className="border-t pt-4"><Instructions folder={selected?.folder ?? null} /></div></div>} />
         </DialogContent>
