@@ -767,6 +767,17 @@ Checked on 2026-12-04 in the pinned source and with the real runtime
   `.dad/canvas/` or `.dad\canvas\`, and `edit_file:path=*app.openui` matches any path ending in
   `app.openui`. **[source]** **[run]**
 
+## Sub-agent transfers (0.8 milestone 26)
+
+**[run]** in `test/integration/canvas-team.test.ts`, source in `pkg/runtime` of the pinned tag:
+a `transfer_task` starts a fresh session for the sub-agent. Its system text ends with "You are a
+member of a team of agents…" and the `<task>` and `<expected_output>`; its only user message is
+"Please proceed." (it does not see the parent's conversation). It uses its own agent's toolsets and
+inherits the parent's approvals and permissions. Delegation depth is capped at 10 and cycles are
+refused. Several `transfer_task` calls in one batch run in parallel, and `stream_started` of a
+sub-session carries no parent session id: DAD matches it to the running `transfer_task` call that
+names its agent.
+
 ## Windows
 
 - Release assets include `docker-agent-windows-amd64.exe` (raw binary, about 140 MB). There is no

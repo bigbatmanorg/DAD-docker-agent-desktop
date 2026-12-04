@@ -2621,7 +2621,7 @@ model), which need the user.
 - Open: the real checks of milestones 23 (a key provider with the user's key) and 24 (the user's
   own global instruction file with a real model); layout not verified on Windows.
 
-## Milestone 25 — Self-contained, checked app canvas (2026-12-04, built, not released)
+## Milestone 25 — Self-contained, checked app canvas (2026-12-04, ships in 0.8.1)
 
 Approved by the user on 2026-12-04 ("Yes, build 25"; `check_canvas` without asking: "Yes, no
 asking"). Commits `9031432`…`7460e66` plus this report, pushed to `master`; no release.
@@ -2680,3 +2680,65 @@ were checked with the real runtime in the integration test, not saved as a separ
 fixture; the Windows integration tests used the lab's Chocolatey uv 0.13.9, not the pinned
 0.13.12 the app downloads. Model quality left as is: run 5's script labelled MB as "GB", and
 run 6 defined a Refresh button it did not place (the app refreshes every 10 s).
+
+## Milestone 26 — Canvas agent team (2026-12-04, ships in 0.8.1)
+
+Approved by the user on 2026-12-04 ("Yes, build 26"). Then the user asked to stop polishing and to
+push and publish ("make it work simple way and then push it and publish it"), so milestones 25 and
+26 ship together as 0.8.1. Commits `006bbef`, `630cf85`, `825a355` and this report.
+
+Done: three built-in agents generated from `src/runtime/canvas-team.ts` (`npm run gen:agents`) into
+`assistant.yaml` and `team.yaml`: `canvas` (lead: CANVAS.md, the spec with a sample JSON, the two
+transfers, the final `check_canvas` and the link), `canvas-backend` (the script) and
+`canvas-frontend` (app.openui, then `check_canvas`), each with only `dad-mcp canvas-tools`.
+`assistant` and the `team` lead transfer app requests to `canvas`; "Fix with agent" asks the
+folder's agent to hand the fix to `canvas`.
+
+Facts (pinned docker-agent source, confirmed by the integration test on the real runtime): a
+transferred agent starts a fresh session whose system text carries the `<task>` and expected
+output and whose only user message is "Please proceed."; it uses its own toolsets; it inherits the
+parent's approvals; `transfer_task` itself runs without asking; several transfers in one batch run
+in parallel; the stream's `stream_started` carries no parent session id.
+
+Design changes, each the smallest that keeps the design:
+
+1. Contract first: `check_canvas` runs only scripts a Query uses (the user's choice for milestone
+   25), so the backend cannot check its script before app.openui exists. Both specialists work to
+   the lead's sample; the frontend's check compares with the real output.
+2. "Fix with agent" keeps the folder's agent and names `canvas` in the text (a per-chat team
+   member as target is a larger change).
+3. No memory toolset for the canvas agents; `test/memory.test.ts` counts them apart.
+
+GUI findings with the dev model:
+
+- G1: two parallel transfers showed the second specialist inside the first one's delegation
+  (a new session took the top of the stack as its parent). Fixed in `src/client/reducer.ts`: a
+  new sub-session claims the running `transfer_task` call naming its agent. Test in
+  `test/reducer.test.ts`; seen fixed in the GUI (run 3: both specialists side by side under
+  `canvas`).
+- G2: `check_canvas` said ok while app.openui called `@String`, which the window evaluates to null
+  (the write card already warned). Fixed: `check_canvas` names unknown `@functions`, from a list
+  generated from the parser (`bridge/openui-calls.json`, `builtinCalls()`); Go test and a test
+  that the list is fresh.
+- G3 (open): in run 3 `canvas-backend` also tried to write app.openui; the user rejected the card
+  with a reason and the run went on. Not fixed by the user's decision to ship.
+
+Real runs, same request as milestone 25 ("an app I can refresh any time to see the current RAM
+and processor use of this machine"):
+
+| Run | Through | Time | Cards | Requests | Context at end per agent |
+|---|---|---|---|---|---|
+| M25 run 6 | single agent | about 2:02 | 3 | about 7 | about 38k |
+| 1 | `assistant` | about 2:10 | 3 | 14 | root 27.7k, lead 9.5k, backend 8.4k, frontend 12.3k |
+| 2 | `team` lead | about 5:47 | 3 | 17 | root 25.2k, lead 18.2k, backend 14.6k, frontend 18.6k |
+
+Runs 1 and 2 gave working apps with live data. Choice: keep the team. Each agent works with a
+smaller context, the user approves the same three cards, and time through `assistant` is the
+same. Run 3 checked G1 and G2 and was stopped after the frontend's card.
+
+Checks: typecheck clean; unit tests 89 files, 804 passed; Go tests passed; integration suite on
+Linux 32 files, 117 passed (real runtime); the release CI runs both systems.
+
+Not verified: a separate Windows real check (no model there) and layout on Windows; G3; the
+team lead's own chat answer in run 2 embedded an OpenUI block of which 3 parts could not be shown
+(not looked into).

@@ -737,11 +737,14 @@ is hidden; after a change the next reads start at once. Form and `$state` values
 or computed tool names) open a chat in the folder with the text in the message box. The approval
 card of a write to an `.openui` file lists what keeps the program from showing. **Save as canvas**
 on a chat's OpenUI block asks for a title, a folder name and a layer and writes a new app canvas
-without tools. `assistant` and the `team` lead have one instruction line: a request for an app,
-dashboard, monitor or widget (not code for the folder's project), or live data, goes into an app
-canvas built after `app_canvas_guide`, its backend as the canvas's own `tools/<name>.py`, all
-written with `write_canvas_file`, then `check_canvas` until it says ok (milestone 25,
-section 3.4l). The guide starts with the one glue rule (a script prints one JSON object; the
+without tools. `assistant` and the `team` lead transfer a request for an app, dashboard, monitor
+or widget (not code for the folder's project), or live data, to the built-in `canvas` agent
+(milestone 26). `canvas` writes `CANVAS.md` and a spec with a sample JSON object, transfers it to
+`canvas-backend` (writes `tools/<name>.py`) and `canvas-frontend` (writes `app.openui`, then
+`check_canvas` until it says ok), checks once more and answers with the `canvas:` link. The three
+agents are generated into `assistant.yaml` and `team.yaml` from `src/runtime/canvas-team.ts`
+(`npm run gen:agents`) and have only `dad-mcp canvas-tools`. `check_canvas` also names unknown
+`@functions` (`bridge/openui-calls.json`, generated from the parser). The guide starts with the one glue rule (a script prints one JSON object; the
 program reads only its keys), the steps and one complete example. The grant also covers the
 text of the canvas's own scripts: a changed script asks again. The builder has the canvas tools
 too, so it can stage a script tool and then write a canvas that uses it (that write asks on its

@@ -244,6 +244,7 @@ every accent; each preset passes the WCAG AA contrast checks in light and dark.
 |---|---|
 | `assistant` | default single agent: files, shell, todo list, web fetch |
 | `team` | a lead that plans and delegates to `coder`, `reviewer` and `researcher` |
+| `canvas` | used by `assistant` and `team` for app canvases: a lead with `canvas-backend` (the Python script) and `canvas-frontend` (the interface) |
 
 Add your own agents as docker-agent YAML files:
 

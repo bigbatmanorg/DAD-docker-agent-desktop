@@ -2006,8 +2006,9 @@ model in the installed 0.8.0:
 > assistant and the coding team, which send it a specification.
 
 Planned on 2026-12-04 ("Yes, add both"). Milestone 25 was approved for building the same day ("Yes,
-build 25"), with a commit and a push to `master` and no release; milestone 26 and the release
-version are still to be decided with the user.
+build 25"), with a commit and a push to `master` and no release. Milestone 26 was approved the
+same day ("Yes, build 26"); the user then asked to push and publish both without further polish
+("make it work simple way and then push it and publish it"): they ship as 0.8.1.
 
 **What went wrong (the user's two chats, read 2026-12-04).** Request: "an app I can refresh any
 time to see RAM and processor use". The assistant (dev model) spent about 50k input tokens, with
@@ -2034,8 +2035,8 @@ error. Milestone 25 fixes that; milestone 26 adds the team on top.
 
 | Milestone | Version | Status |
 |---|---|---|
-| 25. Self-contained, checked app canvas | to be decided | built and pushed 2026-12-04, not released |
-| 26. Canvas agent team | to be decided | planned 2026-12-04 |
+| 25. Self-contained, checked app canvas | 0.8.1 | built and pushed 2026-12-04 |
+| 26. Canvas agent team | 0.8.1 | built and pushed 2026-12-04 |
 
 ### Milestone 25 — Self-contained, checked app canvas
 
@@ -2177,22 +2178,41 @@ Steps:
    agents have no `filesystem` or `shell` toolset.
 3. "Fix with agent" target change; component test.
 
+As built (2026-12-04; reasons in `docs/PROGRESS.md`):
+
+- **Contract first.** `check_canvas` runs only scripts a Query uses, so the backend cannot see its
+  output before `app.openui` exists. The lead's spec carries a sample JSON object; backend and
+  frontend both work to that sample (in parallel when the model sends both transfers at once),
+  and the frontend's `check_canvas` compares the app against the script's real output.
+- **"Fix with agent"** opens the chat with the folder's agent as before; its text asks it to hand
+  the fix to `canvas`. A per-chat team member as target would be a larger change.
+- The three canvas agents have no memory toolset (canvas tools only).
+
 Done when:
 
-- [ ] Unit and component tests above; `npm run typecheck`, `npm test`.
-- [ ] Integration test (scripted mock model): the assistant transfers to `canvas`; `canvas`
-      transfers to `canvas-backend` and `canvas-frontend` in turn; the request each specialist
-      received carries the spec (and the real output for the frontend); the canvas folder holds
-      the three files and nothing else was written.
-- [ ] Real check with the dev model, the same request as milestone 25, through `assistant` and
-      through the `team` lead: a working app; turns and tokens recorded and compared with
-      milestone 25's single-agent run. If the team is not better there, the lead writes both
-      files itself and calls the specialists only when `check_canvas` fails; record the choice.
-- [ ] Linux GUI check: the transfer shown in the activity view, the write cards of each
-      specialist, the finished app.
+- [x] Unit and component tests above; `npm run typecheck`, `npm test`. Evidence: typecheck clean;
+      89 files, 804 tests passed; Go tests passed (`test/canvas-team.test.ts` pins the entries
+      and that the canvas agents have only `dad-mcp canvas-tools`).
+- [x] Integration test (scripted mock model): `test/integration/canvas-team.test.ts` on the real
+      runtime: transfers root → `canvas` → `canvas-backend`, `canvas-frontend`; each specialist's
+      request carries the spec and sample in `<task>` with "Please proceed." as its only user
+      message and only the six canvas tools; only the three `write_canvas_file` calls asked; the
+      canvas holds exactly its three files; the project folder is unchanged.
+- [x] Real check with the dev model, same request as milestone 25. Through `assistant`: about
+      2:10, 3 cards, 14 model requests, largest context 27.7k (root), the specialists 8–12k;
+      a working app with live data (16 cores, 31.2 GB). Through the `team` lead: about 5:47,
+      3 cards, 17 requests, contexts 15–25k, a working app. Milestone 25's single agent: about
+      2:02, 3 cards, about 7 requests at about 38k context each. Choice: keep the team (smaller
+      contexts per agent, same cards, similar time through `assistant`).
+- [x] Linux GUI check: the transfer and the two parallel delegations in the activity view (after
+      fix G1), each specialist's write card, the finished app with data.
 
-Check on Windows: the same request through `assistant` with a built copy; layout not verified on
-Windows.
+Open (not fixed, recorded for later): G3, in one run `canvas-backend` also tried to write
+`app.openui`; the card showed it and the user can reject it (done in the check). The canvas tools
+do not limit which files each specialist writes.
+
+Check on Windows: not run separately for this milestone; the release CI runs the unit and
+integration suites on Windows. Layout not verified on Windows.
 
 Out of scope: a separate "glue" agent (`check_canvas` is the glue), canvas tools calling the
 user's other MCP servers (still an "After" candidate), apps with more than one page.
