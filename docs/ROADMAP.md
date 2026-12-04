@@ -2104,9 +2104,10 @@ Done when:
 Check on Windows: a canvas tool in a global canvas and in a project folder with spaces; CRLF
 scripts; `check_canvas` with a script that times out; layout not verified on Windows.
 
-Decision needed from the user: whether `check_canvas` runs without asking. It runs only scripts
-the user has already approved on a write card; if it asks, every build loop stops for a click.
-Recommended: runs without asking (a new rule 9 exception, recorded with its date).
+Decision (2026-12-04, the user: "Yes, no asking"): `check_canvas` runs without asking, for every
+agent that has the canvas tools. It runs only the canvas's own scripts, which reached the folder
+through a write card the user approved, and only those used by a Query. A new exception to
+`CLAUDE.md` rule 9; step 2 pins it with a test of the allow lists.
 
 ### Milestone 26 — Canvas agent team
 

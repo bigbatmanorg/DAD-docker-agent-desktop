@@ -14,7 +14,7 @@ canvas in `.dad/canvas/`, interface polish and an accent colour setting, every d
 provider in a searchable gallery, and instruction files). The real checks of milestones 23 and 24
 are still open and need the user. Milestones 25 (self-contained, checked app canvas) and 26 (canvas
 agent team) were planned on 2026-12-04 after a failed real app canvas build; they are not yet
-approved for building, and milestone 25 has an open decision for the user. "After 0.6"
+approved for building. "After 0.6"
 in `docs/ROADMAP.md` lists further candidates, to be planned with the user. Finished plans are also in
 `docs/ROADMAP-0.2.md`, `docs/ROADMAP-0.3.md` and `docs/ROADMAP-0.4.md`.
 
@@ -96,7 +96,9 @@ Headless GUI run and screenshot: see "Checks used in every milestone" in `docs/R
    decided the same day: `web_search` through the user's SearXNG runs without asking (roadmap
    milestone 19); `fetch` still asks. A fifth, decided the same day: `stage_instruction` runs
    without asking for `assistant` and the `team` lead as it does in the builder (roadmap milestone
-   24); it only stages, and the instruction file changes only when the user clicks Apply. This rule is about DAD's own users approving its agents'
+   24); it only stages, and the instruction file changes only when the user clicks Apply. A sixth, decided the same day: `check_canvas`
+   (roadmap milestone 25) runs without asking; it runs only a canvas's own Query scripts, which
+   reached the canvas through a write card the user approved. This rule is about DAD's own users approving its agents'
    tool calls, not about how Claude works on this repository (see "Working style"). Any new
    exception is decided by the user and recorded here with its date; approval cards show what
    will change (path, diff).
