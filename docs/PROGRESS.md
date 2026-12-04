@@ -2240,3 +2240,74 @@ Script tools section shows the script, "used by assistant", and Delete asks.
 
 Not verified yet: the "Check on Windows" lists (run with the 0.8.0 candidate on the lab machine);
 a changed global agent reaches other folders' runtimes only at their next restart.
+
+## Milestone 18 — Browser use and computer use (2026-12-04, ships in 0.8.0)
+
+Done: agent-browser v0.45.0 and agent-desktop v1.4.0 pinned in `src/tools.lock.json` (sha256 of
+both systems' assets; agent-desktop's archive unpacked with `fetch --extract a,b`), downloaded at a
+window's first runtime start into `DAD_HOME/runtime/<tool>-<tag>/`, then Chrome for Testing in the
+background (`dad-bridge browser-install`). Both serve MCP tools to `assistant` and the team's
+`coder` (browser and desktop) and `researcher` (browser), deferred, with DAD's rules in
+`_dad/computer-use.md`, the inline skills `browser-use` and `computer-use`, the look-only tools in
+`permissions.allow` and deny rules for the arguments that would fetch or write. The bridge closes
+the folder's browser session when its runtime stops. Screenshots show as thumbnails in tool
+details; the doctor has "Browser use" and "Computer use" lines; the overview has Browser and
+Computer chips; the builder knows both entries. The `team` members' role texts moved from inline
+`instruction` into `_dad/coder.md`, `reviewer.md` and `researcher.md`, because docker-agent refuses
+`instruction` next to `instruction_file`.
+
+Design changes (rule 3), each recorded in `docs/DOCKER-AGENT-FACTS.md` and architecture 3.4j:
+
+- **Bare commands on PATH**, as for `dad-mcp` (milestones 16 and 17): `command: agent-browser`, not
+  `${env.DAD_AGENT_BROWSER}`. agent-browser's `mcp` has no `--session` flag; the session comes from
+  `AGENT_BROWSER_SESSION`, which DAD sets per window and folder.
+- **No shared profile.** `DAD_HOME/engine/browser/profile` would be one profile for every session,
+  and parallel folders would fight over it. Each session runs with agent-browser's temporary
+  profile; `HOME` under `DAD_HOME/engine/browser` keeps Chrome for Testing and Chrome's own files
+  out of the user's home folder.
+- **Skills are not taken from the binaries.** agent-browser's program does not contain its skills
+  ("Skills directory not found"), so DAD ships an inline `browser-use` skill adapted from its
+  `core` skill (Apache-2.0, credited). agent-desktop serves its own version-matched guides through
+  the `desktop_skills_get` tool (look-only); the inline `computer-use` skill points there.
+- **Deny rules next to the allow list.** `agent_browser_read` with a `url` fetches without opening
+  (like `fetch`, which asks), and screenshot `path`/`screenshotDir`/`output_path` write files where
+  the model chooses. docker-agent's patterns cannot say "without this argument", so those calls are
+  refused. They are written `arg=[^<]*`: the GUI check showed models send unused arguments as
+  `null`, which docker-agent matches as `<nil>`, and `arg=*` refused a plain screenshot.
+- **docker-agent's own installer.** With a command missing from `PATH`, docker-agent downloads the
+  package of that name from the aqua registry into `~/.cagent/tools` (seen in the fact check). The
+  entries carry `version: "false"`, and DAD sets `DOCKER_AGENT_TOOLS_DIR` under
+  `DAD_HOME/engine/tools` for other agents.
+- **No toolset `name`.** A `name` prefixes every tool name (`browser_agent_browser_open`), which
+  broke the allow list; the entries have none.
+- **Text is not passed with `--stdin`.** Through MCP the text travels in the JSON-RPC request, not
+  on a command line, so rule 6 holds without it.
+- The Linux test display needs a window manager (openbox, installed from Debian packages):
+  without one agent-desktop reports "native window type could not be proven".
+
+Found by the GUI check with the dev model, and changed in the instructions: the model filled every
+optional argument (`allowedDomains: []`, `restore: "false"`, `session: "default"`), which agent-browser
+rejects or which made later opens fail; `search_tool` found nothing for sentence-long queries
+(fuzzy subsequence match). `_dad/computer-use.md` and both skills now say to pass only the needed
+arguments, to add tools by exact name, and not to work around a refused call with the shell.
+
+A mistake in the check: one approval loop approved every card, including ten `shell` calls the
+model made after `agent_browser_open` failed. I read all of them afterwards in `sessions.db`: they
+only read (`env | grep`, `ps`, `ls`/`find` of `.work/gui-m18` and a listing of the home folder,
+`cat` of the builder config) and ran `agent-browser open/screenshot/close` in the test folder;
+nothing was changed or deleted. Their output went to the dev model. Later loops approved only the
+expected browser tools and rejected the rest.
+
+Evidence: `go test ./...` (doctor lines, browser close, browser-install, extract); `npm run
+typecheck`; `npm test` (573 passed: allow and deny lists, entries, chips, thumbnails, tool
+images, environment); the Linux integration suite (98 passed, 24 files), with
+`computer-use.test.ts`: deferred tools found and added, open and click asked, snapshot and
+`get_text` not asked, the click changed the page, `read` with a URL refused, a screenshot with null
+arguments ran and returned a PNG while one with a path was refused, a rejected open never reached
+the page server, no process of the session left after the runtime stopped, and on the private
+display the GTK button found by snapshot and pressed after approval. GUI with the dev model:
+`.work/gui-m18/a4.png` (form filled and read back), `b4.png`/`b5.png` (thumbnail and full size),
+`c2.png` (windows listed), `d2.png` (doctor), `e1.png` (chips).
+
+Not verified yet: the "Check on Windows" list (with the 0.8.0 candidate; Chrome for Testing's
+folder layout on Windows, Notepad snapshot and typing, no process left after DAD quits); Wayland.

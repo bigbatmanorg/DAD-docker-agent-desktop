@@ -317,7 +317,8 @@ that folder in `DAD_MCP_DIR`; `serve` puts the `DAD_MCP_DIR` folders first on do
 The built-in agents drive a web browser and the desktop's applications through Vercel Labs'
 **agent-browser** and **agent-desktop**, each run by docker-agent as a stdio MCP server
 (`command: agent-browser`, `args: [mcp]`; `command: agent-desktop`, `args: [mcp]`; both
-`defer: true`). Both are pinned in `src/tools.lock.json` and downloaded (sha256 checked) into
+`defer: true` and `version: "false"`, which keeps docker-agent from downloading its own copy; no
+`name`, which would prefix every tool name). Both are pinned in `src/tools.lock.json` and downloaded (sha256 checked) into
 `DAD_HOME/runtime/<tool>-<tag>/` at the first runtime start of a window; their folders join
 `DAD_MCP_DIR`, so the bare names resolve on docker-agent's `PATH` as `dad-mcp` does (3.4i).
 After agent-browser is there, `dad-bridge browser-install --bin <agent-browser> --home <dir>`
@@ -341,7 +342,8 @@ on sign-in pages, CAPTCHAs and permission dialogs) are `_dad/computer-use.md`.
 
 The look-only tools run without asking (rule 9, section 9): `permissions.allow` names them one by
 one (`LOOK_ONLY_TOOLS`), and `permissions.deny` refuses the arguments that would make them do more
-(`agent_browser_read` with `url`, a screenshot `path`/`screenshotDir`/`output_path`). Images in a
+(`agent_browser_read` with `url`, a screenshot `path`/`screenshotDir`/`output_path`; written
+`arg=[^<]*` because models send unused arguments as null, which docker-agent matches as `<nil>`). Images in a
 tool result (`result.images`) show as thumbnails in the tool call's details. The doctor (3.4f)
 adds a "Browser use" and a "Computer use" line.
 

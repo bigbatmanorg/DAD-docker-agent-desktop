@@ -34,3 +34,16 @@ describe.each(['assistant.yaml', 'team.yaml'])('%s', (file) => {
 test('the builder file allows nothing of the browser or the desktop', () => {
   expect(readFileSync('resources/agents/builder.yaml', 'utf8')).not.toMatch(/agent_browser_|desktop_/);
 });
+
+describe.each(['assistant.yaml', 'team.yaml'])('%s browser and desktop entries', (file) => {
+  test('run only the pinned copies and keep their tool names', () => {
+    const text = readFileSync(`resources/agents/${file}`, 'utf8');
+    const entries = [...text.matchAll(/- type: mcp\n((?: {8}.*\n)+)/g)].map((m) => m[1]!).filter((e) => /command: agent-(browser|desktop)/.test(e));
+    expect(entries.length).toBeGreaterThan(0);
+    for (const e of entries) {
+      expect(e).toMatch(/version: "false"/); // docker-agent never downloads its own copy
+      expect(e).not.toMatch(/^ {8}name:/m); // a toolset name would prefix every tool name
+      expect(e).toMatch(/defer: true/);
+    }
+  });
+});

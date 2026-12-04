@@ -43,6 +43,23 @@ Available toolsets (use only what the job needs):
       url: https://example.com/mcp    # a remote server; OAuth sign-in happens in DAD
   ```
   Options for any toolset: `tools: [a, b]` keeps only those tools; `defer: true` hides the tools behind `search_tool` / `add_tool` so they load only when needed (use it for servers with many tools).
+- Browser use and computer use: DAD ships Vercel Labs' agent-browser (drives a web browser) and agent-desktop (reads and operates desktop apps through the accessibility tree). To give an agent one or both, copy these entries exactly; do not add a `name` (it would rename every tool) and keep `version: "false"` (only DAD's pinned copy runs):
+  ```yaml
+  - type: mcp
+    command: agent-browser
+    args: [mcp]
+    version: "false"
+    env:
+      HOME: ${env.DAD_BROWSER_HOME}
+      USERPROFILE: ${env.DAD_BROWSER_HOME}
+    defer: true
+  - type: mcp
+    command: agent-desktop
+    args: [mcp]
+    version: "false"
+    defer: true
+  ```
+  Also add `_dad/computer-use.md` to the agent's `instruction_file` list (DAD's rules for both), and, if the user wants looking to run without asking, a `permissions` block like the one in the built-in `assistant` file (`read_agent` with name `assistant` shows it): the look-only tools in `allow`, one by one, and its `deny` rules. Never put a tool that clicks, types, opens or reads the clipboard into `allow`.
 - After staging an agent with a new MCP server, call `list_toolsets` with `staged: true` to see that it starts and which tools it has; report the tool names. A server that needs a key the user has not saved yet cannot start before Apply: say that its tools are checked after Apply.
 
 ## Script tools

@@ -57,7 +57,9 @@ export const LOOK_ONLY_TOOLS = [
  * Arguments that would make a look-only tool do more than look: reading a URL fetches it (like
  * `fetch`, which asks), and a screenshot path writes a file where the model chooses. docker-agent's
  * patterns cannot say "without this argument", so these calls are refused (deny wins over allow).
+ * Models send unused arguments as null, which docker-agent matches as the text "<nil>"; `[^<]*`
+ * (a value not starting with "<") leaves those calls alone.
  */
 export const LOOK_ONLY_DENY = [
-  'agent_browser_read:url=*', 'agent_browser_screenshot:path=*', 'agent_browser_screenshot:screenshotDir=*', 'desktop_screenshot:output_path=*',
+  'agent_browser_read:url=[^<]*', 'agent_browser_screenshot:path=[^<]*', 'agent_browser_screenshot:screenshotDir=[^<]*', 'desktop_screenshot:output_path=[^<]*',
 ] as const;

@@ -1121,7 +1121,7 @@ use, `defer: true` checked).
 
 | Milestone | Version | Status |
 |---|---|---|
-| 18. Browser use and computer use | 0.8.0 | planned |
+| 18. Browser use and computer use | 0.8.0 | built; Windows check pending |
 | 19. Web search through the user's SearXNG | 0.8.0 | planned |
 
 ### Milestone 18 — Browser use and computer use (0.8.0)
@@ -1171,14 +1171,19 @@ Design (update architecture sections 3, 5, 7, 9 and 10 in the first commit):
 - **Toolsets in the built-in agents**, both deferred so 50+ tools do not flood the context:
   ```yaml
   - type: mcp
-    command: ${env.DAD_AGENT_BROWSER}      # set at every runtime start, like DAD_BRIDGE
-    args: [mcp, --session, ${env.DAD_BROWSER_SESSION}]
+    command: agent-browser     # DAD's pinned copy, first on PATH (docker-agent does not expand
+    args: [mcp]                #   ${env.…} in a command; the session comes from AGENT_BROWSER_SESSION)
+    version: "false"           # docker-agent never downloads its own copy
+    env: { HOME: ${env.DAD_BROWSER_HOME}, USERPROFILE: ${env.DAD_BROWSER_HOME} }
     defer: true
   - type: mcp
-    command: ${env.DAD_AGENT_DESKTOP}
+    command: agent-desktop
     args: [mcp]
+    version: "false"
     defer: true
   ```
+  (As built; the first plan used `${env.DAD_AGENT_BROWSER}` and `--session`, which docker-agent and
+  agent-browser do not accept. `docs/PROGRESS.md`, milestone 18.)
   Browser: `assistant`, and in `team` the `coder` (check a web app it builds) and the
   `researcher` (pages `fetch` cannot read). Desktop: `assistant` and the `team` `coder`.
   The `reviewer` and the team lead get neither. The user's own agents get them through the
@@ -1232,23 +1237,33 @@ Steps:
 
 Done when:
 
-- [ ] Unit, component and Go tests above; `npm run typecheck`, `npm test`.
-- [ ] Integration test (mock model scripted to call the tools, local test page served on
+- [x] Unit, component and Go tests above; `npm run typecheck`, `npm test`.
+- [x] Integration test (mock model scripted to call the tools, local test page served on
       `127.0.0.1`): the assistant opens the page, takes a snapshot, clicks a ref after approval,
       and reads the changed text; a denied call does not run; the browser session is gone after
       the runtime stops.
-- [ ] Integration test (mock model): `desktop_snapshot` of a test window lists its button;
+- [x] Integration test (mock model): `desktop_snapshot` of a test window lists its button;
       `desktop_click` after approval changes it.
-- [ ] Real check with the dev model: "open the test page, fill the form with `hello`, tell me
+- [x] Real check with the dev model: "open the test page, fill the form with `hello`, tell me
       what it says" with the assistant; "what windows are open" with computer use.
-- [ ] Unit test: the built-in files' allow list holds only the look-only names above.
-- [ ] Linux GUI check: a snapshot runs without a card, approval card for a browser click, screenshot thumbnail, doctor lines,
+- [x] Unit test: the built-in files' allow list holds only the look-only names above.
+- [x] Linux GUI check: a snapshot runs without a card, approval card for a browser click, screenshot thumbnail, doctor lines,
       overview chips.
 
 Check on Windows: both binaries downloaded and verified; Chrome for Testing installed under
 `DAD_HOME` (a path with spaces); a browser snapshot and click on the test page; a Notepad snapshot
 and a `type --stdin` into it; no browser or agent-desktop process left after DAD quits; layout not
 verified on Windows.
+
+Evidence (2026-12-04, Linux): `go test ./...`; `npm run typecheck`; `npm test` (573 passed);
+the integration suite (98 passed, 24 files) with `computer-use.test.ts` (4 tests, real
+docker-agent, pinned agent-browser 0.45.0 and agent-desktop 1.4.0, Chrome for Testing 158;
+desktop on a private Xvfb with D-Bus, AT-SPI, openbox and a GTK window). Dev model in the GUI
+(`.work/gui-m18/*.png`): the form page filled and read back ("Hello, hello! Your greeting is
+ready."), with cards for open, fill, click and close and none for snapshots; a screenshot without
+a card, its thumbnail and the full-size dialog; "which windows are open" answered from
+`desktop_list_windows` without a card; the doctor's two lines; Browser and Computer chips. What
+the checks changed is in `docs/PROGRESS.md`.
 
 Milestone 18 ends with a commit and a push; 0.8.0 is released after milestone 22.
 

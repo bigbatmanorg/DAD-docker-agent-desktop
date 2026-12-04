@@ -14,6 +14,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { toolImages } from '../../src/client/tool-images.ts';
 import { TurnController } from '../../src/client/turn.ts';
 import { computerUseEnv } from '../../src/runtime/computer-use.ts';
 import lock from '../../src/tools.lock.json';
@@ -108,12 +109,15 @@ describe.skipIf(!haveRuntime)('browser use', () => {
     const browse: MockScenario = {
       steps: [
         { kind: 'tools', calls: [{ name: 'search_tool', args: { query: 'browser' } }] },
-        { kind: 'tools', calls: ['open', 'snapshot', 'click', 'get_text', 'read'].map((n) => ({ name: 'add_tool', args: { name: `agent_browser_${n}` } })) },
+        { kind: 'tools', calls: ['open', 'snapshot', 'click', 'get_text', 'read', 'screenshot'].map((n) => ({ name: 'add_tool', args: { name: `agent_browser_${n}` } })) },
         { kind: 'tools', calls: [{ name: 'agent_browser_open', args: { url: siteUrl } }] },
         { kind: 'tools', calls: [{ name: 'agent_browser_snapshot', args: { interactive: true } }] },
         { kind: 'tools', calls: [{ name: 'agent_browser_click', args: {}, fromLastResult: { arg: 'selector', pattern: String.raw`Change it\\?" \[ref=(e\d+)\]`, format: '@$1' } }] },
         { kind: 'tools', calls: [{ name: 'agent_browser_get_text', args: { selector: '#out' } }] },
         { kind: 'tools', calls: [{ name: 'agent_browser_read', args: { url: siteUrl } }] },
+        // Models send unused arguments as null: that must not trip the deny rule on `path`.
+        { kind: 'tools', calls: [{ name: 'agent_browser_screenshot', args: { path: null, screenshotDir: null, format: 'png' } }] },
+        { kind: 'tools', calls: [{ name: 'agent_browser_screenshot', args: { path: join(resolve('.work'), 'it-shot.png') } }] },
         { kind: 'text', chunks: ['Browsed.'] },
       ],
     };
@@ -150,8 +154,9 @@ describe.skipIf(!haveRuntime)('browser use', () => {
     const t = new TurnController(h.api, s.id!);
     const asked = await runTurn(t, 'assistant', '[[browse]] change the page', () => 'approve');
     const rows = toolRows(t);
-    expect(rows.map((r) => r.name)).toEqual(['search_tool', 'add_tool', 'add_tool', 'add_tool', 'add_tool', 'add_tool',
-      'agent_browser_open', 'agent_browser_snapshot', 'agent_browser_click', 'agent_browser_get_text', 'agent_browser_read']);
+    expect(rows.map((r) => r.name)).toEqual(['search_tool', 'add_tool', 'add_tool', 'add_tool', 'add_tool', 'add_tool', 'add_tool',
+      'agent_browser_open', 'agent_browser_snapshot', 'agent_browser_click', 'agent_browser_get_text', 'agent_browser_read',
+      'agent_browser_screenshot', 'agent_browser_screenshot']);
     expect(asked).toEqual(['agent_browser_open', 'agent_browser_click']);
     const by = (n: string) => rows.find((r) => r.name === n)!;
     expect(by('agent_browser_snapshot').response).toMatch(/Change it/);
@@ -161,6 +166,12 @@ describe.skipIf(!haveRuntime)('browser use', () => {
     // The deny rule (agent_browser_read:url=*) refuses it before it runs (pkg/runtime/toolexec).
     expect(read.isError).toBe(true);
     expect(read.response).toMatch(/Tool 'agent_browser_read' is denied by/);
+    // A screenshot with null arguments runs without asking and brings an image; one with a path is refused.
+    const [shot, shotWithPath] = rows.filter((r) => r.name === 'agent_browser_screenshot');
+    expect(shot!.isError).toBe(false);
+    expect(toolImages((shot as unknown as { result: unknown }).result)[0]).toMatch(/^data:image\/png;base64,/);
+    expect(shotWithPath!.response).toMatch(/Tool 'agent_browser_screenshot' is denied by/);
+    expect(existsSync(join(resolve('.work'), 'it-shot.png'))).toBe(false);
   }, 600_000);
 
   it('a rejected open does not load the page', async () => {

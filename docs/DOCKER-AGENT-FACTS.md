@@ -615,13 +615,29 @@ Checked on Linux (Debian 13) with the pinned programs (`.work/fact18`, the integ
   by default `~/.cagent/tools`. `DOCKER_AGENT_AUTO_INSTALL=false` turns it off. **[run]** DAD
   puts its pinned programs on `PATH` first and sets `DOCKER_AGENT_TOOLS_DIR` under
   `DAD_HOME/engine/tools`, so nothing is written to the user's home folder.
+- A toolset's `version: "false"` turns that auto-install off for one toolset: with the program
+  missing from `PATH`, nothing was downloaded and no `.cagent` folder was made. **[run]** DAD's
+  built-in entries carry it, so only the pinned copies run.
+- A toolset's `name` is **not** only a label: docker-agent puts it in front of every tool of the
+  toolset (`name: browser` turned `agent_browser_open` into `browser_agent_browser_open`;
+  `tools.WithName`). DAD's entries have no `name`, so the allow and deny lists match. **[run]**
+- `search_tool` (deferred tools) scores a fuzzy subsequence of the whole query against
+  `name + " " + description` (`pkg/tools/builtin/deferred`): "desktop_snapshot" found 10 tools,
+  "list apps running windows list-apps skills_get" found none. `add_tool` with an exact name
+  works without a search. **[run]** with the dev model, **[source]**.
+- Models fill optional arguments: the dev model sent `"path": null`, `"allowedDomains": []`,
+  `"restore": "false"`, `"session": "default"`, `"app": ""`. docker-agent matches a null value as
+  the text `<nil>` (`fmt.Sprintf("%v")`), so a deny rule `path=*` refused a plain screenshot; DAD's
+  rules use `[^<]*` (a value not starting with `<`). agent-browser rejects `allowedDomains: []`
+  and `modifiers: []`, and fails every later `open` of a session that was opened with a restore
+  setting. **[run]**
 - MCP image content reaches the `tool_call_response` event as `result.images`
   (`[{data, mimeType}]`, base64; `pkg/tools/tools.go`); only docker-agent's own TUI drops it
   (`WithoutPayload`). **[source]**
 - Permission patterns (`pkg/permissions/permissions.go`): deny is checked first, then allow, then
   ask; a pattern may add `:arg=glob` conditions, but cannot say that an argument is absent. A
-  deny rule such as `agent_browser_read:url=*` therefore refuses only the calls that carry the
-  argument, while `agent_browser_read` alone in `allow` runs without asking. **[source]**, and
+  deny rule such as `agent_browser_read:url=[^<]*` therefore refuses only the calls that carry the
+  argument with a value, while `agent_browser_read` alone in `allow` runs without asking. **[source]**, and
   **[run]** in the integration test. Deferred tools added with `add_tool` keep their names, so
   `allow` and `deny` apply to them. **[run]**
 - Inline skills (`skills: [local, {name, description, instructions}]`) are listed by

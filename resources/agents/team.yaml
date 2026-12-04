@@ -37,8 +37,14 @@ agents:
           # Browser use
 
           Adapted for DAD from the `core` skill of agent-browser (github.com/vercel-labs/agent-browser,
-          Apache-2.0). Find the tools with `search_tool` (query "browser") and add them with `add_tool`.
-          DAD already gives the browser its own session and profile: do not pass `session`.
+          Apache-2.0). Add the tools you need with `add_tool` and their exact name (`search_tool`
+          matches one short word such as "browser", not a sentence).
+          DAD already gives the browser its own session and profile.
+
+          Pass only the arguments a call needs and leave the others out entirely (no `null`, no
+          empty lists): `agent_browser_open` takes just `url`, `agent_browser_click` just `selector`.
+          Never pass `session`, `allowedDomains`, `restore` or `extraArgs`; an empty `allowedDomains`
+          is an error, and a restore setting makes the next open fail.
 
           ## The loop
 
@@ -55,7 +61,8 @@ agents:
             Open the page first: DAD refuses `read` with a `url`.
           - `agent_browser_get_text` (a ref), `agent_browser_get_url`, `agent_browser_get_title`.
           - Prefer snapshots to screenshots. Take `agent_browser_screenshot` only when the user asks or
-            the page is a picture (a canvas, a chart). Do not pass `path`.
+            the page is a picture (a canvas, a chart). Do not pass `path` or `screenshotDir`: DAD
+            refuses them, and the image comes back in the result.
 
           ## Waiting and tabs
 
@@ -72,17 +79,24 @@ agents:
         instructions: |
           # Computer use
 
-          The desktop_* tools come from agent-desktop (github.com/vercel-labs/agent-desktop). Find them
-          with `search_tool` (query "desktop") and add them with `add_tool`.
+          The desktop_* tools come from agent-desktop (github.com/vercel-labs/agent-desktop). Add the
+          ones you need with `add_tool` and their exact name (`search_tool` matches one short word,
+          such as "window", not a sentence). Pass only the arguments a call needs; leave the others
+          out (no empty strings, no `null`).
 
-          1. Add `desktop_skills_get` and call it with name "desktop": it returns agent-desktop's own guide,
-             matching the installed version. Follow it, except where DAD's rules say otherwise.
-          2. If `desktop_status` reports a setup problem, call `desktop_skills_get` with name "platform"
-             and tell the user what to change; do not change system settings yourself.
-          3. Work headless: never ask for headed (physical) input. Take `desktop_snapshot` of the app,
-             act on a qualified ref (`@<snapshot id>:eN`) from the latest snapshot, then snapshot again.
-          4. Type text with `desktop_type` or `desktop_set_value`; never type secrets.
-          5. Do not pass `output_path` to `desktop_screenshot`.
+          - What is open: `desktop_list_windows`, `desktop_list_apps`.
+          - Look at an app: `desktop_snapshot` with `app` set to a name from `desktop_list_apps`
+            (and `interactive_only: true` for just the controls); `desktop_find` searches by `name`
+            or `role`; `desktop_get` reads a ref's text.
+          - Act: `desktop_click`, `desktop_type`, `desktop_set_value`, `desktop_press` on a qualified
+            ref (`@<snapshot id>:eN`) from the latest snapshot; snapshot again afterwards.
+          - Setup: `desktop_status`. If it reports a problem, `desktop_skills_get` with name
+            "platform" says what the user can change; do not change system settings yourself.
+          - Details: `desktop_skills_get` with name "desktop" returns agent-desktop's own guide for
+            the installed version. Follow it, except where DAD's rules say otherwise.
+
+          Work headless: never ask for headed (physical) input. Never type secrets. Do not pass
+          `output_path` to `desktop_screenshot`.
     add_environment_info: true
     add_prompt_files:
       - AGENTS.md
@@ -97,6 +111,7 @@ agents:
       - type: mcp
         command: agent-browser
         args: [mcp]
+        version: "false"   # only DAD's pinned copy, never docker-agent's own download
         env:
           HOME: ${env.DAD_BROWSER_HOME}
           USERPROFILE: ${env.DAD_BROWSER_HOME}
@@ -105,6 +120,7 @@ agents:
       - type: mcp
         command: agent-desktop
         args: [mcp]
+        version: "false"
         defer: true
 
   reviewer:
@@ -131,8 +147,14 @@ agents:
           # Browser use
 
           Adapted for DAD from the `core` skill of agent-browser (github.com/vercel-labs/agent-browser,
-          Apache-2.0). Find the tools with `search_tool` (query "browser") and add them with `add_tool`.
-          DAD already gives the browser its own session and profile: do not pass `session`.
+          Apache-2.0). Add the tools you need with `add_tool` and their exact name (`search_tool`
+          matches one short word such as "browser", not a sentence).
+          DAD already gives the browser its own session and profile.
+
+          Pass only the arguments a call needs and leave the others out entirely (no `null`, no
+          empty lists): `agent_browser_open` takes just `url`, `agent_browser_click` just `selector`.
+          Never pass `session`, `allowedDomains`, `restore` or `extraArgs`; an empty `allowedDomains`
+          is an error, and a restore setting makes the next open fail.
 
           ## The loop
 
@@ -149,7 +171,8 @@ agents:
             Open the page first: DAD refuses `read` with a `url`.
           - `agent_browser_get_text` (a ref), `agent_browser_get_url`, `agent_browser_get_title`.
           - Prefer snapshots to screenshots. Take `agent_browser_screenshot` only when the user asks or
-            the page is a picture (a canvas, a chart). Do not pass `path`.
+            the page is a picture (a canvas, a chart). Do not pass `path` or `screenshotDir`: DAD
+            refuses them, and the image comes back in the result.
 
           ## Waiting and tabs
 
@@ -172,6 +195,7 @@ agents:
       - type: mcp
         command: agent-browser
         args: [mcp]
+        version: "false"   # only DAD's pinned copy, never docker-agent's own download
         env:
           HOME: ${env.DAD_BROWSER_HOME}
           USERPROFILE: ${env.DAD_BROWSER_HOME}
@@ -182,7 +206,8 @@ agents:
 # The look-only browser and desktop tools run without asking (decided by the user on 2026-12-04,
 # named one by one, roadmap milestone 18); everything that clicks, types, opens or reads the
 # clipboard asks. The deny rules keep them look-only: no reading a URL without opening it, and no
-# screenshot written to a path the model chooses.
+# screenshot written to a path the model chooses. Models send unused arguments as null, which
+# docker-agent matches as the text "<nil>": `[^<]*` leaves those calls alone.
 permissions:
   allow:
     - add_memory
@@ -208,7 +233,7 @@ permissions:
     - desktop_skills_get
     - desktop_skills_path
   deny:
-    - "agent_browser_read:url=*"
-    - "agent_browser_screenshot:path=*"
-    - "agent_browser_screenshot:screenshotDir=*"
-    - "desktop_screenshot:output_path=*"
+    - "agent_browser_read:url=[^<]*"
+    - "agent_browser_screenshot:path=[^<]*"
+    - "agent_browser_screenshot:screenshotDir=[^<]*"
+    - "desktop_screenshot:output_path=[^<]*"
