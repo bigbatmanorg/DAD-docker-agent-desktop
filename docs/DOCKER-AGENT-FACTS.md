@@ -509,6 +509,16 @@ pinned Linux binary, `dad-bridge chatgpt` and a fake auth server plus mock Codex
   `found: true`, `source: "chatgpt-login"` and prints no token; without the file `found: false`.
   **[run]**
 - Not run: the token refresh against the real auth.openai.com (needs a real account).
+- **The catalog default `gpt-5.6` is refused for a ChatGPT account.** Seen by the user on
+  2026-12-04 with a real sign-in in 0.7.1: `HTTP 400: The 'gpt-5.6' model is not supported when
+  using Codex with a ChatGPT account. (model_error)`. Upstream's provider docs call `gpt-5.6` an
+  alias of `gpt-5.6-sol`, but the backend does not accept it. Which models an account may use is
+  listed by the Codex backend itself: `GET https://chatgpt.com/backend-api/codex/models?client_version=<x.y.z>`
+  answers `{"models":[{"slug","display_name","visibility":"list|hide|none","priority",…}]}`
+  (read in openai/codex `codex-rs/codex-api/src/endpoint/models.rs`, `protocol/src/openai_models.rs`
+  and `models-manager/src/manager.rs`, which sorts by `priority` and shows `visibility: list`).
+  **[source]** (Codex CLI). docker-agent does not use this list. Not yet run against the real
+  backend.
 
 - The catalog entry `chatgpt` (`pkg/model/provider/catalog/providers.json`): `base_url`
   `https://chatgpt.com/backend-api/codex`, `default_model` `gpt-5.6`, token variable

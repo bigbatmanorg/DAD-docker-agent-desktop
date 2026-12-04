@@ -9,7 +9,7 @@
 //	dad-bridge check-agent                 one JSON line on stdin: validate an agent file with docker-agent
 //	dad-bridge memory                      one JSON line {"db","op","id"}: list or delete memory entries
 //	dad-bridge list-models                 one JSON line {"baseUrl","keyVar","envFile"}: an endpoint's models
-//	dad-bridge chatgpt                     one JSON line {"action","configDir"}: ChatGPT sign-in (status, login, logout)
+//	dad-bridge chatgpt                     one JSON line {"action","configDir"}: ChatGPT sign-in (status, login, logout, models)
 //	dad-bridge version                     print {"version":"..."}
 //
 // Every line printed on stdout is one ASCII-only JSON object.

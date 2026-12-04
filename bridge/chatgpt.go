@@ -30,6 +30,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -40,11 +41,15 @@ const (
 	chatgptOriginator   = "codex_cli_rs"
 	chatgptCallbackPath = "/auth/callback"
 	chatgptAuthClaim    = "https://api.openai.com/auth"
+	// chatgptClientVersion is sent as Codex CLI sends its own version when it lists models; the
+	// backend may leave out models that need a newer client. Codex CLI 0.174.0, 2026-12-04.
+	chatgptClientVersion = "0.174.0"
 )
 
 var (
 	chatgptAuthBase     = "https://auth.openai.com"
 	chatgptCallbackAddr = "127.0.0.1:1455"
+	chatgptCodexBase    = "https://chatgpt.com/backend-api/codex"
 	chatgptLoginLimit   = 10 * time.Minute
 	chatgptOpenBrowser  = func(u string) error { return openWithSystem(u) }
 )
@@ -70,6 +75,13 @@ func chatgptTestOverrides() error {
 			return errors.New("DAD_TEST_CHATGPT_AUTH_URL must be an http address on 127.0.0.1")
 		}
 		chatgptAuthBase = strings.TrimRight(v, "/")
+	}
+	if v := os.Getenv("DAD_TEST_CHATGPT_CODEX_URL"); v != "" {
+		u, err := url.Parse(v)
+		if err != nil || u.Scheme != "http" || !isLoopbackHost(u.Hostname()) {
+			return errors.New("DAD_TEST_CHATGPT_CODEX_URL must be an http address on 127.0.0.1")
+		}
+		chatgptCodexBase = strings.TrimRight(v, "/")
 	}
 	if v := os.Getenv("DAD_TEST_CHATGPT_CALLBACK"); v != "" {
 		host, _, err := net.SplitHostPort(v)
@@ -105,7 +117,11 @@ func isLoopbackHost(h string) bool {
 //   - "status": {"event":"done","signedIn":bool,"email","plan","expiresAt"};
 //   - "login": prints {"event":"url","url":…} (the browser is opened too), waits for the sign-in
 //     (10 minutes at most), writes the file, then {"event":"done","email","plan"};
-//   - "logout": deletes the file, {"event":"done","removed":bool}.
+//   - "logout": deletes the file, {"event":"done","removed":bool};
+//   - "models": the models the Codex backend offers this account, as Codex CLI lists them:
+//     {"event":"done","models":[{"id","name"}]} in Codex's order, or {"event":"done","expired":true}
+//     when the access token has expired (docker-agent refreshes it on the next chat request; the
+//     bridge does not, so two processes never spend the same refresh token).
 func runChatGPT(stdin io.Reader, out *emitter) int {
 	var req struct {
 		Action    string `json:"action"`
@@ -136,6 +152,26 @@ func runChatGPT(stdin io.Reader, out *emitter) int {
 		}
 		out.emit(ev)
 		return 0
+	case "models":
+		creds, err := loadChatGPT(path)
+		if err != nil {
+			return out.fail("chatgpt: %v", err)
+		}
+		if creds == nil {
+			return out.fail("chatgpt: not signed in with a ChatGPT account")
+		}
+		if !creds.ExpiresAt.IsZero() && time.Now().Add(5*time.Minute).After(creds.ExpiresAt) {
+			out.emit(map[string]any{"event": "done", "expired": true})
+			return 0
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		models, err := chatgptModels(ctx, creds)
+		if err != nil {
+			return out.fail("chatgpt: %v", err)
+		}
+		out.emit(map[string]any{"event": "done", "models": models})
+		return 0
 	case "logout":
 		err := os.Remove(path)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -162,8 +198,78 @@ func runChatGPT(stdin io.Reader, out *emitter) int {
 		out.emit(map[string]any{"event": "done", "email": creds.Email, "plan": creds.Plan})
 		return 0
 	default:
-		return out.fail("chatgpt: unknown action %q (status, login or logout)", req.Action)
+		return out.fail("chatgpt: unknown action %q (status, login, logout or models)", req.Action)
 	}
+}
+
+type chatgptModel struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+}
+
+// chatgptModels asks the Codex backend which models this account may use: GET <base>/models with
+// the headers docker-agent sends on a chat request (openai/codex codex-api endpoint/models.rs,
+// docker-agent pkg/model/provider/openai/chatgpt.go). Models Codex CLI shows in its picker
+// (visibility "list") come first, ordered by priority as Codex orders them; if the backend marks
+// none, every model is returned. The response body is never shown: it is not needed for an error.
+func chatgptModels(ctx context.Context, creds *chatgptCredentials) ([]chatgptModel, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, chatgptCodexBase+"/models?client_version="+url.QueryEscape(chatgptClientVersion), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+creds.AccessToken)
+	account := jwtClaims(creds.AccessToken).accountID
+	if account == "" {
+		account = creds.AccountID
+	}
+	if account != "" {
+		req.Header.Set("chatgpt-account-id", account)
+	}
+	req.Header.Set("originator", chatgptOriginator)
+	req.Header.Set("Accept", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("listing the models: %v", errors.Unwrap(err))
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized:
+		return nil, errors.New("ChatGPT did not accept the sign-in (HTTP 401); sign in again")
+	case resp.StatusCode != http.StatusOK:
+		return nil, fmt.Errorf("ChatGPT refused the model list (HTTP %d)", resp.StatusCode)
+	}
+	var body struct {
+		Models []struct {
+			Slug        string `json:"slug"`
+			DisplayName string `json:"display_name"`
+			Visibility  string `json:"visibility"`
+			Priority    int    `json:"priority"`
+		} `json:"models"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&body); err != nil {
+		return nil, errors.New("the model list from ChatGPT could not be read")
+	}
+	all := body.Models[:0:0]
+	for _, m := range body.Models {
+		if m.Slug != "" {
+			all = append(all, m)
+		}
+	}
+	shown := all[:0:0]
+	for _, m := range all {
+		if m.Visibility == "list" {
+			shown = append(shown, m)
+		}
+	}
+	if len(shown) == 0 {
+		shown = all
+	}
+	sort.SliceStable(shown, func(i, j int) bool { return shown[i].Priority < shown[j].Priority })
+	out := make([]chatgptModel, 0, len(shown))
+	for _, m := range shown {
+		out = append(out, chatgptModel{ID: m.Slug, Name: m.DisplayName})
+	}
+	return out, nil
 }
 
 // loadChatGPT returns the stored sign-in, nil when there is none (as upstream: no file or no

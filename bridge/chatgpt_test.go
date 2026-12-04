@@ -306,3 +306,110 @@ func TestChatGPTTestOverridesOnlyLoopback(t *testing.T) {
 		t.Fatal("fetch browser accepted without a fake auth server")
 	}
 }
+
+// writeSignIn stores a sign-in for account acc-1 that expires at exp.
+func writeSignIn(t *testing.T, dir string, exp time.Time) string {
+	t.Helper()
+	token := fakeJWT(map[string]any{"exp": exp.Unix(), chatgptAuthClaim: map[string]any{"chatgpt_account_id": "acc-1"}})
+	data, _ := json.Marshal(chatgptCredentials{AccessToken: token, RefreshToken: "refresh-secret", AccountID: "acc-1", ExpiresAt: exp})
+	if err := os.WriteFile(filepath.Join(dir, chatgptAuthFile), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return token
+}
+
+// withCodex points the model list at a fake Codex backend.
+func withCodex(t *testing.T, h http.HandlerFunc) {
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	old := chatgptCodexBase
+	chatgptCodexBase = srv.URL
+	t.Cleanup(func() { chatgptCodexBase = old })
+}
+
+func TestChatGPTModelsListsWhatCodexShows(t *testing.T) {
+	dir := t.TempDir()
+	token := writeSignIn(t, dir, time.Now().Add(time.Hour))
+	var seen *http.Request
+	withCodex(t, func(w http.ResponseWriter, r *http.Request) {
+		seen = r
+		_, _ = w.Write([]byte(`{"models":[
+			{"slug":"gpt-5.6-luna","display_name":"GPT-5.6 Luna","visibility":"list","priority":3},
+			{"slug":"internal","display_name":"Hidden","visibility":"hide","priority":0},
+			{"slug":"gpt-5.6-sol","display_name":"GPT-5.6 Sol","visibility":"list","priority":1,"extra":{"x":1}},
+			{"slug":"","visibility":"list","priority":2}
+		]}`))
+	})
+	code, evs, raw := runChatGPTLine(t, reqLine("models", dir))
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, raw)
+	}
+	if seen.URL.Path != "/models" || seen.URL.Query().Get("client_version") != chatgptClientVersion {
+		t.Fatalf("request %s", seen.URL)
+	}
+	if seen.Header.Get("Authorization") != "Bearer "+token || seen.Header.Get("chatgpt-account-id") != "acc-1" || seen.Header.Get("originator") != "codex_cli_rs" {
+		t.Fatalf("headers %v", seen.Header)
+	}
+	got, _ := json.Marshal(evs[len(evs)-1]["models"])
+	if string(got) != `[{"id":"gpt-5.6-sol","name":"GPT-5.6 Sol"},{"id":"gpt-5.6-luna","name":"GPT-5.6 Luna"}]` {
+		t.Fatalf("models %s", got)
+	}
+	if strings.Contains(raw, token) || strings.Contains(raw, "refresh-secret") {
+		t.Fatal("a token reached the output")
+	}
+}
+
+func TestChatGPTModelsWithoutListedModelsReturnsAll(t *testing.T) {
+	dir := t.TempDir()
+	writeSignIn(t, dir, time.Now().Add(time.Hour))
+	withCodex(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"models":[{"slug":"b","priority":2},{"slug":"a","priority":1}]}`))
+	})
+	_, evs, raw := runChatGPTLine(t, reqLine("models", dir))
+	got, _ := json.Marshal(evs[len(evs)-1]["models"])
+	if string(got) != `[{"id":"a"},{"id":"b"}]` {
+		t.Fatalf("models %s (%s)", got, raw)
+	}
+}
+
+func TestChatGPTModelsErrors(t *testing.T) {
+	dir := t.TempDir()
+	// Not signed in.
+	if code, _, raw := runChatGPTLine(t, reqLine("models", dir)); code == 0 || !strings.Contains(raw, "not signed in") {
+		t.Fatalf("no sign-in: %d %s", code, raw)
+	}
+	// Expired: no request, docker-agent refreshes on the next chat request.
+	writeSignIn(t, dir, time.Now().Add(2*time.Minute))
+	called := false
+	status := http.StatusUnauthorized
+	withCodex(t, func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		http.Error(w, `{"detail":"secret-body"}`, status)
+	})
+	code, evs, raw := runChatGPTLine(t, reqLine("models", dir))
+	if code != 0 || evs[0]["expired"] != true || called {
+		t.Fatalf("expired: %d %s called=%v", code, raw, called)
+	}
+	// Refused: the status is shown, the body is not.
+	writeSignIn(t, dir, time.Now().Add(time.Hour))
+	if code, _, raw := runChatGPTLine(t, reqLine("models", dir)); code == 0 || !strings.Contains(raw, "sign in again") || strings.Contains(raw, "secret-body") {
+		t.Fatalf("401: %d %s", code, raw)
+	}
+	status = http.StatusForbidden
+	if code, _, raw := runChatGPTLine(t, reqLine("models", dir)); code == 0 || !strings.Contains(raw, "HTTP 403") || strings.Contains(raw, "secret-body") {
+		t.Fatalf("403: %d %s", code, raw)
+	}
+}
+
+func TestChatGPTCodexOverrideOnlyLoopback(t *testing.T) {
+	old := chatgptCodexBase
+	t.Cleanup(func() { chatgptCodexBase = old })
+	t.Setenv("DAD_TEST_CHATGPT_CODEX_URL", "https://chatgpt.example.com")
+	if err := chatgptTestOverrides(); err == nil {
+		t.Fatal("remote codex url accepted")
+	}
+	t.Setenv("DAD_TEST_CHATGPT_CODEX_URL", "http://127.0.0.1:9/")
+	if err := chatgptTestOverrides(); err != nil || chatgptCodexBase != "http://127.0.0.1:9" {
+		t.Fatalf("%v %s", err, chatgptCodexBase)
+	}
+}

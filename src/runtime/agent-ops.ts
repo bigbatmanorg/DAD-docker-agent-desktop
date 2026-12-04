@@ -132,6 +132,24 @@ export async function chatgptStatus(bridge: string, configDir: string): Promise<
   };
 }
 
+/** A model the Codex backend offers the signed-in ChatGPT account. */
+export interface ChatGPTModel { id: string; name?: string }
+
+/**
+ * The models of the signed-in ChatGPT account, in Codex CLI's order (`dad-bridge chatgpt models`).
+ * null when the access token has expired: docker-agent refreshes it on the next chat request.
+ */
+export async function chatgptModels(bridge: string, configDir: string): Promise<ChatGPTModel[] | null> {
+  const r = await helperRun(bridge, 'chatgpt', { action: 'models', configDir });
+  if (r.error) throw new Error(r.error);
+  if (r.done.expired === true) return null;
+  const list = Array.isArray(r.done.models) ? r.done.models : [];
+  return list.flatMap((m: unknown) => {
+    const o = m as { id?: unknown; name?: unknown };
+    return typeof o?.id === 'string' && o.id ? [{ id: o.id, ...(typeof o.name === 'string' && o.name ? { name: o.name } : {}) }] : [];
+  });
+}
+
 /** Deletes the ChatGPT sign-in (`dad-bridge chatgpt logout`). */
 export async function chatgptLogout(bridge: string, configDir: string): Promise<void> {
   const r = await helperRun(bridge, 'chatgpt', { action: 'logout', configDir });

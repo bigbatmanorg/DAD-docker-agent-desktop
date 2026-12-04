@@ -84,6 +84,13 @@ describe.skipIf(!haveRuntime)('ChatGPT sign-in and a turn on the chatgpt provide
       req.on('end', () => {
         codexSeen.push({ path: req.url ?? '', headers: req.headers, body: body ? JSON.parse(body) : {} });
         if (req.headers.authorization !== `Bearer ${ACCESS}`) return void res.writeHead(401, { 'content-type': 'application/json' }).end('{"error":{"message":"not signed in"}}');
+        if (req.url?.startsWith('/models?')) {
+          return void res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ models: [
+            { slug: 'gpt-5.6-luna', display_name: 'GPT-5.6 Luna', visibility: 'list', priority: 2 },
+            { slug: 'gpt-5.6-terra', display_name: 'GPT-5.6 Terra', visibility: 'list', priority: 1 },
+            { slug: 'codex-internal', visibility: 'hide', priority: 0 },
+          ] }));
+        }
         res.writeHead(200, { 'content-type': 'text/event-stream' });
         const send = (o: object) => res.write(`data: ${JSON.stringify(o)}\n\n`);
         send({ type: 'response.created', response: { id: 'resp_1', status: 'in_progress', output: [] } });
@@ -101,6 +108,7 @@ describe.skipIf(!haveRuntime)('ChatGPT sign-in and a turn on the chatgpt provide
       DAD_TEST_CHATGPT_AUTH_URL: auth.url,
       DAD_TEST_CHATGPT_CALLBACK: `127.0.0.1:${await freePort()}`,
       DAD_TEST_CHATGPT_BROWSER: 'fetch',
+      DAD_TEST_CHATGPT_CODEX_URL: codex.url,
     };
   }, 60_000);
   afterAll(async () => {
@@ -132,6 +140,18 @@ describe.skipIf(!haveRuntime)('ChatGPT sign-in and a turn on the chatgpt provide
     if (process.platform !== 'win32') expect(statSync(join(configDir(), 'chatgpt-auth.json')).mode & 0o777).toBe(0o600);
     const st = await bridge({ action: 'status', configDir: configDir() }, env);
     expect(st.events[0]).toMatchObject({ event: 'done', signedIn: true, email: 'it@example.com', plan: 'plus' });
+  });
+
+  it('lists the models the account offers, as Codex CLI does', async () => {
+    const n = codexSeen.length;
+    const r = await bridge({ action: 'models', configDir: configDir() }, env);
+    expect(r.code, r.raw).toBe(0);
+    expect(r.events.at(-1)).toEqual({ event: 'done', models: [{ id: 'gpt-5.6-terra', name: 'GPT-5.6 Terra' }, { id: 'gpt-5.6-luna', name: 'GPT-5.6 Luna' }] });
+    const req = codexSeen.slice(n).find((x) => x.path.startsWith('/models?'))!;
+    expect(new URLSearchParams(req.path.split('?')[1]).get('client_version')).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(req.headers['chatgpt-account-id']).toBe('acc-it');
+    expect(req.headers.originator).toBe('codex_cli_rs');
+    expect(r.raw).not.toContain(ACCESS);
   });
 
   it('the running docker-agent uses the sign-in without a restart', async () => {

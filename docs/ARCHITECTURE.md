@@ -294,10 +294,21 @@ line `{"action","configDir"}` with the absolute `DAD_HOME/engine/config`:
   The window cancels by stopping the helper.
 - `status`: `{"event":"done","signedIn",email,plan,expiresAt}`.
 - `logout`: deletes the file, `{"event":"done","removed":bool}`.
+- `models` (0.7.1): the models the Codex backend offers this account, read the way Codex CLI reads
+  them (`GET <codex base>/models?client_version=<Codex CLI version>` with the sign-in's token,
+  `chatgpt-account-id` and `originator`). Prints `{"event":"done","models":[{"id","name"}]}`: the
+  models Codex shows in its picker (`visibility: "list"`) in Codex's order (`priority`), all models
+  if none is marked. An access token that expires within 5 minutes gives
+  `{"event":"done","expired":true}` and no request: the helper never refreshes, so docker-agent
+  and DAD never spend the same refresh token. docker-agent refreshes it on the next chat request.
+  The window keeps the list in memory per window (`src/runtime/chatgpt-models.ts`). The model menu
+  shows it instead of the catalog default, which a plan may refuse (0.7.0's `gpt-5.6` was
+  refused for a real account). A new provider form takes the first listed model as its default,
+  and the sign-in block warns when the saved default is not on the list.
 
 No token, code or token-endpoint answer is printed. docker-agent reads the file on every request
 through its `chatgpt-login` source and refreshes it itself, so signing in or out needs no restart.
-`DAD_TEST_CHATGPT_AUTH_URL` and `DAD_TEST_CHATGPT_CALLBACK` point it at a fake server for the
+`DAD_TEST_CHATGPT_AUTH_URL`, `DAD_TEST_CHATGPT_CODEX_URL` and `DAD_TEST_CHATGPT_CALLBACK` point it at a fake server for the
 tests (only loopback addresses are accepted); with them, `DAD_TEST_CHATGPT_BROWSER=fetch` replaces
 the browser by a plain GET of the sign-in address, so no test opens a real browser.
 
