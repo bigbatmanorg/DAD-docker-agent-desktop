@@ -10,7 +10,8 @@ import { errText, pruneOldHelpers, resolveBridge } from './provision/bridge.ts';
 import { resolveRuntime } from './provision/runtime.ts';
 import { writeEngineConfig } from './runtime/engine-config.ts';
 import { layerAgentNames, stageAgents, stagedAgentsDir, stagedFoldersToRemove, type StagedAgent } from './runtime/staging.ts';
-import { builderConfig, builderDir, builderFoldersToRemove, hasToolGroups, mcpEnv, writeBuilderConfig } from './runtime/builder.ts';
+import { builderConfig, builderDir, builderFoldersToRemove, hasToolGroups, mcpEnv, pendingDirOf, writeBuilderConfig } from './runtime/builder.ts';
+import { useBuilder } from './stores/builder.ts';
 import { ensureMcpCommand, ensurePinnedTool, pinnedToolPath, pruneOldMcpDirs } from './provision/tools.ts';
 import { runningPids } from './platform/proc.ts';
 import { getEnv, hostPid } from './platform/env.ts';
@@ -141,6 +142,19 @@ async function provision(focus: string | null): Promise<void> {
     const mcpDirPath = await ensureMcpCommand(home, bridge);
     void pruneOldMcpDirs(home, mcpDirPath, log);
     provisioned = { home, bridge, runtime: runtime.path, tag: runtime.tag, mcpDir: mcpDirPath };
+    useBuilder.getState().setDeps({
+      async where(folder) {
+        const rt = runtimes.get(folder);
+        if (!rt) return null;
+        return {
+          pendingDir: pendingDirOf(builderDir(rt.projectDir, hostPid())),
+          places: { home, folder, userHome: await getEnv(isWindows() ? 'USERPROFILE' : 'HOME'), staged: lastStaged.get(folder)?.staged ?? [] },
+        };
+      },
+      saveKeys: (keys) => updateKeys(bridge, home, keys, []),
+      restart: (folder, reason) => restartRuntime(folder, reason),
+      toolsPublished: async () => void (await ensurePinnedTool(home, bridge, 'uv')),
+    });
     useAgents.setState({ app: { home, bridge, runtime: runtime.path }, setInstructions });
     useEndpointModels.getState().setRunner(helperListModels(bridge));
     useMemory.getState().setup(memoryDbPath(home), helperMemory(bridge));

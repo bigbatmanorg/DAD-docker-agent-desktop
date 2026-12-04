@@ -15,6 +15,7 @@ import { Badge } from '../kit/badge.tsx';
 import { Button } from '../kit/button.tsx';
 import { EmptyState, Spinner } from '../kit/misc.tsx';
 import { ApprovalPanel } from './ApprovalPanel.tsx';
+import { ApplyCard } from './ApplyCard.tsx';
 import { ChooseAgent } from './AgentPicker.tsx';
 import { Composer } from './Composer.tsx';
 import { TokenUsageLabel } from './ChatHeaderExtras.tsx';
@@ -267,6 +268,7 @@ export function ConversationView({ sessionId }: { sessionId: string }) {
           </div>
         ) : null}
         {live && state?.iterationLimit ? <IterationLimitPanel sessionId={sessionId} max={state.iterationLimit.max} /> : null}
+        <ApplyCard folder={entry.folder} />
         {approvals.map((a) => (
           <ApprovalPanel key={`${a.sessionId}|${a.toolCallId}`} sessionId={sessionId} approval={a} />
         ))}

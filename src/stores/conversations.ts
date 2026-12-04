@@ -5,6 +5,7 @@
 // Since 0.4 milestone 4 everything is kept per folder: each folder has its sessions, chats.json and
 // changed files; each open chat records its folder, so its turn uses that folder's runtime.
 import { create } from 'zustand';
+import { useBuilder } from './builder.ts';
 import { AgentClientError } from '../client/errors/index.ts';
 import { historyToItems } from '../client/history.ts';
 import type { RunState, TimelineItem } from '../client/reducer.ts';
@@ -535,6 +536,8 @@ export const useConversations = create<ConversationsStore>((set, get) => {
           // Messages this turn did not pick up are gone, except a follow-up queued while idle (U6).
           patch(id, { pending: (get().open[id]?.pending ?? []).filter((p) => p.idle) });
           void get().refreshChanges(folder);
+          // A builder turn may have staged changes: the Apply card shows them (0.8 milestone 16).
+          if (agent === 'builder') void useBuilder.getState().refresh(folder);
           bump(id);
           await writeChat(folder, id, { updated: new Date().toISOString(), ...(turn.state.title ? { title: turn.state.title } : {}) }).catch(() => {});
           await get().refreshSessions(folder);
