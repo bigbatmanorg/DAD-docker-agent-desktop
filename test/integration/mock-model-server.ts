@@ -18,7 +18,7 @@ export interface MockToolCall {
 
 export type MockStep =
   | { kind: 'text'; chunks: string[]; delayMs?: number; reasoning?: string[] }
-  | { kind: 'tools'; calls: MockToolCall[]; preText?: string };
+  | { kind: 'tools'; calls: MockToolCall[]; preText?: string; /** Pause before the calls are sent. */ delayMs?: number };
 
 export interface MockScenario {
   /** Steps keyed by number of tool-result rounds already seen in this turn (0 = first response). */
@@ -123,8 +123,8 @@ export const DEFAULT_SCENARIOS: Record<string, MockScenario> = {
   todo: {
     steps: [
       { kind: 'tools', calls: [{ name: 'create_todos', args: { descriptions: ['Read the code', 'Write the fix', 'Run the tests'] } }] },
-      { kind: 'tools', preText: 'Starting. ', calls: [{ name: 'update_todos', args: { updates: [{ id: 'todo_1', status: 'in-progress' }] } }] },
-      { kind: 'tools', calls: [{ name: 'update_todos', args: { updates: [{ id: 'todo_1', status: 'completed' }, { id: 'todo_2', status: 'in-progress' }, { id: 'todo_9', status: 'completed' }] } }] },
+      { kind: 'tools', preText: 'Starting. ', delayMs: 1500, calls: [{ name: 'update_todos', args: { updates: [{ id: 'todo_1', status: 'in-progress' }] } }] },
+      { kind: 'tools', delayMs: 1500, calls: [{ name: 'update_todos', args: { updates: [{ id: 'todo_1', status: 'completed' }, { id: 'todo_2', status: 'in-progress' }, { id: 'todo_9', status: 'completed' }] } }] },
       { kind: 'text', chunks: Array.from({ length: 20 }, (_, i) => `step${i} `), delayMs: 150 },
     ],
   },
@@ -252,6 +252,7 @@ export async function startMockModelServer(opts: { scenarios?: Record<string, Mo
           res.write(frame({}, 'stop'));
         } else {
           if (step.preText) res.write(frame({ content: step.preText }));
+          if (step.delayMs) await sleep(step.delayMs);
           step.calls.forEach((c, i) => {
             const argText = JSON.stringify(c.args);
             const callId = `call_mock${callSeq}x${i}`;

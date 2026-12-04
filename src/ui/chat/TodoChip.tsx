@@ -58,7 +58,7 @@ export function TodoChip({ items }: { items: readonly TimelineItem[] }) {
         {label}
       </button>
       {open ? (
-        <div role="group" aria-label="Todo list" className="absolute right-0 top-7 z-40 max-h-96 w-80 overflow-auto rounded-md border bg-popover p-2 text-[12px] shadow-md">
+        <div role="group" aria-label="Todo list" className="absolute left-0 top-7 z-40 max-h-96 w-80 overflow-auto rounded-md border bg-popover p-2 text-[12px] shadow-md">
           {lists.map((l) => <List key={l.agent ?? ''} list={l} labelled={labelled} />)}
         </div>
       ) : null}
