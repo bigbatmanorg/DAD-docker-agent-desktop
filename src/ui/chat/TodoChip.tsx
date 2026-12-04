@@ -35,7 +35,7 @@ function List({ list, labelled }: { list: TodoList; labelled: boolean }) {
         <ul>{list.todos.map((t) => <Row key={t.id} t={t} />)}</ul>
       )}
       {list.pending ? <div className="mt-1 text-[11px] text-muted-foreground">{list.pending === 1 ? '1 change' : `${list.pending} changes`} waiting for a result</div> : null}
-      {list.notFound.length ? <div className="mt-1 text-[11px] text-warning">Not found: {list.notFound.join(', ')}</div> : null}
+      {list.notFound.length ? <div className="mt-1 text-[11px] text-warning">{`Not found: ${list.notFound.join(', ')}`}</div> : null}
       {list.problems.length ? <div className="mt-1 text-[11px] text-warning">{list.problems[list.problems.length - 1]}</div> : null}
     </section>
   );
